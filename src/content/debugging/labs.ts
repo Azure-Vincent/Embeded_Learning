@@ -286,7 +286,7 @@ Then answer these in your notes. What does this record reveal to someone with co
           },
           {
             t: 'The CPU clock is running, because the write took effect',
-            why: 'The core was halted. The peripheral responded to a bus write from the debug access port.',
+            why: `The core was halted the whole time. The peripheral responded to a bus write that came from the debug access port.`,
           },
         ],
       },
@@ -297,15 +297,15 @@ Then answer these in your notes. What does this record reveal to someone with co
           {
             t: 'Flash is mapped at address 0 there, so the lowest addresses are real memory',
             ok: true,
-            why: 'Whether a low address faults depends on what the memory map puts there. On this part it is the start of main flash.',
+            why: `Whether a low address faults depends on what the memory map puts there. On this part, it's the start of main flash.`,
           },
           {
             t: 'Cortex-M0+ cores cannot take faults, so bad accesses are ignored',
-            why: 'They take HardFaults like other Cortex-M cores. They lack only the detailed status registers.',
+            why: `They take HardFaults like other Cortex-M cores do. The only thing they lack is the detailed status registers.`,
           },
           {
             t: 'GDB intercepts writes through null pointers on TI parts and discards them',
-            why: "The debugger does not filter the program's memory accesses. The behaviour comes from the chip's memory map.",
+            why: `The debugger doesn't filter the program's memory accesses. What happens to a write is decided inside the chip.`,
           },
         ],
       },
@@ -316,15 +316,15 @@ Then answer these in your notes. What does this record reveal to someone with co
           {
             t: 'It separates learning the debugger from diagnosing probes and wiring',
             ok: true,
-            why: 'Bringing up one layer at a time is the same divide-and-measure method used throughout the section.',
+            why: `Bringing up one layer at a time is the same divide-and-measure method you've used throughout the section.`,
           },
           {
             t: 'The simulation is more accurate than a board, so its results are the reference',
-            why: 'It is a simplified model. Its value is that nothing outside the debugger can go wrong.',
+            why: `The simulation is a simplified model, so it can't be the reference for a real board.`,
           },
           {
             t: 'Boards can only be debugged a limited number of times',
-            why: 'There is no such limit. The reason is to reduce the number of unknowns at each step.',
+            why: `There's no such limit. You can attach a debugger to a board as often as you like.`,
           },
         ],
       },
@@ -337,15 +337,14 @@ Then answer these in your notes. What does this record reveal to someone with co
     title: 'Lab B: analyse a firmware image and write the hardening report',
     kind: 'Scenario',
     minutes: 150,
-    summary:
-      'Take a raw synthetic firmware dump from bytes to behaviour, then report what it does, what it gives away and how it should be hardened.',
+    summary: `You take a raw synthetic firmware dump from bytes to behaviour. Then you report what it does, what it gives away and how it should be hardened.`,
     skills: ['dbg-elf-inspect', 'dbg-fw-triage', 'dbg-disasm-read', 'dbg-boot-analyse', 'dbg-fw-extract'],
     objectives: [
-      'Practise readelf, nm, size, strings and objcopy on an ELF you build, and predict what survives conversion to a raw binary',
-      "Determine a raw image's load address, RAM base and boot arrangement from its vector table",
-      'Use strings, constants and entropy to map an image before reading any code',
-      'Read short Thumb and RISC-V functions and identify the comparison that makes a security decision',
-      'Write a findings report that pairs each weakness with a defence and a way to verify it',
+      `Practise readelf, nm, size, strings and objcopy on an ELF you build yourself, and predict what survives conversion to a raw binary`,
+      `Work out a raw image's load address, RAM base and boot arrangement from its vector table`,
+      `Use strings, constants and entropy to map an image before you read any code`,
+      `Read short Thumb and RISC-V functions, and identify the comparison that makes a security decision`,
+      `Write a findings report that pairs each weakness with a defence and a way to verify that defence`,
     ],
     hardware: [
       'None. The images are synthetic and bundled with this app.',
@@ -358,29 +357,31 @@ Then answer these in your notes. What does this record reveal to someone with co
     ],
     requirements: {
       functional: [
-        'State the load address, initial stack pointer and reset handler address of lockbox.bin, with the bytes that justify each',
-        'Describe in two or three sentences what the device does, from evidence in the image',
-        'Identify every credential or secret-like value in the image and its memory address',
-        'Identify the function that compares codes and describe its loop from the disassembly of the equivalent function in the disassembly tool',
-        'For updater.bin: version, hash algorithm, key location and format, and the nature of the high-entropy region',
+        `State the load address, the initial stack pointer and the reset handler address of lockbox.bin, and give the bytes that justify each one`,
+        `Describe in two or three sentences what the device does, using evidence from the image`,
+        `Identify every credential or secret-like value in the image, and give its memory address`,
+        `Identify the function that compares codes, and describe its loop from the disassembly of the equivalent function in the disassembly tool`,
+        `For updater.bin, give the version, the hash algorithm, the key's location and format, and the nature of the high-entropy region`,
       ],
       security: [
-        'Each finding states impact, the evidence, a specific fix and how the fix would be verified',
-        'The report distinguishes values that must be secret from values that are public by design',
-        'The report covers how the image could be obtained from a device and which lock addresses each path',
-        'No finding relies on obscurity (stripping, unusual formats, unpopulated headers) as a defence',
+        `Each finding states the impact, the evidence, a specific fix and how you would verify that fix`,
+        `The report separates values that must be secret from values that are public by design`,
+        `The report covers how someone could obtain the image from a device, and which lock addresses each path`,
+        `No finding relies on obscurity (stripping, unusual formats, unpopulated headers) as a defence`,
       ],
     },
     background: [
-      `The scenario: you have joined a team that ships a keypad door-lock controller. Before the next release you are asked for an independent look at the firmware, with no source access, to find out what an outsider who obtained one unit could learn. You are given \`lockbox.bin\`, a raw dump, and \`updater.bin\`, the bootloader-style updater that installs it.
+      `Here's the scenario. You've joined a team that ships a keypad door-lock controller. Before the next release, you're asked for an independent look at the firmware, with no source access. The question is what an outsider who obtained one unit could learn.
 
-Both images are **synthetic**: small programs written for this course, compiled for a Cortex-M0+ with clang, and never run on hardware. \`lockbox\` is intentionally vulnerable. Nothing here is a real product or official MITRE material.
+You're given two files: \`lockbox.bin\`, a raw dump, and \`updater.bin\`, the bootloader-style updater that installs it.
 
-The method is the one from the static-analysis lesson: evidence first, code last. Keep a running notes file with three columns: *observation*, *what it implies*, *how sure*.`,
+Both images are **synthetic**. They're small programs written for this course, compiled for a Cortex-M0+ with clang, and never run on hardware. \`lockbox\` is intentionally vulnerable. Nothing here is a real product or official MITRE material.
+
+The method is the one from the static-analysis lesson: evidence first, code last. Keep a running notes file with three columns: *observation*, *what it implies*, *how sure*. The third column matters, because by the end you'll need to tell a fact you proved from one you inferred.`,
       {
         t: 'callout',
         kind: 'security',
-        md: `The techniques in this lab are the ones you would use to audit your own release. Apply them to firmware you wrote, to these bundled images, or to devices you own. The deliverable is a hardening report, not an exploit.`,
+        md: `The techniques in this lab are the ones you'd use to audit your own release. Apply them to firmware you wrote, to these bundled images, or to devices you own.\n\nWhat you hand in is a hardening report. It is not an exploit.`,
       },
     ],
     diagram: [
@@ -392,7 +393,7 @@ The method is the one from the static-analysis lesson: evidence first, code last
             RAM base                entropy                and vectors       fix
             "is there a             code / data            lead to           verification
              bootloader?"           boundaries`,
-        caption: 'The order of work. Each stage narrows where the next one has to look.',
+        caption: `The order you'll work in. Each stage narrows down where the next one has to look.`,
       },
       `| Image | What you are given | Linked at |
 |---|---|---|
@@ -403,7 +404,7 @@ The method is the one from the static-analysis lesson: evidence first, code last
     steps: [
       {
         title: 'Warm up on an ELF you built',
-        md: `Build the host demo and answer from tool output alone, without opening \`fw.c\`:\n\n1. Which symbol is the largest RAM object, and how big is it?\n2. At what file offset in \`fw.bin\` is the string that looks like a key, and what address does that correspond to?\n3. How many of \`fw.bin\`'s 8260 bytes are real content, and why is the rest there?\n4. After \`strip\`, which of your answers can still be obtained?\n\nThis is an x86-64 host ELF used to learn the tools. On firmware use the prefixed commands (\`arm-none-eabi-nm\` and so on).`,
+        md: `Start where you can check yourself: on a file you built, with its source sitting next to it. Build the host demo and answer these four questions from tool output alone, without opening \`fw.c\`:\n\n1. Which symbol is the largest RAM object, and how big is it?\n2. At what file offset in \`fw.bin\` is the string that looks like a key, and what address does that correspond to?\n3. How many of \`fw.bin\`'s 8260 bytes are real content, and why is the rest there?\n4. After \`strip\`, which of your answers can you still get?\n\nThis is an x86-64 host ELF, used here to learn the tools. On firmware you'd use the prefixed commands (\`arm-none-eabi-nm\` and so on).`,
         lang: 'sh',
         status: 'host-tested',
         code: String.raw`make -C examples/debugging/elfdemo
@@ -417,21 +418,21 @@ strings -n 6 /tmp/fw.stripped | head`,
       },
       {
         title: 'Calibrate on an image with symbols',
-        md: `Open \`demo.bin\` in the inspector. It has an ELF view, so you can check every conclusion you draw from raw bytes against the section table. Complete its tasks: the initial stack pointer, where the initial value of a \`.data\` variable is stored in flash, its offset in the file, and how much of the file \`.bss\` occupies.\n\nThe point is calibration: learn how far raw-byte reasoning gets you while you can still check the answer.`,
+        md: `Open \`demo.bin\` in the inspector. This image has an ELF view, so you can check every conclusion you draw from raw bytes against the section table.\n\nComplete its tasks: the initial stack pointer, where the initial value of a \`.data\` variable is stored in flash, its offset in the file, and how much of the file \`.bss\` occupies.\n\nThe point of this step is calibration. You're finding out how far raw-byte reasoning gets you while you can still check the answer, because in the next step you can't.`,
         blocks: [{ t: 'widget', name: 'firmware-inspector', props: { image: 'demo' } }],
       },
       {
         title: 'Triage lockbox.bin',
-        md: `Switch to \`lockbox.bin\`. There is no ELF view. From the Vectors view and the hex view, record:\n\n- the initial stack pointer, and what it says about RAM;\n- the reset vector, and the reset handler's address;\n- the load address, with your arithmetic;\n- whether the image starts at the beginning of flash, and what follows if it does not.\n\nState how you would test your load address before trusting it.`,
+        md: `Switch to \`lockbox.bin\`. There's no ELF view this time, so the vector table is your starting point. From the Vectors view and the hex view, record:\n\n- the initial stack pointer, and what it says about RAM;\n- the reset vector, and the reset handler's address;\n- the load address, with your arithmetic;\n- whether the image starts at the beginning of flash, and what follows if it doesn't.\n\nThen say how you'd test your load address before you trust it.`,
         blocks: [{ t: 'widget', name: 'firmware-inspector', props: { image: 'lockbox' } }],
       },
       {
         title: 'Map it with strings',
-        md: `Use the Strings view. Group what you find: product identification, user prompts, result messages, anything that looks like a credential, anything that mentions a special mode.\n\nFor each credential-like string compute the **memory address** it has when the image is in flash (file offset + load address). That is the value a disassembler will show in the literal pool of the function that uses it.\n\nWrite down, before reading any code, your hypothesis for how the device decides to open.`,
+        md: `Use the Strings view, and group what you find: product identification, user prompts, result messages, anything that looks like a credential, and anything that mentions a special mode.\n\nFor each credential-like string, work out the **memory address** it has when the image is in flash. That's the file offset plus the load address you found in the last step. It's worth doing because that address is the value a disassembler will show in the literal pool of the function that uses the string.\n\nBefore you read any code, write down your hypothesis for how the device decides to open.`,
       },
       {
         title: 'Read the comparison',
-        md: `The image compares the entered line against stored codes with a string-comparison function. The disassembly tool contains the same function shape (\`str_equal\`) and a PIN check (\`check_pin\`) built from the same source style. For each:\n\n1. Identify the two pointer arguments and where each byte is loaded.\n2. Find the compare instruction and the branch that leaves the loop.\n3. Decide whether the loop's run time depends on the data.\n4. Find where the reference value comes from (a literal-pool address).\n\nThen do the same in the RISC-V tab and note what changes and what does not.`,
+        md: `Now for the code. The image compares the line someone enters against stored codes, using a string-comparison function. The disassembly tool contains the same function shape (\`str_equal\`) and a PIN check (\`check_pin\`) built from the same source style. For each of them:\n\n1. Identify the two pointer arguments and where each byte is loaded.\n2. Find the compare instruction and the branch that leaves the loop.\n3. Decide whether the loop's run time depends on the data.\n4. Find where the reference value comes from (a literal-pool address).\n\nThen do the same in the RISC-V tab, and note what changes and what doesn't.`,
         blocks: [
           { t: 'widget', name: 'disasm-lab', props: { arch: 'thumb' } },
           { t: 'widget', name: 'disasm-lab', props: { arch: 'riscv' } },
@@ -439,16 +440,16 @@ strings -n 6 /tmp/fw.stripped | head`,
       },
       {
         title: 'Audit the updater',
-        md: `Open \`updater.bin\` and complete its tasks: version, the embedded key's offset and format, the compressed block and the hash algorithm. Then fill in the boot-analysis table from the bootloader lesson for the pair *updater → application*, using only what the image shows. Mark every cell that is an inference from a string and not from code.`,
+        md: `Open \`updater.bin\` and complete its tasks: the version, the embedded key's offset and format, the compressed block and the hash algorithm.\n\nThen fill in the boot-analysis table from the bootloader lesson for the pair *updater → application*, using only what the image shows. Mark every cell where you inferred the answer from a string and didn't confirm it from code.`,
         blocks: [{ t: 'widget', name: 'firmware-inspector', props: { image: 'updater' } }],
       },
       {
         title: 'Consider how the image would be obtained',
-        md: `For a real controller built on each course platform, list the paths by which an owner of one unit could read this image, and the lock that applies:\n\n| Path | ESP32 family | MSPM0L2228 | MAX78000 |\n|---|---|---|---|\n| Debug port | | | |\n| ROM / serial bootloader | | | |\n| External memory | | | |\n\nFill it in from the extraction lesson and the vendor documents it cites. Where you are not certain of a mechanism, write "check the datasheet / security guide" and name the document. Do not guess.`,
+        md: `So far you've been handed the image. On a real product, someone would have to get it off a device first. For a real controller built on each course platform, list the paths by which an owner of one unit could read this image, and the lock that applies to each:\n\n| Path | ESP32 family | MSPM0L2228 | MAX78000 |\n|---|---|---|---|\n| Debug port | | | |\n| ROM / serial bootloader | | | |\n| External memory | | | |\n\nFill it in from the extraction lesson and the vendor documents it cites. Where you aren't certain of a mechanism, write "check the datasheet / security guide" and name the document. Do not guess.`,
       },
       {
         title: 'Write the report',
-        md: `One to two pages, in this structure:\n\n1. **Summary**: what the firmware does, in plain language.\n2. **Method**: tools and the order of work.\n3. **Facts established**: load address, memory layout, boot arrangement, each with its evidence.\n4. **Findings**: one per weakness, each with *evidence*, *impact*, *fix* and *verification*.\n5. **Not findings**: things that look alarming and are fine (for example the public key), with the reason.\n6. **Open questions**: what the image alone cannot tell you.\n\nA finding without a verification step is incomplete.`,
+        md: `Write one to two pages, in this structure:\n\n1. **Summary**: what the firmware does, in plain language.\n2. **Method**: the tools you used and the order you worked in.\n3. **Facts established**: load address, memory layout and boot arrangement, each with its evidence.\n4. **Findings**: one per weakness, each with *evidence*, *impact*, *fix* and *verification*.\n5. **Not findings**: things that look alarming and are fine (for example the public key), with the reason.\n6. **Open questions**: what the image alone can't tell you.\n\nA finding without a verification step is incomplete, because nobody can tell whether the fix worked.`,
       },
     ],
     walkthrough: [

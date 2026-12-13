@@ -1366,15 +1366,15 @@ Then implement it by extending \`examples/firmware-eng/src/lock.c\`, and add a t
         {
           t: 'Bounds-check before indexing, and force a defined safe state',
           ok: true,
-          why: 'An out-of-range index reads whatever follows the table in flash and uses it as a state. Checking first turns memory corruption or a glitch into a controlled recovery.',
+          why: 'An out-of-range index reads whatever follows the table in flash and uses it as a state. If you check first, memory corruption or a glitch becomes a controlled recovery.',
         },
         {
           t: 'Nothing: a variable of enum type can only ever hold one of its enumerators',
-          why: 'In C an enum is an integer and can hold any value its underlying type can, for example after corruption or a bad cast.',
+          why: 'In C an enum is an integer. It can hold any value its underlying type can, for example after corruption or a bad cast.',
         },
         {
           t: 'Index the table anyway: it is `const`, so an out-of-range read cannot do harm',
-          why: '`const` protects the table from writes. It does not stop a read beyond its end from returning unrelated bytes.',
+          why: "`const` protects the table from writes. It doesn't stop a read beyond the table's end from returning unrelated bytes.",
         },
       ],
     },
@@ -1385,15 +1385,15 @@ Then implement it by extending \`examples/firmware-eng/src/lock.c\`, and add a t
         {
           t: 'The step function receives events and the current time as parameters and touches no hardware',
           ok: true,
-          why: 'With all inputs passed in and outputs readable from the state, a test can drive any sequence, including time jumps, with no peripherals.',
+          why: 'When every input is passed in and the outputs can be read from the state, a test can drive any sequence it likes, including jumps in time, with no peripherals.',
         },
         {
           t: 'The step function reads the timer and UART registers directly so that it is self-contained',
-          why: 'Direct register access ties the logic to one chip and makes it impossible to run, let alone control time, on a host.',
+          why: "Direct register access ties the logic to one chip. You can't run it on a host at all, let alone control what time it is.",
         },
         {
           t: 'The state is kept in several `static` booleans inside the function',
-          why: 'Hidden static flags cannot be reset or inspected between tests and permit meaningless combinations.',
+          why: "A test can't reset or inspect hidden static flags between runs, and separate flags allow combinations that mean nothing.",
         },
       ],
     },
@@ -1404,19 +1404,19 @@ Then implement it by extending \`examples/firmware-eng/src/lock.c\`, and add a t
         {
           t: 'About 15–20 ms',
           ok: true,
-          why: 'Four consecutive samples span three sample periods (15 ms), plus up to one period of waiting for the first sample after the contact closes.',
+          why: 'Four consecutive samples span three sample periods, which is 15 ms. Add up to one more period of waiting for the first sample after the contact closes.',
         },
         {
           t: '5 ms',
-          why: 'One sample cannot distinguish a real press from a bounce or a noise spike; the machine needs all four.',
+          why: "One sample can't tell a real press from a bounce or a noise spike. The machine needs all four.",
         },
         {
           t: '4 ms',
-          why: 'The count of samples is 4, but they are 5 ms apart; the delay is measured in sample periods, not in samples.',
+          why: "There are 4 samples, but they're 5 ms apart. The delay is measured in sample periods, and a count of samples isn't a time.",
         },
         {
           t: 'No delay: debouncing is instantaneous',
-          why: 'Requiring stability over time necessarily costs that time. Latency is the price of rejecting bounce.',
+          why: 'If you require the level to be stable over a period of time, you have to wait that long. Latency is the price of rejecting bounce.',
         },
       ],
     },
@@ -1427,15 +1427,15 @@ Then implement it by extending \`examples/firmware-eng/src/lock.c\`, and add a t
         {
           t: 'Sixteen flag combinations exist, only a few are meaningful, and nothing rules out the rest',
           ok: true,
-          why: 'A single enum makes illegal states unrepresentable; independent booleans allow `is_open && in_lockout`, and behaviour in such combinations is whatever the if-chains happen to do.',
+          why: "With a single enum, an illegal state can't even be represented. Independent booleans allow `is_open && in_lockout`, and what the device does in a combination like that is whatever the if-chains happen to do.",
         },
         {
           t: 'Four booleans use more RAM than one enum, which matters on a small MCU',
-          why: 'The difference is a few bytes and irrelevant next to the correctness problem.',
+          why: 'The difference is a few bytes. That is irrelevant next to the correctness problem these flags create.',
         },
         {
           t: 'Testing four separate flags in if-chains is much slower than one `switch`, so event deadlines get missed',
-          why: 'Performance is comparable. The problem is the unreviewable set of reachable combinations.',
+          why: 'Performance is comparable. The risk is about what the code is able to do, and its speed plays no part.',
         },
       ],
     },

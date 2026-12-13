@@ -1671,11 +1671,11 @@ You need the answer in two roles. As a designer, you must be able to give it for
 
 To make the analysis systematic, you ask the same five questions of every stage. For each one (ROM, each bootloader, the application) write down:
 
-1. **Where does it live, and who can change it?** Mask ROM cannot be changed. Flash can, by whoever has write access.
-2. **What does it load next, from where?** An address, a partition, a slot chosen by a flag.
-3. **What does it check before jumping?** Nothing; a magic number; a length; a checksum or CRC; a hash compared with a stored value; a MAC; a signature; a version number.
-4. **Against what trusted data?** A checksum is compared with a value stored *next to the image*, which an attacker changes at the same time. A signature is checked against a **public key**, and that key must itself be anchored somewhere the attacker cannot write: ROM, eFuse, or a previous verified stage.
-5. **What happens on failure?** Halt, retry, fall back to another image, enter a recovery or download mode. Failure paths are code too, and are often less tested.
+1. **Where does it live, and who can change it?** Mask ROM is fixed when the chip is made and cannot be changed. Flash can be changed, by whoever has write access.
+2. **What does it load next, and from where?** The answer might be an address, a partition, or a slot chosen by a flag.
+3. **What does it check before jumping?** The possibilities, roughly from weakest to strongest: nothing; a magic number; a length; a checksum or CRC; a hash compared with a stored value; a MAC (message authentication code, a check value made with a secret key); a signature; a version number.
+4. **Against what trusted data?** Every check compares the image with something, and you need to know whether the attacker can change that something. A checksum is compared with a value stored *next to the image*, which an attacker changes at the same time. A signature is checked against a **public key**, and that key must itself be anchored somewhere the attacker cannot write: ROM, eFuse, or a previous verified stage.
+5. **What happens on failure?** The stage might halt, retry, fall back to another image, or enter a recovery or download mode. Failure paths are code too, and they are often less tested.
 
 Question 4 is the one people skip. A check is only as good as the thing it compares against, which is called the **trust anchor**.
 
@@ -1698,109 +1698,157 @@ Question 3 listed several kinds of check. They aren't equally strong, and the ta
 | Digital signature | Yes | Yes | No: only a public key, which need not be secret but must be unmodifiable |`,
       `## On real hardware: the course platforms
 
+Let's put those questions to the chips you're working with.
+
 ### ESP32 family
 
-1. **ROM bootloader** (mask ROM). Reads strapping pins to choose between serial download and normal boot. Loads the second-stage bootloader from flash offset \`0x1000\` (original ESP32) or \`0x0\` (S3, C3, C6).
-2. **Second-stage bootloader** (flash). Reads the partition table at \`0x8000\`, chooses an application partition (factory or an OTA slot), loads its segments and jumps.
+An ESP32 boots in three stages:
+
+1. **ROM bootloader** (mask ROM). It reads the strapping pins to choose between serial download and normal boot. Then it loads the second-stage bootloader from flash offset \`0x1000\` (original ESP32) or \`0x0\` (S3, C3, C6).
+2. **Second-stage bootloader** (flash). It reads the partition table at \`0x8000\`, chooses an application partition (factory or an OTA slot), loads its segments and jumps.
 3. **Application.**
 
-Without secure boot, the image format's checksum and optional appended SHA-256 detect corruption. They do not authenticate anything.
+What gets checked along the way depends on whether secure boot is enabled.
 
-With **Secure Boot V2**, the ROM verifies the second-stage bootloader's signature using a public-key digest held in eFuse, and the bootloader verifies the application the same way. The scheme is RSA-PSS with an RSA-3072 key on the original ESP32, the S3 and the C3; the ESP32-C6 offers RSA-3072 or ECDSA P-256. Secure Boot V2 is available on the original ESP32 from chip revision v3.0 and on the ESP32-C3 from v0.3. The older V1 scheme applies to earlier ESP32 revisions and works differently. Flash encryption is a separate feature that provides confidentiality; the two are designed to be used together.
+Without secure boot, the only checks are the image format's checksum and the optional appended SHA-256. Those detect corruption. They do not authenticate anything.
+
+With **Secure Boot V2**, each stage verifies a signature on the next. The ROM verifies the second-stage bootloader's signature using a public-key digest held in eFuse, and the bootloader verifies the application the same way. That eFuse digest is the trust anchor, because an attacker can't rewrite it.
+
+The details vary by chip. The scheme is RSA-PSS with an RSA-3072 key on the original ESP32, the S3 and the C3. The ESP32-C6 offers RSA-3072 or ECDSA P-256. Secure Boot V2 is available on the original ESP32 from chip revision v3.0 and on the ESP32-C3 from v0.3. The older V1 scheme applies to earlier ESP32 revisions and works differently.
+
+Flash encryption is a separate feature that provides confidentiality. The two are designed to be used together.
 
 ### MSPM0L2228
 
-The ROM boot code runs first and reads the **NONMAIN** configuration (BCR and BSL settings): debug policy, bootloader invocation, mass-erase policy, and whether to perform an application integrity check (CRC, hash, or none). The TRM describes the BCR's own check as a 32-bit CRC of application flash (SLAU847F, section 1.4.2): that detects corruption, and an attacker who can write flash can recompute it, so it is not an authenticity check. TI also provides **Customer Secure Code**, an MCUboot-based stage that verifies images with ECDSA P-256 and SHA-256, configures the flash firewalls and key store, and supports rollback protection. TI's guide states that it does not by itself guarantee a complete secure-boot implementation: it is a component to be integrated and evaluated.
+On this chip the ROM boot code runs first and reads the **NONMAIN** configuration (BCR and BSL settings). That configuration sets the debug policy, how the bootloader is invoked, the mass-erase policy, and whether to perform an application integrity check (CRC, hash, or none).
+
+How strong is that integrity check? The TRM describes the BCR's own check as a 32-bit CRC of application flash (SLAU847F, section 1.4.2). A CRC detects corruption. An attacker who can write flash can recompute it, so it is not an authenticity check.
+
+For authenticity, TI also provides **Customer Secure Code**, an MCUboot-based stage. It verifies images with ECDSA P-256 and SHA-256, configures the flash firewalls and key store, and supports rollback protection. TI's guide states that it does not by itself guarantee a complete secure-boot implementation: it is a component to be integrated and evaluated.
 
 ### MAX78000
 
-The device header shows ROM at address 0 and application flash from \`0x1000_0000\`. What the ROM offers by way of secure boot depends on the part variant: consult the datasheet and user guide. This course has verified only that a serial boot ROM interface exists (from MITRE's 2025 procedure); the secure-boot variants are unverified here.
+The device header shows ROM at address 0 and application flash from \`0x1000_0000\`. What the ROM offers by way of secure boot depends on the part variant, so consult the datasheet and user guide.
+
+This course has verified only that a serial boot ROM interface exists (from MITRE's 2025 procedure). The secure-boot variants are unverified here.
 
 ### eCTF boards
 
-For 2024 and 2025 (MAX78000FTHR) the reference linker scripts place a MITRE bootloader at \`0x1000_0000\` (length \`0xE000\`) and team firmware at \`0x1000_E000\`. For 2026 (MSPM0L2228) the bootloader is at \`0x0000_0000\` (length \`0x6000\`) and team firmware at \`0x0000_6000\`. In each case your firmware is a **second stage** behind code you do not control. Read that year's rules for what that bootloader checks and allows; do not assume. The rules describe its outside behaviour (in 2026, for example, the attack-phase bootloader loads encrypted \`.prot\` images and "functions as a CSC"); what it verifies internally is not published.`,
+On the competition boards, your firmware never sits at the start of flash. The reference linker scripts show the layout:
+
+- For 2024 and 2025 (MAX78000FTHR), a MITRE bootloader is at \`0x1000_0000\` (length \`0xE000\`) and team firmware is at \`0x1000_E000\`.
+- For 2026 (MSPM0L2228), the bootloader is at \`0x0000_0000\` (length \`0x6000\`) and team firmware is at \`0x0000_6000\`.
+
+In each case your firmware is a **second stage** behind code you do not control. Read that year's rules for what that bootloader checks and allows. Do not assume.
+
+The rules describe the bootloader's outside behaviour. In 2026, for example, the attack-phase bootloader loads encrypted \`.prot\` images and "functions as a CSC". What it verifies internally is not published.`,
       {
         t: 'widget',
         name: 'boot-sequence',
         props: { platform: 'esp32' },
         caption:
-          'Step through the stages and note, for each, where it is stored and what it verifies before handing over.',
+          'Step through the stages one at a time. For each one, note where it is stored and what it verifies before it hands over.',
       },
       `## Worked example: reading an updater's behaviour
 
-Apply the five questions to a small updater, using only what an image and a console reveal. The numbers are those of this app's synthetic \`updater.bin\`.
+Let's apply the five questions to a small updater, using only what an image and a console reveal. The numbers are those of this app's synthetic \`updater.bin\`, the image you audited at the end of the last lesson.
 
-**Evidence from the image**
+**First, collect the evidence from the image**
 
-- Vector table at the image base; reset vector just after it. The image is linked at the start of flash: this *is* the first stage after ROM.
-- Strings: a version banner, \`waiting for image header\`, \`bad image magic\`, \`ecdsa-p256-sha256 signature check failed\`, \`signature ok, booting application\`.
-- The SHA-256 constant table.
-- A 65-byte block beginning \`0x04\`, preceded by the tag \`PKEY\`: an uncompressed P-256 public key.
+- There's a vector table at the image base, and the reset vector points to a spot a short way past it. So the image is linked at the start of flash: this *is* the first stage after ROM.
+- The strings include a version banner, \`waiting for image header\`, \`bad image magic\`, \`ecdsa-p256-sha256 signature check failed\` and \`signature ok, booting application\`.
+- The SHA-256 constant table is present.
+- There's a 65-byte block beginning \`0x04\`, preceded by the tag \`PKEY\`. That's an uncompressed P-256 public key.
 
-**Answers**
+**Now answer the five questions**
 
-1. *Where, who can change it?* In flash at the base. Anyone who can write flash can replace the updater itself, unless a ROM stage verifies it or the region is write-protected. **This is the first thing to establish on a real product.**
+1. *Where does it live, and who can change it?* It's in flash at the base. Anyone who can write flash can replace the updater itself, unless a ROM stage verifies it or the region is write-protected. **This is the first thing to establish on a real product.**
 2. *What does it load?* An application at a fixed address, behind a header.
-3. *What does it check?* A magic number and a length bound, then a hash and a signature, according to the strings.
-4. *Against what?* The embedded public key. It is in the same flash as the updater, so it is exactly as trustworthy as the updater: if an attacker can rewrite one they can rewrite the other.
-5. *On failure?* It prints a message and stops. There is no fallback image and no recovery mode visible in the strings, which is safe but means a failed update leaves a dead device.
+3. *What does it check?* According to the strings: a magic number and a length bound, then a hash and a signature.
+4. *Against what?* The embedded public key. That key is in the same flash as the updater, so it's exactly as trustworthy as the updater. If an attacker can rewrite one, they can rewrite the other.
+5. *What happens on failure?* It prints a message and stops. The strings show no fallback image and no recovery mode. That's safe, but it means a failed update leaves a dead device.
 
-**What the evidence does not show**: whether the signature covers the header fields (a signed body with an unsigned length field is a classic flaw), whether there is rollback protection (no version comparison message appears), and whether the verify function is correct. Strings describe intent. Only the code and tests establish behaviour.`,
+**Then list what the evidence does not show**
+
+Three things are still open. We don't know whether the signature covers the header fields (a signed body with an unsigned length field is a classic flaw). We don't know whether there's rollback protection (no version comparison message appears). And we don't know whether the verify function is correct.
+
+Strings describe intent. Only the code and tests establish behaviour.`,
       {
         t: 'predict',
         q: "A bootloader computes a CRC-32 over the application and compares it with a CRC stored in the application's header. An attacker with flash write access modifies the application. What happens at the next boot?",
         choices: [
           {
             t: 'The bootloader rejects the image, because the CRC no longer matches',
-            why: 'That would be true for accidental corruption. Someone deliberately changing the image can change the stored CRC in the same write.',
+            why: `That would be true for accidental corruption. Here someone is changing the image on purpose, and they have write access to everything the bootloader compares.`,
           },
           {
             t: 'It boots, provided the attacker also updated the stored CRC',
             ok: true,
-            why: 'A CRC is a public function of the data. The reference value sits in attacker-writable storage next to the image.',
+            why: `A CRC is a public function of the data, so anyone can compute it. And the reference value sits next to the image, in storage the attacker can write.`,
           },
           {
             t: 'The bootloader erases the flash',
-            why: 'Nothing in the description gives it a reason to: once the stored CRC is updated, the comparison succeeds.',
+            why: `Nothing in the description says the bootloader erases anything. All it does is compare two values that both sit in writable flash.`,
           },
         ],
-        reveal: `Integrity against **accidents** and integrity against **adversaries** are different properties. A CRC provides the first only. For the second, the reference must be something the attacker cannot produce (a signature or MAC) or cannot write (a hash in protected storage). When you read "image verified" in a log, find out which.`,
+        reveal: `Integrity against **accidents** and integrity against **adversaries** are different properties. A CRC gives you the first one only.
+
+For the second, the reference value has to be something the attacker can't produce (a signature or MAC) or can't write (a hash in protected storage).
+
+So when you read "image verified" in a log, find out which kind of check it was.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Verifying one thing and running another',
-        md: `A bootloader reads the image length from the header, hashes that many bytes, verifies the signature, and then jumps to the image, where the code reads beyond the signed length or uses header fields that were not covered by the signature. Or it verifies the image in slot A and a flag later makes it boot slot B. Make the signature cover **everything** the next stage depends on, including version, length, load address and any configuration, and execute exactly the bytes that were verified.`,
+        md: `Here's how this mistake usually happens. A bootloader reads the image length from the header, hashes that many bytes, verifies the signature, and then jumps to the image. Every step looks right. But the code in the image then reads beyond the signed length, or uses header fields that the signature didn't cover.
+
+A second version: the bootloader verifies the image in slot A, and a flag later makes it boot slot B.
+
+The fix has two parts. Make the signature cover **everything** the next stage depends on, including version, length, load address and any configuration. And execute exactly the bytes that were verified.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Signature or MAC for firmware authentication?',
-        md: `A MAC is small and fast, but the device must hold the same secret key that creates valid images. One extracted device then lets an attacker sign firmware for all of them. A signature needs only a public key on the device, so extraction yields nothing that can sign. Prefer signatures for firmware authenticity whenever the chip can afford the verification; use MACs where both ends are trusted and the key is per-device and hardware-protected.`,
+        md: `Both detect deliberate modification, so the choice comes down to which key the device has to hold.
+
+A MAC is small and fast. But the device must hold the same secret key that creates valid images. So one extracted device lets an attacker sign firmware for all of them.
+
+A signature needs only a public key on the device. If someone extracts it, they get nothing that can sign.
+
+Prefer signatures for firmware authenticity whenever the chip can afford the verification. Use MACs where both ends are trusted and the key is per-device and hardware-protected.`,
       },
       {
         t: 'widget',
         name: 'secure-boot-chain',
         props: { platform: 'generic' },
-        caption: 'Tamper with a stage, swap a key, roll back a version, and see which stage, if any, stops the boot.',
+        caption:
+          'Try tampering with a stage, swapping a key and rolling back a version. Each time, see which stage stops the boot, if any does.',
       },
       {
         t: 'exercise',
         prompt: `A device has three stages: mask ROM → bootloader in flash → application in flash. The ROM does not verify the bootloader. The bootloader verifies the application's ECDSA signature with a public key stored in the bootloader's own flash region. Flash is writable through an unlocked debug port. Which single stage would an attacker replace to run arbitrary code, and why does the signature check not stop them? Name the stage.`,
         hints: [
-          'Ask of each stage: who verifies *it*?',
-          'The public key and the code that uses it are stored in the same writable place.',
+          'Go through the stages one by one and ask of each: who verifies *it*?',
+          'Look at where the public key is kept. The key and the code that uses it are stored in the same writable place.',
         ],
         answer: {
           type: 'text',
           accept: ['[Bb]ootloader', '[Ss]econd[- ]stage', '[Ss]tage 2'],
           nudge: 'Which stage is loaded without anything checking it first?',
         },
-        solution: `The **bootloader**. Nothing verifies it, so an attacker with flash write access replaces it with one that skips verification, or simply replaces the embedded public key with their own and signs their own application. The signature check is sound but its trust anchor is not anchored. Fixes: have the ROM verify the bootloader against a key or digest in immutable storage (this is what ESP32 Secure Boot V2 does with eFuse), or make the bootloader region permanently write-protected and lock the debug port. Then verify by attempting the replacement on a production-configured unit.`,
+        solution: `The **bootloader**. Nothing verifies it, and the unlocked debug port lets an attacker write flash. So they have two options. They can replace the bootloader with one that skips verification. Or they can leave the code alone, replace the embedded public key with their own, and sign their own application.
+
+The signature check itself is sound. The weakness is its trust anchor, which isn't anchored to anything the attacker can't write.
+
+There are two fixes. Have the ROM verify the bootloader against a key or digest in immutable storage (this is what ESP32 Secure Boot V2 does with eFuse). Or make the bootloader region permanently write-protected and lock the debug port.
+
+Then verify the fix by attempting the replacement on a production-configured unit.`,
       },
       `## Harder application: write the boot analysis for a design
 
-Take one of the eCTF reference layouts, or a product of your own, and produce a one-page boot analysis with this structure:
+Now do a whole analysis yourself. Take one of the eCTF reference layouts, or a product of your own, and produce a one-page boot analysis with this structure. The columns are the five questions:
 
 | Stage | Storage and who can write it | Loads | Checks | Trust anchor | On failure |
 |---|---|---|---|---|---|
@@ -1808,9 +1856,16 @@ Take one of the eCTF reference layouts, or a product of your own, and produce a 
 | Bootloader | | | | | |
 | Application | | | | | |
 
-Below the table answer: Is the checked data the executed data? Is rollback possible? Which debug and download paths remain open at each stage? What secrets are present in each stage's image?
+Below the table, answer the questions about the chain as a whole:
 
-For every cell, record your evidence: a line in a linker script, a vendor document, an observed boot-log line, or a test you ran. Mark anything you have assumed. Where the answer for an eCTF bootloader is defined by the rules and not by the public repository, cite the rules page and do not guess. An analysis in this form is directly usable as the boot section of a design document, and it is also the checklist an attacker would work through.`,
+- Is the checked data the executed data?
+- Is rollback possible?
+- Which debug and download paths remain open at each stage?
+- What secrets are present in each stage's image?
+
+For every cell, record your evidence: a line in a linker script, a vendor document, an observed boot-log line, or a test you ran. Mark anything you have assumed. Where the answer for an eCTF bootloader is defined by the rules and not by the public repository, cite the rules page and do not guess.
+
+An analysis in this form has two uses. You can put it straight into a design document as the boot section. It's also the checklist an attacker would work through.`,
       {
         t: 'refs',
         items: [
@@ -1845,15 +1900,15 @@ For every cell, record your evidence: a line in a linker script, a vendor docume
           {
             t: 'Probably not corrupted by accident; nothing about who produced it',
             ok: true,
-            why: 'A CRC detects random errors. Anyone modifying the image can recompute it.',
+            why: `A CRC detects random errors. Anyone who modifies the image can recompute it, so it tells you nothing about the image's source.`,
           },
           {
             t: 'The image was produced by the manufacturer and not altered since',
-            why: 'Authorship can only be established with a secret the manufacturer holds, as in a signature. A CRC involves no secret.',
+            why: `To show who produced an image, you need a secret that only the manufacturer holds, as in a signature. A CRC involves no secret.`,
           },
           {
             t: 'The image is the latest version the bootloader knows about',
-            why: 'A CRC says nothing about version. Preventing old images needs a version counter in protected storage.',
+            why: `A CRC says nothing about version. To keep old images out, you need a version counter in protected storage.`,
           },
         ],
       },

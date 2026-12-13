@@ -361,13 +361,13 @@ export const refs: Reference[] = [
     org: 'Texas Instruments',
     title: 'MSPM0L222x, MSPM0L122x Mixed-Signal Microcontrollers datasheet (SLASF94A)',
     url: 'https://www.ti.com/lit/ds/symlink/mspm0l2228.pdf',
-    note: 'Section 8.4: security features. Sections 8.19 to 8.21: TRNG, AES (128/256-bit keys), keystore (up to four AES keys).',
+    note: `Where to look: section 8.4 for the security features, and sections 8.19 to 8.21 for the TRNG, AES (128/256-bit keys) and the keystore (up to four AES keys).`,
   },
   {
     org: 'Texas Instruments',
     title: 'MSPM0 L-Series 32MHz Microcontrollers Technical Reference Manual (SLAU847)',
     url: 'https://www.ti.com/lit/pdf/slau847',
-    note: 'Section 1.4.2: boot configuration, SWD security levels, static write protection. Section 1.4.3: bootstrap loader and its 256-bit password.',
+    note: `Where to look: section 1.4.2 for boot configuration, SWD security levels and static write protection, and section 1.4.3 for the bootstrap loader and its 256-bit password.`,
   },
   {
     org: 'MITRE',
@@ -383,7 +383,7 @@ export const refs: Reference[] = [
     org: 'Analog Devices',
     title: 'MSDK (MAX78000 SDK and user guide sources)',
     url: 'https://github.com/analogdevicesinc/msdk',
-    note: 'For debug-lock and secure-boot options, read the security chapter of the MAX78000 user guide.',
+    note: `For the debug-lock and secure-boot options, read the security chapter of the MAX78000 user guide.`,
   },
   {
     org: 'Arm',

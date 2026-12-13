@@ -59,24 +59,38 @@ export default {
   title: 'Memory-safety defects: buffer overflows',
   minutes: 50,
   summary:
-    'Why one missing length check lets input rewrite a flag or a return address, and how to prevent, detect and test for it.',
+    'You\'ll see why one missing length check lets input rewrite a flag or a return address, and learn how to prevent that, detect it and test for it.',
   skills: ['sec-b-find-overflow', 'sec-b-bounded-copy', 'sec-b-sanitizer-tests'],
   blocks: [
     {
       t: 'callout',
       kind: 'security',
-      title: 'Scope of this half of the section',
-      md: `The next eight lessons are a catalogue of the weakness classes that embedded products suffer from, taught so that you can recognise them in a design or a code review, prevent them, and test that your prevention works. Each lesson answers the same six questions in the same order: what the weakness is, how it arises, what an adversary gains, how a team detects it, how to defend, and how to verify the defence.\n\nAll practice is confined to the simulations built into this course, which run a fictional device in your browser, and to hardware you own. Testing equipment you do not own, or do not have written permission to test, is illegal in most places and is not what this course teaches.`,
+      title: 'What this half of the section covers, and where you practise',
+      md: `The next eight lessons go through the classes of weakness that embedded products suffer from, one class per lesson. The aim is that you can recognise each one in a design or a code review, prevent it, and test that your prevention works.\n\nEvery lesson asks the same six questions in the same order: what the weakness is, how it arises, what an adversary gains, how a team detects it, how to defend, and how to verify the defence.\n\nAll practice is confined to the simulations built into this course, which run a fictional device in your browser, and to hardware you own. Testing equipment you do not own, or do not have written permission to test, is illegal in most places and is not what this course teaches.`,
     },
-    `## What the weakness is
+    `## What a buffer overflow is
 
-A **[[Buffer overflow]]** is a write (or read) past the end of the memory an object owns. C does not check array indices or the lengths passed to \`memcpy\`, \`strcpy\`, \`sprintf\` or \`gets\`; the language standard calls an out-of-bounds access [[Undefined behaviour]] and the compiler emits no check. Whatever lives next to the buffer is overwritten. MITRE catalogues the classic form as CWE-120 (buffer copy without checking size of input) and the general form as CWE-787 (out-of-bounds write) and CWE-125 (out-of-bounds read).
+Suppose your firmware has a 16-byte array and some code copies 20 bytes into it. What does C do about the four bytes that don't fit? It does nothing. C doesn't check array indices, and it doesn't check the lengths you pass to \`memcpy\`, \`strcpy\`, \`sprintf\` or \`gets\`. The language standard calls an out-of-bounds access [[Undefined behaviour]], and the compiler emits no check for it.
 
-The defect appears wherever firmware copies external bytes into a fixed-size buffer: consoles, protocol parsers, file readers. Functional tests rarely find it, because inputs of the expected length behave correctly. For example, a door controller's login routine reads a PIN from a service console into a local array, compares it, and sets a flag. Every correct PIN opens the door and every wrong PIN is refused, so the routine passes its tests. A line longer than the array is written past its end, and if the bytes after the array hold the flag, a long enough line opens the door although nothing in the comparison is wrong.
+So the copy keeps going, and whatever lives next to the array is overwritten. That is a **[[Buffer overflow]]**: a write (or a read) past the end of the memory an object owns.
 
-## How it arises
+You'll meet this defect under catalogue numbers in review findings, so it helps to know them. MITRE lists the classic form as CWE-120 (buffer copy without checking size of input), and the general forms as CWE-787 (out-of-bounds write) and CWE-125 (out-of-bounds read).
 
-Recall the stack model from the architecture section. When a function is called, the processor (or the function prologue) saves the return address and some registers, then reserves space for local variables by moving the stack pointer down. On a Cortex-M the return address is in LR on entry and is pushed to the stack by any function that calls another function. Arrays are filled from low addresses to high addresses, and the saved values sit at higher addresses than the locals. So an array write that runs too far walks *towards* the saved registers and the return address.`,
+### Why testing doesn't find it
+
+The defect appears wherever firmware copies bytes from outside into a fixed-size buffer: consoles, protocol parsers, file readers. Functional tests rarely find it, because inputs of the expected length behave correctly.
+
+Here's an example. A door controller's login routine reads a PIN from a service console into a local array, compares it, and sets a flag. Every correct PIN opens the door and every wrong PIN is refused, so the routine passes its tests.
+
+Now send a line longer than the array. The extra bytes are written past its end. If the bytes after the array hold the flag, a long enough line opens the door, although nothing in the comparison is wrong.
+
+## How the overflow reaches something that matters
+
+To see what an overflow can damage, you need to know what sits next to the buffer. Think back to the stack model from the architecture section.
+
+When a function is called, the processor (or the function prologue) saves the return address and some registers, then reserves space for local variables by moving the stack pointer down. On a Cortex-M the return address is in LR on entry, and any function that calls another function pushes it to the stack.
+
+Two facts about that layout combine badly. Arrays are filled from low addresses to high addresses, and the saved values sit at higher addresses than the locals. So an array write that runs too far walks *towards* the saved registers and the return address.`,
     {
       t: 'ascii',
       text: `higher addresses
@@ -90,25 +104,27 @@ Recall the stack model from the architecture section. When a function is called,
   +---------------------+
 lower addresses         (stack pointer)`,
       caption:
-        'The frame the simulation uses. The exact order of locals is chosen by the compiler; the direction of the copy is not.',
+        'This is the frame the simulation uses. The compiler chooses the exact order of the locals, but it has no say over the direction of the copy.',
     },
-    `Three things make this worse on a microcontroller than on a desktop:
+    `### Why a microcontroller makes it worse
 
-- **No memory protection by default.** Many small MCUs run everything in one privilege level with no [[MPU]] regions configured. A stray write is not stopped by a segmentation fault; it lands in whatever RAM is there, including other tasks' stacks and driver state.
+A desktop operating system puts some obstacles in the way of an overflow. A small microcontroller usually has none of them, for three reasons:
+
+- **No memory protection by default.** Many small MCUs run everything in one privilege level with no [[MPU]] regions configured. On a desktop a stray write often ends in a segmentation fault. Here nothing stops it, and it lands in whatever RAM is there, including other tasks' stacks and driver state.
 - **Predictable layout.** There is no address-space randomisation. The firmware image is the same on every unit, so an address worked out on one unit is valid on all of them.
 - **Everything is close together.** Tens of kilobytes of RAM hold stacks, heap, keys and peripheral state side by side.
 
-The same mechanism applies to globals in \`.data\`/\`.bss\` (the neighbour is the next global the linker placed) and to heap blocks (the neighbour is allocator bookkeeping or another block).
+The stack isn't the only place this happens. The same mechanism applies to globals in \`.data\`/\`.bss\`, where the neighbour is the next global the linker placed, and to heap blocks, where the neighbour is allocator bookkeeping or another block.
 
 ## What an adversary gains
 
-Conceptually there are three levels of consequence, each needing more control than the last:
+It helps to think of three levels of consequence. Each one needs more control over the overflow than the one before:
 
 1. **Crash or reset**: any overflow that reaches saved registers. On a device that should keep running, a remotely triggerable reset is already a denial of service.
-2. **Changed data**: the overflow reaches a variable that a later decision depends on (a flag, a length, a pointer, a state variable). No knowledge of code addresses is needed.
+2. **Changed data**: the overflow reaches a variable that a later decision depends on (a flag, a length, a pointer, a state variable). The adversary needs no knowledge of code addresses for this.
 3. **Changed control flow**: the overflow replaces the return address, so the function "returns" to a place the sender chose.
 
-The conditions are simple: the adversary must be able to supply the input (a UART console, a radio packet, a file on an SD card) and the copy must be longer than the buffer. You will see all three levels in the simulation.`,
+The conditions are short to state. The adversary must be able to supply the input (a UART console, a radio packet, a file on an SD card), and the copy must be longer than the buffer. You'll see all three levels in the simulation.`,
     {
       t: 'predict',
       q: 'The simulated function has `char buf[8]` followed in memory by a one-byte `authorized` flag that starts at 0. The copy has no length check. You type nine characters, the ninth being the letter `A` (0x41). The PIN you typed is wrong. What happens?',

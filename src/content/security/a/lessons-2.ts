@@ -16,43 +16,51 @@ const dataAtRest: Lesson = {
   title: 'Flash encryption and protecting data at rest',
   minutes: 45,
   summary:
-    'What encrypting flash does and does not achieve, how ESP32 chips do it, and why confidentiality without integrity is half a mechanism.',
+    `What encrypting flash gets you and what it doesn't, how ESP32 chips do it, and why confidentiality without integrity is only half a mechanism.`,
   skills: ['sec-a-data-rest'],
   blocks: [
     `## Why stored data needs encryption
 
-Encryption of data at rest makes the bytes on a memory chip meaningless without something the reader does not have. It is needed wherever a device keeps secrets in memory that can be read directly, and its whole value depends on where the key is.
+Think about where a device's secrets physically sit. If they're in a memory chip that someone can read directly, then anyone holding the device can have them. **Encryption of data at rest** is the answer to that: it makes the bytes on the memory chip meaningless without something the reader doesn't have. You need it wherever a device keeps secrets in memory that can be read directly, and its whole value depends on where the key is.
 
-For example, a Wi-Fi sensor stores the customer's network password in flash, and the module uses an external SPI flash chip, as most ESP32 modules do. Anyone who obtains a unit, for instance a returned one sold on a resale site, can clip onto the flash chip, read every byte in under a minute, and search the dump for the SSID.
+Here's an example. A Wi-Fi sensor stores the customer's network password in flash, and the module uses an external SPI flash chip, as most ESP32 modules do. Anyone who gets hold of a unit, for instance a returned one sold on a resale site, can clip onto the flash chip, read every byte in under a minute, and search the dump for the SSID.
 
-Secure boot does not help: it checks code, and it hides nothing. Locking the debug port does not help: the flash chip is a separate part with its own pins.`,
+The mechanisms you've met so far don't cover this. Secure boot doesn't help, because it checks code and hides nothing. Locking the debug port doesn't help either, because the flash chip is a separate part with its own pins.`,
 
-    `## What it is
+    `## What flash encryption is, and how the hardware does it
 
-[[Flash encryption]] stores ciphertext in flash and decrypts it transparently when the processor reads it. The key is held inside the microcontroller, in storage that software and debug tools cannot read. A direct read of the flash chip returns ciphertext.
+[[Flash encryption]] stores ciphertext in flash and decrypts it transparently when the processor reads it. "Transparently" means your code doesn't take part: it reads an address and gets plaintext. The key is held inside the microcontroller, in storage that software and debug tools can't read. So a direct read of the flash chip returns ciphertext.
 
-**How it works at hardware level.** Between the CPU's memory-mapped view of flash and the SPI flash controller sits a decryption block. When code executes from flash or reads a mapped address, the block decrypts each cipher block using the key from OTP and a *tweak* derived from the block's flash offset. The tweak makes identical plaintext at two different addresses encrypt differently. Writes go through an encrypting path. The key itself is burned into OTP, then read-protected so that only the hardware block can use it.
+**How it works at hardware level.** Between the CPU's memory-mapped view of flash and the SPI flash controller sits a decryption block. When code executes from flash or reads a mapped address, that block decrypts each cipher block using two inputs: the key from OTP, and a *tweak* derived from the block's flash offset.
 
-Two properties of this arrangement shape everything else:
+Why the tweak? Without it, the same plaintext would encrypt to the same ciphertext wherever it was stored, and repeated data would show up as repeated ciphertext. Because the tweak comes from the offset, identical plaintext at two different addresses encrypts differently.
 
-- **No expansion.** Ciphertext is exactly the size of plaintext, so every flash address still maps one-to-one. There is no room for a per-block authentication tag.
+Writes go the other way, through an encrypting path. The key itself is burned into OTP and then read-protected, so that only the hardware block can use it.
+
+Two properties of this arrangement shape everything else in the lesson:
+
+- **No expansion.** Ciphertext is exactly the size of plaintext, so every flash address still maps one-to-one. That leaves no room for a per-block authentication tag.
 - **Deterministic per address.** Writing the same plaintext to the same address under the same key produces the same ciphertext.`,
 
     `## On real hardware: ESP32 flash encryption
 
-From the ESP-IDF v6.1 flash encryption guide. The scheme differs between chip generations.
+The details here come from the ESP-IDF v6.1 flash encryption guide. The scheme differs between chip generations, so we'll take them one at a time.
 
-**Original ESP32.** Not XTS. It uses AES-256 with the key stored in the \`flash_encryption\` eFuse (BLOCK1). Each 32-byte block (two AES blocks) is encrypted with a key derived by XORing the main key with the block's flash offset (the "key tweak", controlled by the \`FLASH_CRYPT_CONFIG\` eFuse, recommended value \`0xF\`). The enable state is held in the \`FLASH_CRYPT_CNT\` eFuse: 7 bits, and an odd number of set bits means encryption is on. If the chip uses the 3/4 eFuse coding scheme, the key block is 192 bits.
+**Original ESP32.** This chip does not use XTS. It uses AES-256 with the key stored in the \`flash_encryption\` eFuse (BLOCK1). Each 32-byte block (two AES blocks) is encrypted with a key derived by XORing the main key with the block's flash offset. That's the "key tweak", and it's controlled by the \`FLASH_CRYPT_CONFIG\` eFuse, recommended value \`0xF\`.
 
-**Newer chips.** [[XTS-AES]] as defined in IEEE Std 1619-2007. Chips such as the ESP32-S3 support a 256-bit or 512-bit key (named XTS_AES_128 and XTS_AES_256). Chips such as the ESP32-C3 and ESP32-C6 support the 256-bit key only (XTS_AES_128). The key is burned into one of the \`BLOCK_KEYN\` eFuses with a key-purpose eFuse that tells the hardware what it is for, and the counter eFuse is \`SPI_BOOT_CRYPT_CNT\`.
+Whether encryption is on is held in the \`FLASH_CRYPT_CNT\` eFuse. It has 7 bits, and an odd number of set bits means encryption is on. If the chip uses the 3/4 eFuse coding scheme, the key block is 192 bits.
 
-The naming is a trap worth noticing: XTS uses two keys, so "XTS_AES_128" has a 256-bit key block and "XTS_AES_256" a 512-bit one.
+**Newer chips.** These use [[XTS-AES]] as defined in IEEE Std 1619-2007. Chips such as the ESP32-S3 support a 256-bit or 512-bit key (named XTS_AES_128 and XTS_AES_256). Chips such as the ESP32-C3 and ESP32-C6 support the 256-bit key only (XTS_AES_128). The key is burned into one of the \`BLOCK_KEYN\` eFuses, along with a key-purpose eFuse that tells the hardware what the key is for. The counter eFuse on these chips is \`SPI_BOOT_CRYPT_CNT\`.
 
-On the original ESP32 the offset tweak changes per 32-byte block, not per 16-byte AES block. The guide lists the consequence as a limitation: if the two 16-byte halves of one 32-byte block hold identical plaintext, their ciphertexts are identical too, so an observer can tell. Do not store secrets in a layout where that pattern carries information.
+Watch the naming, because it's a trap: XTS uses two keys, so "XTS_AES_128" has a 256-bit key block and "XTS_AES_256" a 512-bit one.
 
-**How it gets switched on.** You flash plaintext. On the first boot the second-stage bootloader generates the key with the hardware RNG (unless you burned one yourself), writes it to eFuse with read and write protection, encrypts the flash in place, and sets the first bit of the counter eFuse. Encrypted by default: the second-stage bootloader, the partition table, the NVS key partition, otadata and every \`app\` partition. Any other partition is encrypted only if it carries the \`encrypted\` flag in the partition table. The \`nvs\` partition cannot use flash encryption at all (see below).
+There's one limitation on the original ESP32 that you should know about. Its offset tweak changes per 32-byte block, not per 16-byte AES block. The guide lists the consequence: if the two 16-byte halves of one 32-byte block hold identical plaintext, their ciphertexts are identical too, so an observer can tell. Do not store secrets in a layout where that pattern carries information.
 
-**Development and release modes.** The mode is a build option (\`CONFIG_SECURE_FLASH_ENCRYPTION_MODE\`, development by default) that decides which further eFuses the bootloader burns on that first boot. The guide states the difference like this:
+**How it gets switched on.** You flash plaintext. On the first boot the second-stage bootloader does four things: it generates the key with the hardware RNG (unless you burned one yourself), writes it to eFuse with read and write protection, encrypts the flash in place, and sets the first bit of the counter eFuse.
+
+What gets encrypted by default is the second-stage bootloader, the partition table, the NVS key partition, otadata and every \`app\` partition. Any other partition is encrypted only if it carries the \`encrypted\` flag in the partition table. The \`nvs\` partition can't use flash encryption at all (we'll come to that below).
+
+**Development and release modes.** The mode is a build option (\`CONFIG_SECURE_FLASH_ENCRYPTION_MODE\`, development by default). It decides which further eFuses the bootloader burns on that first boot. The guide states the difference like this:
 
 | | Development mode | Release mode |
 |---|---|---|
@@ -61,16 +69,18 @@ On the original ESP32 the offset tweak changes per 32-byte block, not per 16-byt
 | Original ESP32 eFuses | \`DISABLE_DL_DECRYPT\` and \`DISABLE_DL_CACHE\` set; \`FLASH_CRYPT_CNT\` left writable | Those two plus \`DISABLE_DL_ENCRYPT\`; \`FLASH_CRYPT_CNT\` write-protected |
 | Newer chips (S3, C3, C6) | Download-mode cache access and JTAG disabled by default; \`SPI_BOOT_CRYPT_CNT\` left writable | Everything development mode sets, plus \`DIS_DOWNLOAD_MANUAL_ENCRYPT\`; \`SPI_BOOT_CRYPT_CNT\` write-protected |
 
-Why development mode is not protection: whoever holds the board can put it in download mode and flash a plaintext program of their own. The chip encrypts it and runs it, and code running on the chip reads the rest of the flash already decrypted. No key was learned and none was needed. Release mode removes the ROM's encrypt-on-download path and freezes the counter, so the only way to change an encrypted app is an OTA update (or pre-encrypting on the host with a key you kept, which is its own key-management decision). The guide's own words: "For production use, flash encryption should be enabled in the release mode only."
+So why isn't development mode protection? Whoever holds the board can put it in download mode and flash a plaintext program of their own. The chip encrypts it and runs it, and code running on the chip reads the rest of the flash already decrypted. No key was learned, and none was needed.
 
-On every platform the principle is the same: the convenient mode keeps a door open, and a product shipped in it is not protected.`,
+Release mode removes the ROM's encrypt-on-download path and freezes the counter. After that, the only way to change an encrypted app is an OTA update (or pre-encrypting on the host with a key you kept, which is its own key-management decision). The guide's own words: "For production use, flash encryption should be enabled in the release mode only."
+
+The principle is the same on every platform: the convenient mode keeps a door open, and a product shipped in it is not protected.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-checked',
       caption:
-        'Checking the flash-encryption mode at start-up (ESP-IDF v6.1). Every call, type and constant was checked against esp_flash_encrypt.h in the v6.1 bootloader_support component; the block was not compiled as a whole or run on a board.',
+        'How firmware can check its own flash-encryption mode at start-up (ESP-IDF v6.1). Every call, type and constant was checked against esp_flash_encrypt.h in the v6.1 bootloader_support component; the block was not compiled as a whole or run on a board.',
       code: String.raw`#include "esp_log.h"
 #include "esp_flash_encrypt.h"
 
@@ -92,20 +102,20 @@ bool flash_encryption_is_production(void)
       explain: [
         {
           lines: '8',
-          md: 'Reads the counter eFuse. This is the state of the silicon, independent of how the firmware was configured at build time.',
+          md: 'This call reads the counter eFuse. That tells you the state of the silicon itself, which is independent of how the firmware was configured at build time.',
         },
         {
           lines: '12-16',
-          md: '`esp_get_flash_encryption_mode()` reads eFuses too: it reports release only when the counter eFuse is write-protected (or completely used up) **and** the download-mode disable bits for this chip are set. A unit that is encrypted but still in development mode has an open path by design, so a factory end-of-line test should refuse to pass it. The same header offers `esp_flash_encryption_cfg_verify_release_mode()`, which checks the full set of release-mode eFuses and logs each one that is missing.',
+          md: '`esp_get_flash_encryption_mode()` reads eFuses too. It reports release only when the counter eFuse is write-protected (or completely used up) **and** the download-mode disable bits for this chip are set. A unit that is encrypted but still in development mode has an open path by design, so a factory end-of-line test should refuse to pass it. The same header also offers `esp_flash_encryption_cfg_verify_release_mode()`, which checks the full set of release-mode eFuses and logs each one that is missing.',
         },
       ],
     },
 
-    `## What it stops, and what it does not
+    `## What flash encryption stops, and what it doesn't
 
-Meant to stop: reading firmware and stored secrets from the flash chip, cloning a device by copying its flash to another unit (each chip has its own key, so the copy decrypts to noise), and casual reverse engineering from a dump.
+Start with what it's meant to stop. There are three things: reading firmware and stored secrets from the flash chip, cloning a device by copying its flash to another unit (each chip has its own key, so the copy decrypts to noise), and casual reverse engineering from a dump.
 
-It does **not** give authenticity. This is the limit of encryption without integrity, and designs that forget it fail in predictable ways:
+What it does **not** give you is authenticity. Remember the two properties from earlier: no room for a tag, and the same ciphertext for the same plaintext at the same address. Together they mean the chip can't tell whether the bytes it's decrypting are the ones it wrote. This is the limit of encryption without integrity, and designs that forget it fail in predictable ways:
 
 | What the adversary can still do | Why |
 |---|---|
@@ -114,7 +124,12 @@ It does **not** give authenticity. This is the limit of encryption without integ
 | **Compare.** See *which* blocks changed between two dumps, and whether a block returned to an earlier value. | Encryption is deterministic per address. |
 | **Read it through the device.** A debug port, a console command or a firmware bug that prints memory returns plaintext. | The device decrypts for anything running on it. |
 
-So flash encryption is paired with other mechanisms, never used alone: **secure boot** provides authenticity of code; an **authenticated record format** provides integrity of data; a **monotonic counter** outside the replayable region provides freshness; **debug and download-mode lockdown** closes the plaintext paths.`,
+That's why flash encryption is paired with other mechanisms and never used alone. Each gap in the table has its own partner:
+
+- **Secure boot** provides authenticity of code.
+- An **authenticated record format** provides integrity of data.
+- A **monotonic counter** (one that can only go up) outside the replayable region provides freshness.
+- **Debug and download-mode lockdown** closes the plaintext paths.`,
 
     {
       t: 'predict',
@@ -123,26 +138,30 @@ So flash encryption is paired with other mechanisms, never used alone: **secure 
         {
           t: "Save the record's ciphertext while the count is 0 and write it back every few attempts",
           ok: true,
-          why: 'The old ciphertext is still valid at that address under that key. Encryption gave confidentiality of the counter, which was never the property that mattered; the counter needed freshness.',
+          why: 'The old ciphertext is still valid at that address under that key, so the chip decrypts it as if nothing had happened. Encryption kept the counter confidential, but that was never the property that mattered. What the counter needed was freshness.',
         },
         {
           t: 'It cannot be defeated: the adversary can neither read the counter nor produce a valid ciphertext for a lower value',
-          why: 'Neither reading nor producing anything is necessary. Restoring a previous state requires only copying bytes, not understanding them.',
+          why: `The adversary doesn't need to read the counter or produce anything new. Putting back a previous state only takes copying bytes. You don't have to understand bytes to copy them.`,
         },
         {
           t: 'By decrypting the record with the flash offset, which is the tweak',
-          why: 'The tweak is public and is only one input. Without the key in eFuse nothing can be decrypted.',
+          why: `The tweak is public, and it's only one of the two inputs. Without the key in eFuse, nothing can be decrypted.`,
         },
       ],
       reveal:
-        'Ask of every stored value which guarantee it needs. A retry counter needs to be un-rewindable: keep it in monotonic storage, or bind the record to a counter that is. A password needs confidentiality. A configuration flag needs integrity. They are different requirements with different mechanisms.',
+        `For every value you store, ask which guarantee it needs. A retry counter must be impossible to rewind, so keep it in monotonic storage, or bind the record to a counter that is. A password needs confidentiality. A configuration flag needs integrity. These are different requirements, and each has its own mechanism.`,
     },
 
     `## Encrypted key-value storage
 
-Application data usually lives in a key-value store or a small filesystem rather than at fixed raw addresses. ESP-IDF's NVS has its own encryption option because the way NVS updates entries does not suit whole-partition flash encryption; NVS encryption protects entries with its own keys, and those keys must themselves be protected (ESP-IDF documents a scheme that keeps them in a partition covered by flash encryption, and on newer chips an alternative based on a hardware-held key). Read the "NVS encryption" page for your chip and version for the exact options.
+So far we've talked about flash as raw addresses. Application data usually doesn't live that way: it sits in a key-value store or a small filesystem.
 
-The design question is the same on any platform: **what encrypts the records, where is that key, and is each record authenticated?** If your storage layer does not authenticate records, add it yourself for the values that matter: store \`nonce || ciphertext || tag\` using an [[AEAD]] with a device-held key, and put the record's name and a version number in the associated data so a valid record cannot be moved to a different name or replaced with an older one unnoticed.`,
+ESP-IDF's key-value store is called NVS, and it has its own encryption option. The reason is that the way NVS updates entries doesn't suit whole-partition flash encryption. NVS encryption protects entries with its own keys, and those keys must themselves be protected. ESP-IDF documents a scheme that keeps them in a partition covered by flash encryption, and on newer chips an alternative based on a hardware-held key. Read the "NVS encryption" page for your chip and version for the exact options.
+
+The design question is the same on any platform: **what encrypts the records, where is that key, and is each record authenticated?**
+
+If your storage layer doesn't authenticate records, add it yourself for the values that matter. Store \`nonce || ciphertext || tag\` using an [[AEAD]] with a device-held key. Then put the record's name and a version number in the associated data. That last step is what stops a valid record being moved to a different name, or replaced with an older one, without anyone noticing.`,
 
     {
       t: 'ascii',

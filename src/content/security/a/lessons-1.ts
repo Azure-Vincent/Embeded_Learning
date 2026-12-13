@@ -6,21 +6,27 @@ const threatModel: Lesson = {
   id: 'sec-a-threat-model',
   title: 'Embedded threat modelling',
   minutes: 45,
-  summary: 'Decide what you are protecting, from whom, and through which doors, before choosing a single mechanism.',
+  summary: `Before you choose a single mechanism, you decide what you're protecting, who you're protecting it from, and which doors they could come through.`,
   skills: ['sec-a-threat-model'],
   blocks: [
-    `## What a threat model is for
+    `## Why you need a threat model before you design anything
 
-A **threat model** is a short document that records what a product protects, who is expected to attack it, and through which entry points. It is written before the design is fixed, and every protective mechanism in the rest of this section traces back to a line in it. A mechanism with no line in the threat model is cost without a reason. A line with no mechanism is a known, accepted risk, and you should be able to say who accepted it.
+Suppose you're on the team building a battery-powered smart lock, and a design review offers you three security measures: encrypt the flash, add a tamper switch, or move to a more expensive microcontroller with a secure element. Each one costs money and schedule. Which one matters?
 
-Without a threat model, a design review has no basis for ranking proposals. For example, the team building a battery-powered smart lock may be offered three measures: encrypt the flash, add a tamper switch, and move to a more expensive microcontroller with a secure element. Each costs money and schedule, and nobody can say which one matters until what the lock is protecting and who is expected to attack it have been written down. This lesson uses that smart lock as its running example.`,
+You can't answer that yet. Nobody can, until someone has written down what the lock is protecting and who is expected to attack it. Without that, a design review has no basis for ranking proposals.
 
-    `## Four questions
+The document that holds those answers is a **threat model**: a short record of what a product protects, who is expected to attack it, and through which entry points. You write it before the design is fixed, and every protective mechanism in the rest of this section traces back to a line in it.
 
-A threat model answers four questions in order.
+That link works in both directions. A mechanism with no line in the threat model is cost without a reason. A line with no mechanism is a known, accepted risk, and you should be able to say who accepted it.
 
-1. **What are the assets?** List what would hurt if it were read, changed or made unavailable. For the lock: the ability to open the door, the pairing keys, the firmware signing trust, the access log, and the vendor's ability to update devices.
-2. **Who is the adversary and what can they do?** Describe capability, not personality. Capability levels that are useful for embedded products:
+We'll use the smart lock as the running example for this lesson.`,
+
+    `## The four questions a threat model answers
+
+A threat model answers four questions, in this order.
+
+1. **What are the assets?** An **asset** is anything that would hurt if it were read, changed or made unavailable, so list those. For the lock, that's the ability to open the door, the pairing keys, the firmware signing trust, the access log, and the vendor's ability to update devices.
+2. **Who is the adversary and what can they do?** The **adversary** is whoever you expect to attack the product. Describe what they are capable of, and leave their personality out of it. These capability levels are useful for embedded products:
 
 | Level | Access | Typical means |
 |---|---|---|
@@ -30,18 +36,20 @@ A threat model answers four questions in order.
 | Physical, invasive | Owns a unit, can open it, days of time | Debug headers, flash readout, bus probing, fault injection, side channels |
 | Insider or supply chain | Access to build systems, factory, or keys | Leaked signing key, modified image at the factory |
 
-3. **Where are the trust boundaries and entry points?** Draw the system and mark every place data or physical influence crosses from something the adversary controls into something you rely on.
-4. **Which threats will you defend against, how, and how will you check?** Each threat gets a mitigation and a test, or an explicit "accepted" with a reason.`,
+3. **Where are the trust boundaries and entry points?** Draw the system. Then mark every place where data or physical influence crosses from something the adversary controls into something you rely on. Each of those lines is a **trust boundary**, and each crossing is an entry point.
+4. **Which threats will you defend against, how, and how will you check?** Each threat gets a **mitigation** (the thing you do about it) and a test. If you decide not to defend against it, it gets an explicit "accepted" with a reason.`,
 
     {
       t: 'callout',
       kind: 'why',
-      md: 'The capability table is what stops the review from drifting into "but a nation state could…". If the product statement says the adversary owns a unit and has a week, then debug-port locking and per-device keys are in scope and a laser fault-injection rig may be argued out of scope. Both decisions are now written down and reviewable.',
+      md: `The capability table is what stops the review from drifting into "but a nation state could…". Say the product statement tells you the adversary owns a unit and has a week. Then debug-port locking and per-device keys are in scope, and you may be able to argue that a laser fault-injection rig is out of scope. Either way, both decisions are now written down, so someone can review them.`,
     },
 
-    `## The hardware and firmware attack surface as an inventory
+    `## Taking inventory of the hardware and firmware attack surface
 
-Software threat modelling tends to stop at network interfaces. An embedded device has more doors, and several of them are not data interfaces at all. Walk the board and the firmware with this list and write one row per item that exists on your product.
+Threat modelling for software tends to stop at the network interfaces. An embedded device has more doors than that, and several of them aren't data interfaces at all. Together they make up the device's **attack surface**: every place where something from outside can reach it.
+
+Walk through the board and the firmware with the list below, and write one row for each item that exists on your product.
 
 | Entry point | What crosses it | Design question it raises |
 |---|---|---|
@@ -55,12 +63,11 @@ Software threat modelling tends to stop at network interfaces. An embedded devic
 | Timing, power draw, EM emissions | Information leaking out | Does execution time or current depend on secret data? |
 | Manufacturing and repair interfaces | Provisioning commands, test modes | Is there a test mode that survives into shipped units? |
 
-The other half of this section covers each weakness class in detail. Here the inventory serves one purpose: nothing gets forgotten.`,
+The other half of this section covers each of these weakness classes in detail. For now the inventory has one job, which is to make sure nothing gets forgotten.`,
 
     {
       t: 'ascii',
-      caption:
-        'Trust boundaries for a smart lock. Every arrow that crosses a dashed line needs authentication, validation, or a written acceptance.',
+      caption: `The trust boundaries for the smart lock. Follow each arrow: any arrow that crosses a dashed line needs authentication, validation, or a written acceptance.`,
       text: `  phone app ~~~~BLE~~~~>:                      :
                         :  +---------------+   :   +-----------+
   update server ~~~~~~~>:  |  MCU          |===SPI==| ext flash |
@@ -76,7 +83,7 @@ The other half of this section covers each weakness class in detail. Here the in
 
     `## Worked example: three rows for the lock
 
-A useful row has six fields. Here are three, written the way they would appear in a design document.
+Now let's turn the four questions into actual rows. A useful row has six fields: a number, the asset, the adversary and their entry point, the threat, the mitigation, and how you verify it. Here are three rows for the lock, written the way they would appear in a design document.
 
 | # | Asset | Adversary and entry point | Threat | Mitigation | Verification |
 |---|---|---|---|---|---|
@@ -84,7 +91,9 @@ A useful row has six fields. Here are three, written the way they would appear i
 | T2 | Pairing key | Physical, invasive; SWD header | Read the key out of flash through the debugger | Disable or lock debug access in production; store the key in protected storage; per-device key so one unit does not unlock others | On a production-configured unit, a debug probe must fail to attach or read. Read the lifecycle setting back in the factory test. |
 | T3 | Firmware trust | Physical, invasive; external flash | Rewrite flash with modified firmware that accepts any key | Secure boot from an immutable root; signed updates | Flip one bit of the app in flash on a test unit: it must refuse to boot. |
 
-Notice what the rows do not say. They do not say "use AES-256". They say what must be true and how you will know. The algorithm is a detail under the mitigation.`,
+Read T1 across. The asset is the ability to open the door. The adversary is within radio range and comes in over BLE. The threat is that they record a valid "unlock" and send it again later. The mitigation makes every attempt different, and the verification is a replay that must be rejected.
+
+Notice what the rows leave out. None of them says "use AES-256". Each one says what must be true and how you'll know that it is. The algorithm is a detail that sits under the mitigation.`,
 
     {
       t: 'predict',
@@ -93,50 +102,49 @@ Notice what the rows do not say. They do not say "use AES-256". They say what mu
         {
           t: 'Every lock ships with the same pairing master key in its flash, and the debug header is open',
           ok: true,
-          why: 'The stated adversary owns one unit and attacks others. A fleet-wide secret that can be extracted once at home turns one afternoon of work into access to every door. That is the highest impact for the capability described.',
+          why: `The stated adversary owns one unit and attacks others. A secret shared by the whole fleet only has to be extracted once, at home, and then one afternoon of work becomes access to every door. For the capability described, nothing has a higher impact.`,
         },
         {
           t: "The lock's case can be opened with a common screwdriver in under a minute",
-          why: "Opening a case matters when the attack happens at the victim's door. The stated adversary works on their own unit at home, where they can open any case given time, and does not open the victim's.",
+          why: `How fast a case opens matters when the attack happens at the victim's door. This adversary works on their own unit at home, where they can open any case given time, and they never open the victim's.`,
         },
         {
           t: 'The access log is stored unencrypted',
-          why: "The log is an asset, but reading it requires the victim's unit to be opened and read, which the stated adversary does not do. It ranks below anything that opens doors remotely.",
+          why: `The log is an asset, but to read it someone has to open the victim's unit and read it out, and the stated adversary doesn't do that. It ranks below anything that opens doors remotely.`,
         },
         {
           t: 'The firmware has no stack canaries',
-          why: 'A missing hardening measure is a weakness, not a threat on its own. It needs a reachable memory-corruption bug behind an entry point before it ranks, and none has been identified here.',
+          why: `A missing hardening measure is a weakness. It isn't a threat on its own. Before it ranks, there has to be a reachable memory-corruption bug behind an entry point, and nobody has identified one here.`,
         },
       ],
-      reveal:
-        'Prioritising means multiplying impact by how well the threat fits the adversary you actually named. "Break once, break everywhere" findings (shared secrets, a shared signing key in the image) sit at the top for any adversary who can buy a unit.',
+      reveal: `To prioritise, you multiply the impact by how well the threat fits the adversary you actually named. Findings of the "break once, break everywhere" kind (shared secrets, a shared signing key in the image) sit at the top for any adversary who can buy a unit.`,
     },
 
-    `## Prioritising
+    `## How to decide what to fix first
 
-For each threat estimate two things on a coarse scale (low, medium, high) and write down the reasoning, not just the score:
+You'll always have more threats than time, so you need a way to rank them. For each threat, estimate two things on a coarse scale (low, medium, high). Write down your reasoning as well as the score, because the reasoning is what a reviewer can check.
 
-- **Impact** if it succeeds: one device or the fleet? Recoverable by an update, or permanent? Safety, money, privacy?
-- **Feasibility** for the named adversary: what access, equipment, skill and time does it need, and does it scale?
+- **Impact** if it succeeds. Does it affect one device or the fleet? Can an update recover from it, or is it permanent? Is the loss safety, money or privacy?
+- **Feasibility** for the adversary you named. What access, equipment, skill and time does it need, and does it scale?
 
-Then apply three rules of thumb that hold across products:
+Then apply three rules of thumb. They hold across products.
 
 1. **Fleet-wide beats per-device.** Anything that turns one compromised unit into all units goes first.
-2. **Unrecoverable beats recoverable.** A flaw in ROM or OTP cannot be patched; a flaw in the application can, if the update mechanism is sound. So the update mechanism and the boot chain deserve more review than their line count suggests.
-3. **Cheap beats exotic.** An open UART console is more likely to be used than a decapsulated die, whatever is more interesting to talk about.`,
+2. **Unrecoverable beats recoverable.** You can't patch a flaw in ROM or OTP. You can patch a flaw in the application, as long as the update mechanism is sound. That's why the update mechanism and the boot chain deserve more review than their line count suggests.
+3. **Cheap beats exotic.** An open UART console is more likely to be used than a decapsulated die, even if the die is more interesting to talk about.`,
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: listing mechanisms instead of threats',
-      md: 'A "security requirements" page that reads "AES-256, secure boot, encrypted flash" is a shopping list. It cannot be reviewed, because nobody can tell whether those three things cover the assets, and it cannot be tested, because there is no statement of what must not happen. Write the threat ("an adversary with SWD access must not be able to read the pairing key") and derive the mechanism from it.',
+      md: `A "security requirements" page that reads "AES-256, secure boot, encrypted flash" is a shopping list. You can't review it, because nobody can tell whether those three things cover the assets. You can't test it either, because nothing in it states what must not happen. Write the threat first ("an adversary with SWD access must not be able to read the pairing key") and derive the mechanism from it.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: how much threat model is enough',
-      md: 'Use a one-page table per product, revisited at every design review, rather than a formal methodology with tooling. The alternatives are no model (decisions get made by whoever argues longest) and a heavyweight process (it is done once, filed and never updated). A table that the firmware team edits in the same repository as the code is the version that stays true. STRIDE is useful as a prompt at each boundary, not as paperwork.',
+      md: `I'd use a one-page table per product and revisit it at every design review, in preference to a formal methodology with tooling. There are two alternatives. One is no model at all, where decisions get made by whoever argues longest. The other is a heavyweight process, which gets done once, filed and never updated. A table that the firmware team edits in the same repository as the code is the version that stays true. STRIDE, a checklist of threat categories, is useful as a prompt at each boundary. Don't let it turn into paperwork.`,
     },
 
     {
@@ -144,8 +152,7 @@ Then apply three rules of thumb that hold across products:
       name: 'threat-model',
       props: { template: 'smart-lock' },
       title: 'Threat model worksheet: smart lock',
-      caption:
-        'Fill in assets, adversaries and entry points, then write at least five threats with a mitigation and a verification step each. Export it to your notebook; the lab at the end of this half builds on it.',
+      caption: `Now it's your turn. Fill in the assets, adversaries and entry points, then write at least five threats, each with a mitigation and a verification step. Export the result to your notebook, because the lab at the end of this half builds on it.`,
     },
 
     {
@@ -154,12 +161,12 @@ Then apply three rules of thumb that hold across products:
 
 Write **three** threat rows (asset, adversary and entry point, threat, mitigation, verification). Then state one threat you would explicitly accept and why.`,
       hints: [
-        'Start from assets: what would the farm lose? Wrong readings may matter more than secret readings.',
-        'The nodes are unattended in a field. Which capability level does that give a curious or malicious person?',
-        'Look at the inventory table: radio, external flash, serial header. One row each is a reasonable start.',
-        'An accepted risk needs a reason tied to impact or adversary, such as "requires destroying the node, affects one node".',
+        `Start from the assets: what would the farm lose? Wrong readings may matter more to them than secret readings.`,
+        `The nodes sit unattended in a field. Which capability level does that give to a curious or malicious person?`,
+        `Look back at the inventory table and find the entries this node has: radio, external flash, serial header. One row for each is a reasonable start.`,
+        `An accepted risk needs a reason tied to impact or to the adversary, such as "requires destroying the node, affects one node".`,
       ],
-      solution: `One reasonable answer:
+      solution: `There's more than one good answer. Here is one reasonable set of rows:
 
 | Asset | Adversary and entry point | Threat | Mitigation | Verification |
 |---|---|---|---|---|

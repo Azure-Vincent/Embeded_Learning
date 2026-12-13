@@ -1143,12 +1143,15 @@ CMD ["make", "-C", "/src", "release"]`,
       explain: [
         {
           lines: '1',
-          md: 'A tag such as `ubuntu:24.04` moves when the image is patched. Pin `ubuntu@sha256:…` if you need bit-exact results months apart.',
+          md: 'A tag such as `ubuntu:24.04` moves when the image is patched, so it does not name one fixed image. Pin `ubuntu@sha256:…` if you need bit-exact results months apart.',
         },
-        { lines: '9-10', md: 'The SDK version is an explicit, reviewable argument.' },
+        {
+          lines: '9-10',
+          md: 'The SDK version is an explicit argument, so a reviewer can see it and any change to it shows up in review.',
+        },
         {
           lines: '14-15',
-          md: 'Anyone with Docker runs the same compiler on the same SDK: `docker build -t fw . && docker run --rm -v "$(pwd)":/src fw`. The outputs appear in the mounted tree. (The 2025 eCTF design goes one step further and mounts a separate output directory, so the source tree can be mounted read-only.)',
+          md: 'With this, anyone who has Docker runs the same compiler on the same SDK: `docker build -t fw . && docker run --rm -v "$(pwd)":/src fw`. The outputs appear in the mounted tree. (The 2025 eCTF design goes one step further and mounts a separate output directory, so the source tree can be mounted read-only.)',
         },
       ],
     },
@@ -1156,12 +1159,16 @@ CMD ["make", "-C", "/src", "release"]`,
       t: 'callout',
       kind: 'mistake',
       title: 'Committing build outputs, not the recipe',
-      md: `Checking a working \`.bin\` into the repository "so everyone has one that works", while the instructions for producing it live in one person's shell history. Six weeks later a one-line change is needed and nobody can rebuild. The repository must contain the **recipe**: Dockerfile or equivalent, pinned versions, and one documented command. Verify it by building from a fresh clone on a different machine before every milestone.`,
+      md: `The mistake looks like this: a working \`.bin\` is checked into the repository "so everyone has one that works", while the instructions for producing it live in one person's shell history. Six weeks later a one-line change is needed and nobody can rebuild.
+
+The repository must contain the **recipe**: a Dockerfile or equivalent, pinned versions, and one documented command. Verify it by building from a fresh clone on a different machine before every milestone.`,
     },
     {
       t: 'callout',
       kind: 'security',
-      md: `Reproducibility interacts with secrets. If a build bakes a per-device key into the image, images legitimately differ between devices, and the key-generation step must be separate, explicit and kept out of the public repository (the eCTF reference designs generate secrets with dedicated scripts before the firmware build). Reproducible means: same source **and same secrets** give the same image.`,
+      md: `Reproducibility interacts with secrets. If a build bakes a per-device key into the image, the images legitimately differ between devices. In that case the key-generation step must be separate, explicit and kept out of the public repository. (The eCTF reference designs generate secrets with dedicated scripts before the firmware build.)
+
+So the full definition of reproducible is: the same source **and the same secrets** give the same image.`,
     },
 
     {
@@ -1169,24 +1176,31 @@ CMD ["make", "-C", "/src", "release"]`,
       prompt:
         "A teammate's build of an unchanged commit differs from yours in size by 1.2 KB. You both use the project's Makefile. List what you would compare, in order, to find the cause. Then give the single most likely culprit in one word.",
       hints: [
-        'Start with what the Makefile does not control.',
-        'Run `arm-none-eabi-gcc --version` on both machines.',
-        "A Makefile calls whatever `arm-none-eabi-gcc` is first in each person's PATH.",
+        'You share the Makefile, so the difference comes from somewhere else. Start with what the Makefile does not control.',
+        'Try running `arm-none-eabi-gcc --version` on both machines and compare the output.',
+        "A Makefile calls whatever `arm-none-eabi-gcc` comes first in each person's PATH, so two laptops can be running two different compilers.",
       ],
       answer: {
         type: 'text',
         accept: ['.*(compiler|toolchain|gcc).*', '.*version.*'],
-        nudge: "What does the Makefile take from each developer's machine without pinning it?",
+        nudge: "Which thing does the Makefile take from each developer's machine without pinning it?",
       },
       solution:
-        'Compare, in order: (1) compiler version (`arm-none-eabi-gcc --version`); (2) C library variant and version (newlib vs newlib-nano); (3) SDK tag (`git describe` in the SDK directory); (4) flags actually used (verbose build log); (5) environment variables the Makefile reads; (6) the map files, to see which object or library section differs. The most likely culprit is the **toolchain version**: a different GCC release optimises differently and ships a different libc build. The cure is to stop comparing laptops and build in the pinned container.',
+        'Here is the order I would compare things in:\n\n1. The compiler version (`arm-none-eabi-gcc --version`).\n2. The C library variant and version (newlib vs newlib-nano).\n3. The SDK tag (`git describe` in the SDK directory).\n4. The flags actually used (from a verbose build log).\n5. The environment variables the Makefile reads.\n6. The map files, to see which object or library section differs.\n\nThe most likely culprit is the **toolchain version**. A different GCC release optimises differently and ships a different libc build. The cure is to stop comparing laptops and build in the pinned container.',
     },
 
-    `## Harder application
+    `## Putting it together: write a build specification
 
-Write the build specification for a team project targeting a Cortex-M board: one page that a new member, or a competition organiser, could follow on a clean machine. It must state: the base image and how it is pinned; the exact toolchain and SDK versions; the one command that builds; where outputs appear and what they are (\`.elf\`, \`.bin\`, \`.map\`); how the firmware version and git revision get into the image; and how someone verifies that their build matches yours.
+Write the build specification for a team project that targets a Cortex-M board. It should be one page that a new member, or a competition organiser, could follow on a clean machine. It must state:
 
-Then test it against this section's host example: clone the repository into a fresh directory and run \`make -C examples/firmware-eng test\`. What did you have to have installed that the README did not mention? That list is what a Dockerfile exists to remove.`,
+- the base image and how it is pinned;
+- the exact toolchain and SDK versions;
+- the one command that builds;
+- where outputs appear and what they are (\`.elf\`, \`.bin\`, \`.map\`);
+- how the firmware version and git revision get into the image;
+- how someone verifies that their build matches yours.
+
+Then test the idea against this section's host example. Clone the repository into a fresh directory and run \`make -C examples/firmware-eng test\`. What did you need to have installed that the README didn't mention? That list is what a Dockerfile exists to remove.`,
     {
       t: 'refs',
       items: [
@@ -1236,15 +1250,15 @@ Then test it against this section's host example: clone the repository into a fr
         {
           t: 'No operating system: bare metal, with startup code and syscalls supplied by you or an SDK',
           ok: true,
-          why: 'The OS field of the triplet is "none", so the toolchain\'s libraries assume nothing underneath them and leave the system-call layer to be provided.',
+          why: 'The OS field of the triplet is "none". So the toolchain\'s libraries assume there is nothing underneath them, and they leave the system-call layer for someone else to provide.',
         },
         {
           t: 'No optimisation: this build of the compiler always behaves as if `-O0` were given',
-          why: "Optimisation is chosen with `-O` flags and is unrelated to the toolchain's name.",
+          why: "You choose the optimisation level with `-O` flags. It has nothing to do with the toolchain's name.",
         },
         {
           t: 'No vendor: the toolchain comes from no chip maker, which is why vendor SDKs cannot be built with it',
-          why: 'The field in question is the operating system. The toolchain is the standard, widely supported one for Cortex-M, and vendor SDKs such as the MSDK are built with it.',
+          why: 'The field in question is the operating system. This is the standard, widely supported toolchain for Cortex-M, and vendor SDKs such as the MSDK are built with it.',
         },
       ],
     },
@@ -1255,15 +1269,15 @@ Then test it against this section's host example: clone the repository into a fr
         {
           t: 'Something you linked uses the heap, and newlib obtains its heap memory through an `_sbrk` you supply',
           ok: true,
-          why: 'newlib implements the portable parts and calls down to a small set of system stubs. Without an OS, each stub the linked code needs has to come from you or the SDK.',
+          why: 'newlib implements the portable parts and calls down to a small set of system stubs. With no OS underneath, each stub that the linked code needs has to come from you or the SDK.',
         },
         {
           t: 'The toolchain is installed incorrectly: a complete installation provides `_sbrk` itself',
-          why: 'This is the normal, expected state of a bare-metal toolchain: the library deliberately leaves these functions for the platform.',
+          why: 'This is the normal, expected state of a bare-metal toolchain. The library leaves these functions for the platform on purpose.',
         },
         {
           t: '`_sbrk` is the reset handler that the vector table refers to, and no startup file was linked',
-          why: 'It is the heap-growth primitive. Reset handling lives in the startup file.',
+          why: '`_sbrk` is the primitive that grows the heap. Reset handling lives in the startup file.',
         },
       ],
     },
@@ -1274,15 +1288,15 @@ Then test it against this section's host example: clone the repository into a fr
         {
           t: 'The section is addressed in RAM at run time; its initial contents are stored in flash',
           ok: true,
-          why: 'Run address (VMA) and load address (LMA) differ. The image carries the bytes in flash; the reset handler copies them to where the code expects them.',
+          why: 'The run address (VMA) and the load address (LMA) are different. The image carries the bytes in flash, and the reset handler copies them to where the code expects them.',
         },
         {
           t: 'The section is kept in both RAM and flash, and each write updates both copies for redundancy',
-          why: 'There is one working copy, in RAM. The flash copy is only the source for initialisation at each boot and is never written at run time.',
+          why: 'There is one working copy, and it is in RAM. The flash copy is only the source for initialisation at each boot. It is never written at run time.',
         },
         {
           t: 'The section goes to RAM, unless RAM is full, in which case the linker places it in flash',
-          why: 'Placement is fixed at link time. If a region overflows, the link fails; there is no fallback.',
+          why: 'Placement is fixed at link time. If a region overflows, the link fails. The linker has no fallback.',
         },
       ],
     },
@@ -1293,19 +1307,19 @@ Then test it against this section's host example: clone the repository into a fr
         {
           t: 'A version string built from `__DATE__` and `__TIME__`',
           ok: true,
-          why: 'The image then contains the moment of compilation, so no two builds match unless the timestamp is pinned.',
+          why: 'The image then contains the moment it was compiled, so no two builds match unless you pin the timestamp.',
         },
         {
           t: 'Compiling with `-Os`, because size optimisation is heuristic',
-          why: 'Optimisation is deterministic: the same compiler with the same flags and input produces the same output.',
+          why: 'Optimisation is deterministic. Give the same compiler the same flags and input, and it produces the same output.',
         },
         {
           t: 'Embedding the git commit hash of the source in the image',
-          why: 'The hash is a function of the source revision: identical for every build of that revision.',
+          why: 'The hash depends only on the source revision, so it is identical for every build of that revision.',
         },
         {
           t: 'Using a Makefile instead of CMake to drive the compiler',
-          why: 'The build tool does not matter as long as its inputs and tool versions are pinned.',
+          why: 'Which build tool you use does not matter, as long as its inputs and the tool versions are pinned.',
         },
       ],
     },
@@ -1316,15 +1330,15 @@ Then test it against this section's host example: clone the repository into a fr
         {
           t: 'Portable modules behind a HAL carry over; compiler flags, linker files and SDK calls are redone',
           ok: true,
-          why: 'Toolchain and SDK are per-target facts. Portable C with host tests survives the change; code written directly against one SDK does not.',
+          why: 'The toolchain and SDK belong to one target. Portable C with host tests survives the change, and code written directly against one SDK does not.',
         },
         {
           t: 'Nothing needs to change: both are Arm Cortex-M targets and standard C compiles for either',
-          why: 'The language is shared, but register maps, driver APIs, startup code, linker files and even compiler flags differ between the two environments.',
+          why: 'The two environments share the language. Their register maps, driver APIs, startup code, linker files and even compiler flags are different.',
         },
         {
           t: 'Only the Dockerfile needs the new board name; the Makefile, linker file and sources stay as they are',
-          why: 'The Dockerfile installs a different compiler and SDK from the ones the new target needs, and the flags, linker file syntax and driver calls differ as well.',
+          why: 'The old Dockerfile installs a different compiler and SDK from the ones the new target needs. The flags, linker file syntax and driver calls differ as well.',
         },
       ],
     },
@@ -1335,15 +1349,15 @@ Then test it against this section's host example: clone the repository into a fr
         {
           t: "The startup code's `.data` copy loop and the linker-script symbols that it relies on",
           ok: true,
-          why: 'Only `.data` depends on the flash-to-RAM copy. `.rodata` is read in place and `.bss` is merely zeroed, so the pattern points squarely at that step.',
+          why: '`.data` is the only section that depends on the flash-to-RAM copy. `.rodata` is read in place and `.bss` is only zeroed, so this pattern points straight at that step.',
         },
         {
           t: 'The UART baud-rate setting, since a wrong divisor corrupts values on the way out',
-          why: 'A wrong baud rate garbles serial output; it cannot change the contents of variables in RAM.',
+          why: 'A wrong baud rate garbles what you see on the serial port. It cannot change the contents of variables in RAM.',
         },
         {
           t: 'The optimisation level, since `-O2` may drop initialisers it thinks unused',
-          why: 'Optimisation does not decide whether initial values reach RAM; the startup code does, at every level.',
+          why: 'The optimisation level does not decide whether initial values reach RAM. The startup code does that, and it does it at every level.',
         },
       ],
     },
@@ -1356,18 +1370,20 @@ const testing: Lesson = {
   title: 'Testing firmware',
   minutes: 55,
   summary:
-    'Unit tests on the host, what a fake HAL makes testable, where hardware-in-the-loop fits, how to derive test cases from requirements, and why every bug gets a regression test.',
+    'You will write unit tests that run on the host, see what a fake HAL makes testable, and find out where hardware-in-the-loop fits. We also cover how to derive test cases from requirements, and why every bug gets a regression test.',
   skills: ['fw-host-test', 'fw-sanitizers'],
   blocks: [
     `## Why firmware needs automated tests
 
-Flashing a board and seeing it work checks one path through the code, on one board, at one time. It says nothing about the third wrong PIN, a line of exactly the maximum length, a byte arriving while the latch is closing, or the 49th day of uptime.
+You flash a board, try it, and it works. What have you learned? You've checked one path through the code, on one board, at one time. You've learned nothing about the third wrong PIN, a line of exactly the maximum length, a byte arriving while the latch is closing, or the 49th day of uptime.
 
-Testing those cases by hand on hardware is slow (flash, connect, type, watch), hard to repeat exactly, and impossible for some cases, such as making a flash write fail on demand. In practice it is not done, and the cases are first exercised by a customer or an attacker.
+You could test those cases by hand on hardware, but it's slow (flash, connect, type, watch) and hard to repeat exactly. For some cases it's impossible, such as making a flash write fail on demand. In practice it doesn't get done, and the first person to exercise those cases is a customer or an attacker.
 
-Automated tests run hundreds of precise checks in a second, every time the code changes. They require code that *can* run on the computer, which is what the last five lessons arranged.`,
+Automated tests run hundreds of precise checks in a second, every time the code changes. They do need code that *can* run on your computer, and that is what the last five lessons arranged.`,
 
     `## The test pyramid for firmware
+
+Not every test runs in the same place. Firmware teams usually think in five levels, from tests of one module on the host down to a person at the bench:
 
 | Level | What runs | Where | Speed | Finds |
 |---|---|---|---|---|
@@ -1377,13 +1393,13 @@ Automated tests run hundreds of precise checks in a second, every time the code 
 | **Hardware-in-the-loop (HIL)** | The real binary on the real board, driven and observed by a test rig | Bench | Seconds to minutes | Timing, electrical behaviour, real peripherals, driver bugs |
 | **Manual / exploratory** | A person | Bench | Slow | What nobody thought to automate |
 
-Most tests should be at the top of the table, because they are fast and exact. The lower levels are still needed: no host test tells you that the UART pins are swapped or that the ISR takes too long. The mistake is to do *everything* at the bottom.
+Most of your tests should sit at the top of the table, because those are fast and exact. You still need the lower levels: no host test will tell you that the UART pins are swapped or that the ISR takes too long. The mistake to avoid is doing *everything* at the bottom.
 
-The eCTF has used both ends: its 2022 reference design could run in an emulator (a custom QEMU image) as well as on the physical board, per that year's repository.`,
+The eCTF has used both ends. Its 2022 reference design could run in an emulator (a custom QEMU image) as well as on the physical board, per that year's repository.`,
 
     `## Unit tests on the host
 
-A unit test calls a function with chosen inputs and checks the result. You do not need a framework to start. This is the entire harness used by the examples:`,
+Let's start at the top of the table. A **unit test** calls a function with inputs you choose and checks the result. You don't need a framework to start. This is the entire harness used by the examples:`,
     {
       t: 'code',
       lang: 'c',
@@ -1412,11 +1428,11 @@ A unit test calls a function with chosen inputs and checks the result. You do no
       explain: [
         {
           lines: '3-6',
-          md: '`CHECK` records a failure with file and line and **keeps going**, so one run reports every failing check. `#cond` turns the expression into the text printed on failure.',
+          md: '`CHECK` records a failure with its file and line and then **keeps going**, so a single run reports every failing check. The `#cond` part turns the expression into the text that gets printed on failure.',
         },
         {
           lines: '16',
-          md: '`RUN` names each test as it executes: when a test crashes outright (or a sanitizer aborts), the last name printed tells you where.',
+          md: '`RUN` prints the name of each test as it executes. If a test crashes outright (or a sanitizer aborts), the last name printed tells you where it happened.',
         },
         {
           lines: '18-19',
@@ -1424,7 +1440,7 @@ A unit test calls a function with chosen inputs and checks the result. You do no
         },
       ],
     },
-    `Tests for the ring buffer, written with that harness:`,
+    `Here are two tests for the ring buffer, written with that harness:`,
     {
       t: 'code',
       lang: 'c',

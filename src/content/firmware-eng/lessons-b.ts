@@ -11,23 +11,25 @@ const hal: Lesson = {
   title: 'Hardware abstraction layers',
   minutes: 50,
   summary:
-    'Where to draw the line between logic and hardware, two ways to implement the boundary in C, and how the same application runs on a PC, a fake and a microcontroller.',
+    'Where you draw the line between logic and hardware, two ways to implement that boundary in C, and how the same application runs on a PC, a fake and a microcontroller.',
   skills: ['fw-hal-design', 'fw-host-test'],
   blocks: [
     `## Why firmware needs a hardware boundary
 
-A **hardware abstraction layer (HAL)** is a small set of functions, defined by the project, through which the application logic reaches the hardware. The logic calls only those functions, never a vendor API or a register. A HAL addresses two problems, shown here for door-lock firmware that works on an ESP32:
+Take the door-lock firmware from the last lesson and suppose it works on an ESP32. Two problems are waiting for it:
 
 - **Porting.** The target chip changes. The eCTF target, for example, changed from the MAX78000FTHR in 2024 and 2025 to the TI MSPM0L2228 in 2026. Register names, SDK functions, pin numbers and the UART API are all different.
-- **Testing.** Some faults take too long to reproduce on a board. An example is the bug report "after about seven weeks of uptime the lock opened and stayed open": nobody can wait seven weeks for each test.
+- **Testing.** Some faults take too long to reproduce on a board. Picture the bug report "after about seven weeks of uptime the lock opened and stayed open". Nobody can wait seven weeks for each test.
 
-If the lock logic calls \`gpio_set_level()\` and \`esp_timer_get_time()\` directly, both problems are hard: porting means editing every file, and testing means a board, a serial cable and a calendar.
+How hard these are depends on one design choice. If the lock logic calls \`gpio_set_level()\` and \`esp_timer_get_time()\` directly, both are hard. Porting means editing every file, and testing means a board, a serial cable and a calendar.
 
-If the logic only ever calls five functions that the project defines, both are easy. Porting means rewriting those five. Testing means implementing them on a PC, where "seven weeks" is one assignment to a variable.`,
+Now suppose the logic only ever calls five functions that the project itself defines. Both problems become manageable. Porting means rewriting those five. Testing means implementing them on a PC, where "seven weeks" is one assignment to a variable.
+
+That small set of functions is a **hardware abstraction layer (HAL)**: the project defines it, and the application logic reaches the hardware only through it. The logic calls those functions and never a vendor API or a register.`,
 
     `## What a HAL is
 
-A HAL is an **interface**: a header file declaring what the application needs from the hardware, written in the application's terms. Behind it sit one or more **implementations** (also called ports or backends), one per target.
+A HAL is an **interface**: a header file that declares what the application needs from the hardware, written in the application's terms. Behind it sit one or more **implementations** (also called ports or backends), one per target.
 
 \`\`\`
         application logic          (ring buffer, parser, state machine: no hardware)
@@ -35,12 +37,12 @@ A HAL is an **interface**: a header file declaring what the application needs fr
    hal_esp32.c │ hal_benchmcu.c │ hal_posix.c │ hal_fake.c      one is linked in
 \`\`\`
 
-The complete interface of this section's example:`,
+Here's the complete interface of this section's example. It's short on purpose:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'examples/firmware-eng/include/hal.h (excerpt)',
+      caption: 'examples/firmware-eng/include/hal.h (excerpt): the five functions the application is allowed to call.',
       code: C`typedef enum { HAL_PIN_LATCH, HAL_PIN_LED, HAL_PIN_COUNT } hal_pin_t;
 
 void     hal_init(void);
@@ -51,22 +53,22 @@ void     hal_gpio_write(hal_pin_t pin, bool level);`,
       explain: [
         {
           lines: '1',
-          md: 'Pins are named by **role** (`HAL_PIN_LATCH`), not by number. Which physical pin the latch is on is the port\'s business. The application cannot even express "GPIO 32".',
+          md: 'Pins are named by **role** (`HAL_PIN_LATCH`) and never by number. Which physical pin the latch is on is the port\'s business. The application can\'t even express "GPIO 32".',
         },
         {
           lines: '4',
-          md: '`hal_uart_read` never blocks: it returns false when nothing is waiting. The contract is in the comment because the type cannot express it. A port that blocks here would freeze the whole application.',
+          md: "`hal_uart_read` never blocks. It returns false when nothing is waiting. That promise is written in the comment because the type can't express it, and it matters: a port that blocked here would freeze the whole application.",
         },
         {
           lines: '6',
-          md: 'Time is exposed as "milliseconds since boot, wrapping", the one thing the lock logic needs. Not a timer handle, not a prescaler.',
+          md: 'Time is exposed as "milliseconds since boot, wrapping", which is the one thing the lock logic needs. The interface offers no timer handle and no prescaler.',
         },
       ],
     },
 
-    `### What to abstract, and what not to
+    `### What to abstract, and what to leave out
 
-A HAL earns its keep by being **small**. Decide what goes in it with three questions:
+A HAL is only useful if it stays **small**, because every function in it has to be written again for every target. You can decide what goes in with three questions:
 
 | Question | If yes | Example |
 |---|---|---|
@@ -74,23 +76,31 @@ A HAL earns its keep by being **small**. Decide what goes in it with three quest
 | Does it differ between targets? | It belongs behind the interface | UART registers, clock setup, pin numbers |
 | Is it the same everywhere? | It is not hardware: keep it above the HAL | CRC calculation, parsing, state machines |
 
-What does **not** belong in the application-facing HAL:
+Three things do **not** belong in the application-facing HAL:
 
-- **One-time configuration** such as clock trees, pin multiplexing and baud rates. That happens inside \`hal_init()\` and is different on every chip. Trying to make "configure a UART" portable produces a struct with forty fields that no two chips interpret the same way.
+- **One-time configuration** such as clock trees, pin multiplexing and baud rates. That happens inside \`hal_init()\` and it's different on every chip. If you try to make "configure a UART" portable, you end up with a struct of forty fields that no two chips interpret the same way.
 - **Every feature of every peripheral.** Abstract what you use. An interface designed for hypothetical future needs is always wrong about them.
 - **Timing-critical inner loops.** If a bit-banged protocol needs 200 ns edges, the loop lives in the port.`,
     {
       t: 'callout',
       kind: 'note',
       title: 'HAL, BSP and driver: three words used loosely',
-      md: `Vendors call their peripheral libraries "HAL" (STM32 HAL, ESP-IDF's \`hal\` component, TI DriverLib, the MSDK peripheral drivers). Those abstract over *one vendor's chip family*. The HAL in this lesson is **yours**: it abstracts over vendors, and on each target it is implemented *using* that vendor's library. A **BSP** (board support package) describes one board: which pin is the LED, which UART is the console. The MSDK's \`FTHR_RevA\` board files are a BSP: they record, for example, that the Feather's console is UART0 at 115200 and its RGB LED is on P2.0 to P2.2, active low.`,
+      md: `You'll see "HAL" used for two different things, so it's worth separating them.
+
+Vendors call their peripheral libraries "HAL" (STM32 HAL, ESP-IDF's \`hal\` component, TI DriverLib, the MSDK peripheral drivers). Those abstract over *one vendor's chip family*.
+
+The HAL in this lesson is **yours**. It abstracts over vendors, and on each target it's implemented *using* that vendor's library.
+
+A **BSP** (board support package) describes one board: which pin is the LED, which UART is the console. The MSDK's \`FTHR_RevA\` board files are a BSP. They record, for example, that the Feather's console is UART0 at 115200 and that its RGB LED is on P2.0 to P2.2, active low.`,
     },
 
     `## Two ways to implement the boundary in C
 
+You have one header and several implementations. Something has to connect a call in the application to the right implementation, and C gives you two ways to do it.
+
 ### Link-time substitution
 
-Declare plain functions in \`hal.h\`. Provide several \`.c\` files that each define all of them. The **build system** chooses which one to compile and link. This is what the example's Makefile does:
+Declare plain functions in \`hal.h\`. Provide several \`.c\` files that each define all of them. Then let the **build system** choose which one to compile and link. That's what the example's Makefile does:
 
 \`\`\`make
 # The application test links the real application against the fake HAL.
@@ -100,11 +110,11 @@ $(BUILD)/test_app: tests/test_app.c $(APP) port/hal_fake.c | $(BUILD)
 $(BUILD)/doorlock: $(APP) port/hal_posix.c port/main_posix.c | $(BUILD)
 \`\`\`
 
-\`$(APP)\` is the same four source files in both rules. Only the last file changes.
+\`$(APP)\` is the same four source files in both rules. Only the HAL file listed after it changes: \`hal_fake.c\` for the test, \`hal_posix.c\` for the PC program.
 
 ### A table of function pointers
 
-Put the operations in a struct and pass a pointer to it:`,
+The second way makes the choice while the program runs. Put the operations in a struct, and pass the application a pointer to it:`,
     {
       t: 'code',
       lang: 'c',
@@ -147,15 +157,15 @@ int main(void)
       explain: [
         {
           lines: '5-8',
-          md: 'The struct is the interface. Each member is the address of a function with a fixed signature.',
+          md: 'Here the struct is the interface. Each member holds the address of a function with a fixed signature.',
         },
         {
           lines: '14',
-          md: '`hal->uart_write(...)` loads the function address from the table and makes an indirect call. On Cortex-M that is a load plus `blx`: a few cycles more than a direct call, and the compiler cannot inline through it.',
+          md: "`hal->uart_write(...)` loads the function address from the table and makes an indirect call. On Cortex-M that's a load plus `blx`. It costs a few cycles more than a direct call, and the compiler can't inline through it.",
         },
         {
           lines: '20',
-          md: 'A `const` table lives in flash. That matters for security as well as RAM: a table in RAM is a set of function pointers an attacker with a memory-write bug can redirect.',
+          md: 'A `const` table lives in flash. That saves RAM, and it matters for security too: a table in RAM is a set of function pointers that an attacker with a memory-write bug can redirect.',
         },
       ],
     },
@@ -163,16 +173,16 @@ int main(void)
       t: 'callout',
       kind: 'decision',
       title: 'Which one?',
-      md: `**Link-time substitution** is the default for firmware: zero run-time cost, direct calls the compiler can inline, no pointers to corrupt, and a missing function is a link error instead of a NULL call. Its limit: one implementation per program.
+      md: `**Link-time substitution** is the default for firmware. It has zero run-time cost, the calls are direct so the compiler can inline them, there are no pointers to corrupt, and a missing function is a link error instead of a NULL call. Its limit is one implementation per program.
 
-**Function-pointer tables** are for when one image needs several implementations *at the same time*: two I2C buses with different hardware behind the same sensor driver, or a storage layer over both internal flash and an SD card. Drivers for bus devices almost always take a bus object for that reason (next lesson).
+**Function-pointer tables** are for when one image needs several implementations *at the same time*. Examples are two I2C buses with different hardware behind the same sensor driver, or a storage layer over both internal flash and an SD card. Drivers for bus devices almost always take a bus object for that reason (you'll see this in the next lesson).
 
-Avoid the third way, \`#ifdef TARGET_ESP32\` scattered through application code. Every new target touches every file, and no single build ever compiles all the branches, so they rot.`,
+There is a third way, and you should avoid it: \`#ifdef TARGET_ESP32\` scattered through application code. Every new target touches every file, and no single build ever compiles all the branches, so they rot.`,
     },
 
     `## Worked example: one application, four backends
 
-\`examples/firmware-eng/port/\` contains four implementations of the same five functions:
+Let's look at link-time substitution in a real project. \`examples/firmware-eng/port/\` contains four implementations of the same five functions:
 
 | File | Target | UART | Time | Status |
 |---|---|---|---|---|
@@ -181,13 +191,13 @@ Avoid the third way, \`#ifdef TARGET_ESP32\` scattered through application code.
 | \`hal_benchmcu.c\` | Bench-MCU | UART0 registers | TIMER0 expiry flag | compiled on the host (\`make port-check\`); runs in the C lab |
 | \`hal_esp32.c\` | ESP32, ESP-IDF | IDF UART driver | \`esp_timer_get_time\` | compiled for the \`esp32\` target with ESP-IDF v6.1; not run on a board |
 
-The fake is the backend used most often. Its core:`,
+The fake is the backend you'll use most often, because every unit test runs against it. Here's its core:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
       caption:
-        'examples/firmware-eng/port/hal_fake.c (excerpt): inputs are scripted, outputs recorded, time is a variable.',
+        'examples/firmware-eng/port/hal_fake.c (excerpt). The inputs are scripted, the outputs are recorded, and time is a variable.',
       code: C`void hal_init(void) { }
 
 bool hal_uart_read(uint8_t *byte)
@@ -214,21 +224,24 @@ void hal_gpio_write(hal_pin_t pin, bool level)
       explain: [
         {
           lines: '3-8',
-          md: 'The "UART" hands out bytes a test pushed earlier, and reports no data when they run out: the same contract as the real port.',
+          md: 'The "UART" hands out bytes that a test pushed in earlier, and reports no data when they run out. That\'s the same contract as the real port.',
         },
         {
           lines: '10-15',
-          md: 'Transmitted bytes are appended to a string the test can compare. The `assert` guards the fake itself: test tooling that silently overflows would produce confusing failures.',
+          md: 'Transmitted bytes are appended to a string that the test can compare. The `assert` guards the fake itself, because test tooling that silently overflowed would produce confusing failures.',
         },
-        { lines: '17', md: 'Time does not pass by itself. A test advancing it by 30 000 ms takes nanoseconds.' },
+        {
+          lines: '17',
+          md: "Time doesn't pass by itself here. It's a variable, so a test that advances it by 30 000 ms takes nanoseconds.",
+        },
       ],
     },
-    `A test that uses the fake follows. It reads as a specification of the product:`,
+    `Next is a test that uses the fake. Read it as you would a specification of the product, because that's what it amounts to:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'examples/firmware-eng/tests/test_app.c (excerpt)',
+      caption: 'examples/firmware-eng/tests/test_app.c (excerpt): the lockout behaviour, tested through the fake HAL.',
       code: C`static void test_wrong_pin_three_times_locks_out(void)
 {
     start();
@@ -246,12 +259,15 @@ void hal_gpio_write(hal_pin_t pin, bool level)
       explain: [
         {
           lines: '4-6',
-          md: 'Each `send` pushes text into the fake UART, runs one `app_poll()` and leaves the reply in `fake_tx()`.',
+          md: 'Each `send` pushes text into the fake UART and runs one `app_poll()`. The reply is then waiting in `fake_tx()`.',
         },
-        { lines: '8', md: 'The security-relevant line: the correct PIN, during lockout, is refused.' },
+        {
+          lines: '8',
+          md: 'This is the line that matters for security: during lockout, the correct PIN is refused.',
+        },
         {
           lines: '10-11',
-          md: 'Thirty seconds pass instantly. On a bench this test would take half a minute per run and nobody would run it.',
+          md: 'Thirty seconds pass instantly. On a bench this test would take half a minute per run, and nobody would run it.',
         },
       ],
     },

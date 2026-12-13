@@ -142,8 +142,7 @@ Reading memory doesn't sound like enough to debug a processor, so here is the st
 That means a debugger that can read and write memory can do everything else too. It can halt the core, read its registers, set breakpoints and program flash, all with ordinary memory accesses through the MEM-AP.`,
       {
         t: 'figure',
-        caption:
-          'The path from your keyboard to a register. Each box only understands the layers right next to it.',
+        caption: 'The path from your keyboard to a register. Each box only understands the layers right next to it.',
         svg: `<svg viewBox="0 0 640 150" role="img" aria-label="GDB to OpenOCD to probe to debug port to access port to memory bus">
 <g fill="none" stroke="var(--line)" stroke-width="1.5">
 <rect x="6" y="50" width="76" height="46" rx="6"/><rect x="112" y="50" width="88" height="46" rx="6"/><rect x="230" y="50" width="76" height="46" rx="6"/>
@@ -511,8 +510,7 @@ Development boards arrive without a bootloader. The 2026 flow flashes MITRE's in
   nRESET  ----------------------->   nRESET       needed for connect-under-reset
   SWO     <-----------------------   SWO          optional, Cortex-M3 and above
   (5V/3V3 supply pin)   leave open unless the target has no supply of its own`,
-        caption:
-          'The minimum wiring for SWD. For JTAG, replace SWCLK and SWDIO with TCK, TMS, TDI and TDO.',
+        caption: 'The minimum wiring for SWD. For JTAG, replace SWCLK and SWDIO with TCK, TMS, TDI and TDO.',
       },
       `## Worked example: choosing a probe for three situations
 
@@ -625,7 +623,7 @@ Write down which step failed. "It doesn't connect" is five different problems wi
           },
           {
             t: 'In the probe hardware, which stores a table of supported chips',
-            why: "A generic probe works with thousands of chips it has never heard of. It can do that because all it does is convert USB commands into pin activity.",
+            why: 'A generic probe works with thousands of chips it has never heard of. It can do that because all it does is convert USB commands into pin activity.',
           },
           {
             t: "In the firmware being debugged, which answers the probe's requests",
@@ -718,7 +716,7 @@ Write down which step failed. "It doesn't connect" is five different problems wi
     title: 'OpenOCD: from USB probe to a debug server',
     minutes: 50,
     summary:
-      "How you tell OpenOCD about your probe and chip with interface, target and board files, what its three servers are for, and the commands that halt the core, read memory and program flash.",
+      'How you tell OpenOCD about your probe and chip with interface, target and board files, what its three servers are for, and the commands that halt the core, read memory and program flash.',
     skills: ['dbg-openocd-run'],
     blocks: [
       `## What OpenOCD is for
@@ -1191,7 +1189,7 @@ After \`load\` the same two words read \`20010000 08000041\`, and the next reset
     title: 'GDB on a remote target',
     minutes: 60,
     summary:
-      "How to connect GDB to a chip, why breakpoints in flash are a limited resource, and how to use watchpoints, stepping, memory and register commands. We finish with what changes when the code is optimised.",
+      'How to connect GDB to a chip, why breakpoints in flash are a limited resource, and how to use watchpoints, stepping, memory and register commands. We finish with what changes when the code is optimised.',
     skills: ['dbg-gdb-drive'],
     blocks: [
       `## What a debugger adds to printf
@@ -2177,31 +2175,31 @@ The only protection is your own check, or an MPU region covering the low address
 const glossary: GlossaryTerm[] = [
   {
     term: 'JTAG',
-    def: 'IEEE 1149.1: a four-wire serial interface (TCK, TMS, TDI, TDO) for shifting bits through registers in a chip. Used for board test and for debug.',
+    def: "IEEE 1149.1: a four-wire serial interface (TCK, TMS, TDI, TDO) for shifting bits through registers inside a chip. It was designed for testing boards, and it's also used for debug.",
   },
   {
     term: 'TAP',
-    def: 'Test Access Port: the JTAG state machine and registers inside a device. TMS steers it, TCK clocks it.',
+    def: 'Test Access Port: the JTAG state machine and registers inside a device. TMS steers the state machine and TCK clocks it.',
   },
   {
     term: 'IDCODE',
-    def: 'A 32-bit JTAG register holding version, part number and JEP106 manufacturer code. Bit 0 is always 1.',
+    def: 'A 32-bit JTAG register that identifies the device. It holds a version, a part number and a JEP106 manufacturer code, and its bit 0 is always 1.',
   },
   {
     term: 'Boundary scan',
-    def: 'A JTAG shift register with a cell at each pin, allowing pins to be read and driven without running code.',
+    def: 'A JTAG shift register with one cell at each pin of the chip. It lets a tool read and drive the pins without running any code.',
   },
   {
     term: 'SWD',
-    def: "Serial Wire Debug: Arm's two-wire (SWCLK, SWDIO) packet-based alternative to JTAG for debug access.",
+    def: "Serial Wire Debug: Arm's alternative to JTAG for debug access. It uses two wires (SWCLK, SWDIO) and sends packets instead of walking a state machine.",
   },
   {
     term: 'SWO',
-    def: 'Serial Wire Output: an optional one-way trace pin on Cortex-M3 and above, used for low-overhead logging. Absent on Cortex-M0/M0+.',
+    def: "Serial Wire Output: an optional one-way trace pin on Cortex-M3 and above, used for logging with very little overhead. Cortex-M0 and M0+ cores don't have it.",
   },
   {
     term: 'DAP',
-    def: 'Debug Access Port: the Arm debug block reached over SWD or JTAG, made of a Debug Port and one or more Access Ports.',
+    def: 'Debug Access Port: the Arm debug block you reach over SWD or JTAG. It is made of a Debug Port and one or more Access Ports.',
   },
   {
     term: 'Debug Port (DP)',
@@ -2209,48 +2207,51 @@ const glossary: GlossaryTerm[] = [
   },
   {
     term: 'MEM-AP',
-    def: 'A memory Access Port: a bus master controlled by the debugger through its TAR (address) and DRW (data) registers.',
+    def: "A memory Access Port: a bus master on the chip's internal bus that the debugger controls through its TAR (address) and DRW (data) registers.",
   },
   {
     term: 'Debug probe',
-    def: "Hardware that converts USB commands into SWD or JTAG signals at the target's voltage. Also called a debug adapter.",
+    def: "The hardware that converts USB commands into SWD or JTAG signals at the target's voltage. It's also called a debug adapter.",
   },
   {
     term: 'CMSIS-DAP',
-    def: "Arm's open USB protocol for debug probes, implemented by many inexpensive and on-board probes.",
+    def: "Arm's open USB protocol for debug probes. Many inexpensive and on-board probes implement it.",
   },
   {
     term: 'DAPLink',
-    def: "Open probe firmware implementing CMSIS-DAP, a USB serial port and drag-and-drop programming. The MAX78000FTHR's on-board MAX32625PICO runs it.",
+    def: "Open probe firmware that implements CMSIS-DAP and adds a USB serial port and drag-and-drop programming. The MAX78000FTHR's on-board MAX32625PICO runs it.",
   },
-  { term: 'XDS110', def: "Texas Instruments' debug probe, supporting JTAG, cJTAG and SWD, with an auxiliary UART." },
+  {
+    term: 'XDS110',
+    def: "Texas Instruments' debug probe. It supports JTAG, cJTAG and SWD, and has an auxiliary UART.",
+  },
   {
     term: 'USB Serial/JTAG controller',
-    def: "Fixed-function logic in ESP32-S3, C3 and C6 that provides a serial console and JTAG over the chip's own USB pins.",
+    def: "Fixed-function logic inside the ESP32-S3, C3 and C6 that gives you a serial console and JTAG over the chip's own USB pins.",
   },
   {
     term: 'VTref',
-    def: 'The pin on a debug connector by which the target tells the probe its I/O voltage. A sense input, not a supply.',
+    def: 'The pin on a debug connector that the target uses to tell the probe its I/O voltage. It is a sense input, not a supply.',
   },
   {
     term: 'Connect under reset',
-    def: 'Attaching a debugger while holding the target in reset, so the core is halted before any firmware runs.',
+    def: 'Attaching a debugger while it holds the target in reset, so that the core is halted before any firmware runs.',
   },
   {
     term: 'OpenOCD',
-    def: 'Open On-Chip Debugger: host software that drives a probe and offers GDB (3333), telnet (4444) and Tcl (6666) servers.',
+    def: 'Open On-Chip Debugger: host software that drives a probe and offers three servers, for GDB (port 3333), telnet (4444) and Tcl (6666).',
   },
   {
     term: 'GDB',
-    def: "The GNU debugger. With a remote target it combines an ELF's symbols on the host with memory and registers read from the chip.",
+    def: 'The GNU debugger. With a remote target, it combines the symbols from an ELF on the host with memory and registers read from the chip.',
   },
   {
     term: 'Hardware breakpoint',
-    def: "A comparator in the core's debug logic that halts execution at an address. Needed for code in flash; limited in number.",
+    def: "A comparator in the core's debug logic that halts execution at a chosen address. You need one for code in flash, and each core only has a few.",
   },
   {
     term: 'Software breakpoint',
-    def: 'A breakpoint made by replacing an instruction in RAM with a breakpoint instruction.',
+    def: 'A breakpoint the debugger makes by replacing an instruction in RAM with a breakpoint instruction.',
   },
   {
     term: 'Watchpoint',
@@ -2258,27 +2259,27 @@ const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Exception frame',
-    def: 'The eight words (R0–R3, R12, LR, PC, xPSR) a Cortex-M core pushes on the stack when it takes an exception.',
+    def: 'The eight words (R0 to R3, R12, LR, PC, xPSR) that a Cortex-M core pushes onto the stack when it takes an exception.',
   },
   {
     term: 'EXC_RETURN',
-    def: 'The value in LR inside a Cortex-M handler. It encodes which stack holds the frame and which mode to return to.',
+    def: 'The value you find in LR inside a Cortex-M handler. It encodes which stack holds the frame and which mode to return to.',
   },
   {
     term: 'CFSR',
-    def: 'Configurable Fault Status Register at 0xE000ED28 on ARMv7-M cores, combining the MemManage, BusFault and UsageFault status bits. Not present on Cortex-M0/M0+.',
+    def: "Configurable Fault Status Register, at 0xE000ED28 on ARMv7-M cores. It combines the MemManage, BusFault and UsageFault status bits. Cortex-M0 and M0+ cores don't have it.",
   },
   {
     term: 'HardFault',
-    def: 'The Cortex-M catch-all fault exception. On ARMv6-M it is the only fault; on ARMv7-M other faults escalate to it unless enabled.',
+    def: "The Cortex-M catch-all fault exception. On ARMv6-M it's the only fault. On ARMv7-M the other faults escalate to it unless their own handlers are enabled.",
   },
   {
     term: 'Guru Meditation Error',
-    def: "ESP-IDF's panic report: cause, register dump and backtrace printed on the console when a fatal exception occurs.",
+    def: "ESP-IDF's panic report. When a fatal exception occurs, it prints the cause, a register dump and a backtrace on the console.",
   },
   {
     term: 'Core dump',
-    def: 'A saved copy of registers and task stacks at the time of a crash, for later analysis in GDB.',
+    def: 'A saved copy of the registers and task stacks at the time of a crash, which you can analyse later in GDB.',
   },
 ];
 
@@ -2287,63 +2288,64 @@ const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'OpenOCD cannot find the probe',
     area: 'Debug probe',
     causes:
-      'Charge-only USB cable, missing udev rule or driver, another program holding the probe, or the wrong interface file.',
-    fix: "Check `lsusb`, install OpenOCD's udev rules, close IDEs and other OpenOCD instances, and match the interface file to the probe's firmware.",
+      'The USB cable is charge-only, a udev rule or driver is missing, another program is holding the probe, or you gave OpenOCD the wrong interface file.',
+    fix: "Check that the probe shows up in `lsusb`. Then install OpenOCD's udev rules, close IDEs and any other OpenOCD instances, and make sure the interface file matches the probe's firmware.",
   },
   {
     symptom: 'IDCODE or DPIDR reads as all zeros or all ones',
     area: 'JTAG/SWD',
     causes:
-      'Target unpowered, missing ground or VTref, a signal not connected, or an on-board probe contending with an external one.',
-    fix: 'Measure target supply and VTref, check continuity of each line, isolate the on-board probe, lower `adapter speed`.',
+      "The target isn't powered, ground or VTref is missing, a signal isn't connected, or an on-board probe is contending with an external one.",
+    fix: 'Measure the target supply and VTref, then check the continuity of each line. Isolate the on-board probe if there is one, and lower `adapter speed`.',
   },
   {
     symptom: 'Debugger connects only immediately after power-up, or not at all on a board that otherwise runs',
     area: 'JTAG/SWD',
-    causes: 'Firmware reconfigures the debug pins or enters a low-power mode that stops the debug clock.',
-    fix: 'Connect under reset with the reset line wired to the probe, then erase or fix the firmware.',
+    causes: 'The firmware reconfigures the debug pins, or it enters a low-power mode that stops the debug clock.',
+    fix: 'Connect under reset, which needs the reset line wired to the probe. Once you are in, erase or fix the firmware.',
   },
   {
     symptom: 'OpenOCD reports an unknown target or flash driver',
     area: 'OpenOCD',
-    causes: 'This OpenOCD build lacks support for the chip.',
-    fix: "Use the vendor's build (MSDK for MAX78000, Espressif's fork for ESP32) or a recent upstream build (MSPM0).",
+    causes: "The OpenOCD build you're running doesn't include support for the chip.",
+    fix: "Switch to the vendor's build (the MSDK's for MAX78000, Espressif's fork for ESP32) or to a recent upstream build (MSPM0).",
   },
   {
     symptom: 'GDB: "Cannot insert hardware breakpoint"',
     area: 'GDB',
-    causes: "All the core's breakpoint comparators are in use, including the one stepping needs.",
-    fix: 'Delete or disable breakpoints, use `tbreak`, and keep one comparator free.',
+    causes: "All of the core's breakpoint comparators are in use, including the one that stepping needs.",
+    fix: 'Delete or disable some breakpoints, use `tbreak` where a one-shot breakpoint will do, and keep one comparator free.',
   },
   {
     symptom: 'Breakpoints hit on the wrong lines and variables show nonsense',
     area: 'GDB',
-    causes: 'The ELF given to GDB is not the build that is in flash.',
-    fix: 'Reflash from the same ELF, or run `compare-sections` to confirm the mismatch.',
+    causes: "The ELF you gave GDB isn't the build that's in flash.",
+    fix: 'Reflash from the same ELF. If you want to confirm the mismatch first, run `compare-sections`.',
   },
   {
     symptom: 'Variables show <optimized out> and stepping jumps around',
     area: 'GDB',
-    causes: 'Optimised build: variables live in registers and instructions are reordered.',
-    fix: 'Build with `-Og`, or read the disassembly and registers directly.',
+    causes: 'This is an optimised build. Its variables live in registers and its instructions have been reordered.',
+    fix: 'Build with `-Og`, or read the disassembly and the registers directly.',
   },
   {
     symptom: 'Target resets while halted in the debugger',
     area: 'GDB',
-    causes: 'A watchdog continued to run while the core was stopped.',
-    fix: "Enable the chip's debug-freeze option for the watchdog, or disable the watchdog in debug builds.",
+    causes: 'A watchdog kept running while the core was stopped, and it timed out.',
+    fix: "Turn on the chip's debug-freeze option for the watchdog, or disable the watchdog in debug builds.",
   },
   {
     symptom: 'Device hangs with the PC in Default_Handler or HardFault_Handler',
     area: 'Faults',
-    causes: 'An unhandled exception. The cause is recorded in the stacked frame, and in CFSR on Cortex-M3/M4/M7.',
-    fix: 'Read EXC_RETURN, dump eight words from the indicated stack, convert the stacked PC and LR to source lines.',
+    causes:
+      'The core took an exception that nothing handles. The cause is recorded in the stacked frame, and in CFSR on Cortex-M3/M4/M7.',
+    fix: 'Read EXC_RETURN to find which stack holds the frame, dump eight words from that stack, then convert the stacked PC and LR to source lines.',
   },
   {
     symptom: 'ESP32 prints a Guru Meditation Error with raw addresses',
     area: 'Faults',
-    causes: 'A fatal exception; the terminal in use does not decode addresses.',
-    fix: "Use `idf.py monitor`, or run the toolchain's `addr2line -e build/<app>.elf` on the backtrace addresses.",
+    causes: "A fatal exception occurred, and the terminal you're using doesn't decode addresses.",
+    fix: "Use `idf.py monitor`, which decodes them for you, or run the toolchain's `addr2line -e build/<app>.elf` on the backtrace addresses.",
   },
 ];
 
@@ -2373,13 +2375,13 @@ const refs: Reference[] = [
     org: 'Texas Instruments',
     title: 'MSPM0L222x, MSPM0L122x datasheet (SLASF94A)',
     url: 'https://www.ti.com/lit/ds/symlink/mspm0l2228.pdf',
-    note: 'Table 8-4: memory map, including the three views of SRAM.',
+    note: 'Table 8-4 has the memory map, including the three views of SRAM.',
   },
   {
     org: 'Texas Instruments',
     title: 'MSPM0 L-Series Technical Reference Manual (SLAU847)',
     url: 'https://www.ti.com/lit/pdf/slau847',
-    note: 'Section 1.4.2: SWD security levels and passwords. Section 1.4.3: bootstrap loader.',
+    note: 'Section 1.4.2 covers the SWD security levels and passwords. Section 1.4.3 covers the bootstrap loader.',
   },
   { org: 'Texas Instruments', title: 'UniFlash', url: 'https://www.ti.com/tool/UNIFLASH' },
   {

@@ -13,21 +13,23 @@ const lesson: Lesson = {
   blocks: [
     `## Why defense has to cover the whole system
 
-Embedded defense treats a device and everything around it as one system, because a control protects only the part it was built for. A product with one strong control can still be entered through a part nobody examined, and without records nobody can tell afterwards whether that happened.
+A security **control** is anything you build in to stop or limit an attack: a signature check, a locked debug port, a password. The catch is that a control protects only the part it was built for. So a product with one strong control can still be entered through a part nobody examined. And if the product keeps no records, nobody can tell afterwards whether that happened.
 
-For example, a battery-powered gateway can verify a signature before every update and still have a maintenance shell on a serial header that runs with full privileges and is protected by a password that is the same on every unit and can be read out of an image of the flash. The update check is sound and the device is still open. If the gateway also keeps no record of anything, nobody can say whether a unit that behaves strangely was attacked.
+Let's look at how that plays out on one device. Take a battery-powered gateway that verifies a signature before every update. That part is done properly. The same gateway also has a maintenance shell on a serial header. The shell runs with full privileges, and its password is the same on every unit and can be read out of an image of the flash.
 
-None of these weaknesses is exotic. Each decision can be made by a competent person looking at one part of the system. The failure is that nobody looks at the whole of it.
+The update check is sound, and the device is still open. Now suppose the gateway also keeps no record of anything. When a unit starts behaving strangely, nobody can say whether it was attacked.
+
+None of these weaknesses is exotic. A competent person looking at one part of the system could make each of those decisions. What went wrong is that nobody looked at the whole of it. That's why embedded defense treats a device and everything around it as one system.
 
 ## What the field is
 
 ${DEFINITION}
 
-Three things in that definition are worth separating.
+There are three separate ideas packed into that definition, so let's take them one at a time.
 
-- **It covers the ecosystem, not only the chip.** The device, the board it sits on, the operating system, the links it talks over, the build system that produced the image and the people who operate the fleet are all in scope.
-- **It is taught through attacks.** You cannot recognise a weakness you have never seen exploited. This course explains how each attack works and where the underlying vulnerability comes from, far enough that you can find it in a design and stop it. It stops short of procedures against equipment that is not yours.
-- **It has five verbs.** *Prevent* is the one engineers think of first. *Detect*, *investigate*, *contain* and *mitigate* (which includes recovery) are what you need on the day prevention fails.`,
+- **It covers the ecosystem as well as the chip.** The device, the board it sits on, the operating system, the links it talks over, the build system that produced the image and the people who operate the fleet are all in scope.
+- **It is taught through attacks.** You can't recognise a weakness you've never seen exploited. So this course explains how each attack works and where the underlying vulnerability comes from, far enough that you can find it in a design and stop it. It stops short of procedures against equipment that isn't yours.
+- **It has five verbs.** *Prevent* is the one engineers think of first. The other four are *detect*, *investigate*, *contain* and *mitigate* (which includes recovery), and they're what you need on the day prevention fails.`,
     {
       t: 'callout',
       kind: 'why',

@@ -915,7 +915,7 @@ Then check your design against these questions:
         {
           t: 'Leave it as it was, or report how many bytes are valid, and return an error',
           ok: true,
-          why: 'Callers that mishandle the error then at least operate on old or obviously absent data, and callers that check it know precisely what they have.',
+          why: 'A caller that mishandles the error then at least works on old or obviously absent data. A caller that checks the error knows precisely what it has.',
         },
         {
           t: 'Fill it with zeros so that no stale data remains, and return success',
@@ -934,11 +934,11 @@ Then check your design against these questions:
         {
           t: 'It tells "no device", "bus fault" and "wrong device" apart at start-up',
           ok: true,
-          why: 'An identity check converts three silent failure modes into explicit error codes at the earliest possible moment.',
+          why: 'An identity check turns three silent failure modes into explicit error codes, and it does so at the earliest possible moment.',
         },
         {
           t: 'It calibrates the driver to the individual part, which makes readings more accurate',
-          why: 'Accuracy is a property of the sensor and its configuration; the ID check only establishes that the right part is answering.',
+          why: 'Accuracy is a property of the sensor and its configuration. Reading an ID changes neither.',
         },
         {
           t: 'The I2C specification requires an ID read before any other register access',

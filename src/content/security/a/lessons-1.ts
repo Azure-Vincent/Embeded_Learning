@@ -625,14 +625,22 @@ This runs on the Bench-MCU simulator. Step counts stand in for time here; they a
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: inventing a scheme',
-      md: 'XOR with a repeating key, a "custom scrambler", a CRC with a secret polynomial, `hash(key || data)`, or a home-made mode of AES. Each looks reasonable to its author because the author cannot break it. Cryptographic designs are judged by years of public analysis, and yours has had none. The same applies to implementations: a textbook AES written from the specification will usually leak its key through timing or power. Use standard primitives, in standard constructions, from a maintained library.',
+      md: `The invented schemes tend to look alike: XOR with a repeating key, a "custom scrambler", a CRC with a secret polynomial, \`hash(key || data)\`, or a home-made mode of AES. Each one looks reasonable to its author, because the author can't break it. That isn't the test. Cryptographic designs are judged by years of public analysis, and yours has had none. The same goes for implementations: a textbook AES written from the specification will usually leak its key through timing or power. Use standard primitives, in standard constructions, from a maintained library.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: library and hardware accelerator, not your own code',
-      md: 'Use a vetted library (the eCTF reference designs name wolfSSL as their optional example; ESP-IDF ships mbedTLS and exposes hardware acceleration behind it) and let it use the chip\'s AES, SHA and TRNG peripherals. **Why:** the library has test vectors, constant-time code paths and security maintenance; the accelerator is faster and keeps round keys out of general-purpose code. **Why not write it yourself:** you inherit every side-channel and corner-case bug the library authors already fixed. **Why not use the accelerator registers directly:** you can, for a single well-understood primitive, but then known-answer tests against published vectors are your responsibility. Either way, record the library version in your [[SBOM]] so you can answer "are we affected?" when an advisory appears.',
+      md: `Use a vetted library, and let it use the chip's AES, SHA and TRNG peripherals. The eCTF reference designs name wolfSSL as their optional example, and ESP-IDF ships mbedTLS and exposes hardware acceleration behind it.
+
+**Why:** the library has test vectors, constant-time code paths and security maintenance. The accelerator is faster and keeps round keys out of general-purpose code.
+
+**Why not write it yourself:** you'd inherit every side-channel and corner-case bug that the library authors have already fixed.
+
+**Why not use the accelerator registers directly:** you can, for a single well-understood primitive. But then the known-answer tests against published vectors are your responsibility.
+
+Either way, record the library version in your [[SBOM]], so that you can answer "are we affected?" when an advisory appears.`,
     },
 
     {

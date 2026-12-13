@@ -271,24 +271,24 @@ int store_write(const uint8_t *msg, uint8_t msg_len)
     return 0;
 }`,
       hints: [
-        'Start before the arithmetic: what does the function read from `msg` if `msg_len` is 2?',
+        'Start before any of the arithmetic. What does the function read from `msg` if `msg_len` is 2?',
         '`count` says how many data bytes follow the header. Is it ever compared with how many bytes were actually received?',
-        'Then the sum: find an `offset` and `count` whose 16-bit sum is small.',
+        'Now look at the sum. Find an `offset` and a `count` whose 16-bit sum comes out small.',
       ],
-      solution: `**Defects**
+      solution: `**The three defects**
 
-1. **Header read without a length check** (CWE-125). With \`msg_len < 4\` the function reads bytes that were never received.
-2. **\`count\` is never compared with the received length.** A 6-byte message claiming \`count = 200\` makes \`memcpy\` read 198 bytes past the message: stale buffer contents, possibly secrets, are copied into the store where a later read command can return them.
-3. **16-bit wraparound in \`offset + count\`** (CWE-190). \`offset = 0xFFF0, count = 0x0020\` gives \`end = 0x0010\`, the check passes, and the write starts at \`store[65520]\`, far outside the 256-byte array.
+1. **The header is read without a length check** (CWE-125). With \`msg_len < 4\` the function reads bytes that were never received.
+2. **\`count\` is never compared with the received length.** Take a 6-byte message that claims \`count = 200\`. It carries 2 data bytes, so \`memcpy\` reads 198 bytes past the message. Stale buffer contents, possibly secrets, are copied into the store, where a later read command can return them.
+3. **16-bit wraparound in \`offset + count\`** (CWE-190). \`offset = 0xFFF0, count = 0x0020\` gives \`end = 0x0010\`. The check passes, and the write starts at \`store[65520]\`, far outside the 256-byte array.
 
-(\`msg_len\` being a \`uint8_t\` is a fourth smell: a caller with a longer buffer silently truncates the length.)
+(There is a fourth thing to be suspicious of: \`msg_len\` is a \`uint8_t\`, so a caller with a longer buffer silently truncates the length.)
 
 **Corrected version** (compiled with \`-Wall -Wextra -Wconversion\` and tested under ASan/UBSan):
 
 \`\`\`c
 ${PARSE_FIXED}\`\`\`
 
-**Tests:** \`msg_len\` 0, 3, 4; count one more than the data received; offset 256 with count 0 (accepted, writes nothing) and count 1 (rejected); offset 0xFFF0 with count 0x20; a full 256-byte write at offset 0.`,
+**The tests.** Use \`msg_len\` 0, 3 and 4; a count one more than the data received; offset 256 with count 0 (accepted, writes nothing) and with count 1 (rejected); offset 0xFFF0 with count 0x20; and a full 256-byte write at offset 0.`,
     },
     widget('c-lab', {
       title: 'Fix the wrapping bounds check',

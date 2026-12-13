@@ -465,7 +465,7 @@ How do you check that the isolation does what the matrix says? Test the *negativ
 
 Two consequences follow from that choice.
 
-First, 4096 − 2600 = 1496 bytes of the region are slack. If the linker is allowed to place unrelated variables there, the comms task can read and write them. So pad the section to the full region size, or fill it only with comms data.
+First, the data fills 2600 of the 4096 bytes, so 1496 bytes of the region are slack. If the linker is allowed to place unrelated variables there, the comms task can read and write them. So pad the section to the full region size, or fill it only with comms data.
 
 Second, alignment wastes address space between sections, and with several tasks this adds up on a small part. There are ways to recover most of it: ARMv7-M subregions can trim a region in eighths, and ARMv8-M MPUs describe regions by base and limit address with a finer granularity. Check which architecture your core implements before you do the layout.`,
     },

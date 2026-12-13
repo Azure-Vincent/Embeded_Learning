@@ -626,18 +626,24 @@ ESP-IDF provides the structure we've been building: two or more OTA app partitio
 | confirmed | \`ESP_OTA_IMG_VALID\` | the app, with \`esp_ota_mark_app_valid_cancel_rollback()\` |
 | bad | \`ESP_OTA_IMG_ABORTED\` (never confirmed) or \`ESP_OTA_IMG_INVALID\` (app rejected itself) | the bootloader on the next boot, or the app |
 
-A reset for any reason while the image is pending-verify (the option's help text names power loss and the watchdog) ends in rollback to the previous app. With the option off, none of these states is used and a bad image simply keeps booting.
+A reset for any reason while the image is pending-verify ends in rollback to the previous app. The option's help text names power loss and the watchdog as examples. With the option off, none of these states is used and a bad image keeps booting.
 
-**Anti-rollback** (\`CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK\`, which depends on app rollback being enabled). Each app carries a \`secure_version\` in its application description, set at build time by \`CONFIG_BOOTLOADER_APP_SECURE_VERSION\`. The chip keeps its floor in an eFuse field as a unary count, the number of bits set, exactly like the model above: 32 bits on the original ESP32, 16 on most other chips, 9 on the ESP32-C5 and only 4 on the ESP32-C2. The bootloader selects only apps whose version is at least the eFuse value, and the eFuse is advanced when the new app calls \`esp_ota_mark_app_valid_cancel_rollback()\`. Conditions the guide attaches: the partition table must be \`ota_0\` + \`ota_1\` with **no factory or test app** (those would be an unversioned way back), and on the original ESP32 the eFuse coding scheme must be "None". One exception to "the floor moves at confirm": if \`otadata\` is still blank and a higher-versioned app was flashed over serial, the bootloader advances the eFuse immediately.
+**Anti-rollback** (\`CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK\`, which depends on app rollback being enabled). Each app carries a \`secure_version\` in its application description, set at build time by \`CONFIG_BOOTLOADER_APP_SECURE_VERSION\`.
 
-An updater can ask \`esp_efuse_check_secure_version(new_version)\` after receiving the first block of an image, and stop a doomed download before erasing anything.`,
+The chip keeps its floor in an eFuse field as a unary count, the number of bits set, exactly like the model above. The field is 32 bits on the original ESP32, 16 on most other chips, 9 on the ESP32-C5 and only 4 on the ESP32-C2. The bootloader selects only apps whose version is at least the eFuse value, and the eFuse is advanced when the new app calls \`esp_ota_mark_app_valid_cancel_rollback()\`.
+
+The guide attaches two conditions. The partition table must be \`ota_0\` + \`ota_1\` with **no factory or test app**, because those would be an unversioned way back. And on the original ESP32 the eFuse coding scheme must be "None".
+
+There's one exception to "the floor moves at confirm". If \`otadata\` is still blank and a higher-versioned app was flashed over serial, the bootloader advances the eFuse immediately.
+
+One more call is worth knowing. An updater can ask \`esp_efuse_check_secure_version(new_version)\` after receiving the first block of an image, and stop a doomed download before erasing anything.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-checked',
       caption:
-        'Confirming or rejecting a trial image (ESP-IDF v6.1). Every call, type and constant was checked against esp_ota_ops.h in the v6.1 app_update component; the block was not compiled as a whole or run on a board. It only has an effect when CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE is set.',
+        'How an app confirms or rejects itself as a trial image (ESP-IDF v6.1). Every call, type and constant was checked against esp_ota_ops.h in the v6.1 app_update component; the block was not compiled as a whole or run on a board. It only has an effect when CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE is set.',
       code: String.raw`#include "esp_ota_ops.h"
 #include "esp_log.h"
 

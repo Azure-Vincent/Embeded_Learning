@@ -1017,14 +1017,16 @@ static const hal_t fake_hal = { fake_led_write, fake_millis };
     },
   ],
   hints: [
-    'The fake does not *do* anything with the LED. It only remembers that it was asked.',
-    'The initialiser order follows the struct: `{ fake_led_write, fake_millis }`.',
-    'Expected log: one `0` from `blinker_init`, then a toggle at 500, 1000, 1500, 2000 and 2500 ms.',
-    'If the last line is wrong, your recorder wrote past `fake_log`. Index 31 is reserved for the terminator the test bench adds, so record only while `fake_log_len < sizeof fake_log - 1u`.',
+    'The fake does not *do* anything with the LED. All it does is remember that it was asked.',
+    'The order of the initialiser follows the struct: `{ fake_led_write, fake_millis }`.',
+    'Here is the log you should expect: one `0` from `blinker_init`, then a toggle at 500, 1000, 1500, 2000 and 2500 ms.',
+    'If the last line is wrong, your recorder wrote past `fake_log`. Index 31 is reserved for the terminator that the test bench adds, so record only while `fake_log_len < sizeof fake_log - 1u`.',
   ],
-  explain: `The test checked *behaviour over time* (five toggles, 500 ms apart, starting from off) in a few hundred simulated statements, with no timer peripheral and no waiting. On real hardware the same \`blinker_poll\` would be handed a table whose \`led_write\` writes \`GPIO_SET\`/\`GPIO_CLR\` and whose \`millis\` reads a tick counter. The application source would not change by one character.
+  explain: `The test checked *behaviour over time* (five toggles, 500 ms apart, starting from off). It did that in a few hundred simulated statements, with no timer peripheral and no waiting.
 
-Because the fake owns the clock, it can also test things that are impractical on a bench, such as what happens when the millisecond counter wraps after 49.7 days.`,
+On real hardware you would hand the same \`blinker_poll\` a table whose \`led_write\` writes \`GPIO_SET\`/\`GPIO_CLR\` and whose \`millis\` reads a tick counter. The application source would not change by one character.
+
+Because the fake owns the clock, you can also use it to test things that are impractical on a bench, such as what happens when the millisecond counter wraps after 49.7 days.`,
 };
 
 /* ------------------------------------------------------------------ 10. timeout on polling loop */
@@ -1087,13 +1089,13 @@ drv_status_t uart_getc(uint8_t *out, uint32_t max_polls)
     { name: 'nothing connected at all', uartRx: '', stdout: 'timeout, c=?\ntimeout, c=?\ntimeout, c=?\n' },
   ],
   hints: [
-    'Every `while (!(STATUS & FLAG))` needs a second way out.',
-    'Count down `max_polls` inside the loop and return `DRV_TIMEOUT` when it reaches zero.',
-    'Be careful not to decrement an unsigned zero: test for zero *before* subtracting.',
+    'Every `while (!(STATUS & FLAG))` needs a second way out, one that works even if the flag never comes.',
+    'Count down `max_polls` inside the loop, and return `DRV_TIMEOUT` when it reaches zero.',
+    'Be careful not to decrement an unsigned zero. Test for zero *before* you subtract.',
   ],
-  explain: `A poll count is the crudest possible timeout: its real duration depends on the CPU clock and the optimisation level. Production drivers compare against a time base instead (\`hal_millis()\` in this section's examples), but the structure is identical: **every loop that waits for hardware has an exit that does not depend on the hardware.**
+  explain: `A poll count is the crudest possible timeout, because its real duration depends on the CPU clock and the optimisation level. Production drivers compare against a time base instead (\`hal_millis()\` in this section's examples). The structure is identical either way: **every loop that waits for hardware has an exit that does not depend on the hardware.**
 
-Then the caller has to do something sensible with \`DRV_TIMEOUT\`. Returning an error that every caller ignores is only slightly better than hanging.`,
+After that, the caller has to do something sensible with \`DRV_TIMEOUT\`. If you return an error and every caller ignores it, that's only slightly better than hanging.`,
 };
 
 /* ------------------------------------------------------------------ 11. UART TX driver */

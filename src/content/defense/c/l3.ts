@@ -58,9 +58,21 @@ export default {
   blocks: [
     `## Why wireless links need their own security design
 
-Wi-Fi and Bluetooth Low Energy connect most consumer and building products to a phone or a network. A radio link reaches everyone within range, so a party near the device can receive its traffic and transmit to it without touching it. Wireless security covers three things: the link protection each standard offers (WPA2 and WPA3 for Wi-Fi, pairing and bonding for BLE), the set-up step in which a device with no screen receives its network credentials, and the authentication of commands above the link. A product that leaves any of the three open can be read, reconfigured or controlled from outside the building.
+Wi-Fi and Bluetooth Low Energy connect most consumer and building products to a phone or a network. The difference from a wire is reach. A radio link reaches everyone within range, so a party near the device can receive its traffic and transmit to it without ever touching it.
 
-This lesson uses one example device throughout. An irrigation controller on a garden wall has no screen and one button. To join the owner's Wi-Fi, a new unit starts an open access point called \`Irrigator-4F2A\` and serves a web page where the owner types the home network's name and passphrase. For local control it also offers a BLE service with a "valve command" characteristic that the phone app writes to. The characteristic is left open on the grounds that the app has a login screen. The sections on provisioning and on GATT permissions show what a party with a laptop 30 metres away can learn and do with this design, during set-up and afterwards.`,
+Wireless security covers three things:
+
+- the link protection each standard offers (WPA2 and WPA3 for Wi-Fi, pairing and bonding for BLE);
+- the set-up step in which a device with no screen receives its network credentials;
+- the authentication of commands above the link.
+
+A product that leaves any of the three open can be read, reconfigured or controlled from outside the building.
+
+We'll use one example device all the way through this lesson. An irrigation controller on a garden wall has no screen and one button. To join the owner's Wi-Fi, a new unit starts an open access point called \`Irrigator-4F2A\` and serves a web page where the owner types the home network's name and passphrase.
+
+For local control it also offers a BLE service with a "valve command" characteristic that the phone app writes to. The characteristic is left open, on the grounds that the app has a login screen.
+
+Keep that design in mind. The sections on provisioning and on GATT permissions show what a party with a laptop 30 metres away can learn and do with it, during set-up and afterwards.`,
     {
       t: 'callout',
       kind: 'sim',
@@ -68,67 +80,75 @@ This lesson uses one example device throughout. An irrigation controller on a ga
     },
     `## Radio removes the physical-access assumption
 
-The wired-bus lesson asked what a party with access to the wire could do. On a radio link, everyone within range has that access, and three things about range work against the defender:
+The wired-bus lesson asked what a party with access to the wire could do. On a radio link, everyone within range has that access. Three things about range work against you as the defender:
 
-- **Range is set by the listener's antenna, not yours.** A product's "10 metre range" describes its own small antenna talking to a phone. A directional antenna and a sensitive receiver hear it from much further.
-- **Listening leaves no trace.** There is no tap to find and no connection event to log.
-- **Every identifier on the air is self-declared.** A Wi-Fi network name, a MAC address and a BLE device address are chosen by the transmitter, like a CAN identifier. An allow-list of addresses is not authentication.
+- **Range is set by the listener's antenna, not yours.** A product's "10 metre range" describes its own small antenna talking to a phone. A directional antenna and a sensitive receiver hear it from much further away.
+- **Listening leaves no trace.** There's no tap to find and no connection event to log.
+- **Every identifier on the air is self-declared.** A Wi-Fi network name, a MAC address and a BLE device address are all chosen by the transmitter, like a CAN identifier. An allow-list of addresses is not authentication.
 
-So the three questions from the previous lesson have the same answers for a bare radio link as for an open bus: observe, yes; inject, yes; impersonate, yes. Everything else in this lesson is cryptography added to change those answers, plus one thing cryptography cannot change: anyone can transmit noise. **Availability over radio cannot be guaranteed**, so a device must behave safely when its link disappears (a valve that closes after a time limit without needing a "close" command, for instance).
+So the three questions from the previous lesson have the same answers for a bare radio link as for an open bus. Observe: yes. Inject: yes. Impersonate: yes.
+
+Everything else in this lesson is cryptography added to change those answers. There's one thing cryptography can't change: anyone can transmit noise. **Availability over radio cannot be guaranteed**, so a device must behave safely when its link disappears. A valve that closes after a time limit, without needing a "close" command, is one example.
 
 ## Wi-Fi
 
-### WPA2-Personal and WPA3-Personal at concept level
+### How WPA2-Personal and WPA3-Personal work, at concept level
 
-Both protect frames between a station (your device) and an access point, and both start from a passphrase shared by everyone on the network. They differ in how the passphrase is used.
+Both protect frames between a **station** (your device) and an access point, and both start from a passphrase shared by everyone on the network. Where they differ is in how the passphrase is used.
 
-**WPA2-Personal.** A master key is derived from the passphrase and the network name. When a station joins, it and the access point run a four-message handshake in which each contributes a random value, both derive fresh session keys from the master key and those values, and each proves to the other that it knows the master key. Two weaknesses follow from that construction:
+**WPA2-Personal.** A master key is derived from the passphrase and the network name. When a station joins, it and the access point run a four-message handshake. In it, each side contributes a random value, both derive fresh session keys from the master key and those values, and each proves to the other that it knows the master key.
+
+Two weaknesses follow from that construction:
 
 - Someone who records one handshake holds everything needed to test passphrase guesses **offline**, at whatever rate their hardware allows, with no further contact with the network. The security of the network is then exactly the unpredictability of the passphrase.
-- Anyone who knows the passphrase and records a station's handshake can derive that station's session keys. There is no forward secrecy, and every legitimate user of the network can read the others' frames.
+- Anyone who knows the passphrase and records a station's handshake can derive that station's session keys. There's no forward secrecy, and every legitimate user of the network can read the others' frames.
 
-WPA2 also left most management frames unauthenticated unless Protected Management Frames (PMF) was enabled, so a forged "disconnect" could push a station off the network and make it repeat the handshake on demand.
+There was a third gap. WPA2 left most management frames unauthenticated unless Protected Management Frames (PMF) was enabled. So a forged "disconnect" could push a station off the network and make it repeat the handshake on demand.
 
-**WPA3-Personal** replaces the passphrase-derived handshake with SAE (Simultaneous Authentication of Equals), a password-authenticated key exchange. The property that matters: a recording of the exchange does not let anyone test guesses offline. Each guess needs a live exchange with the access point or station, which can be rate-limited and noticed. Session keys have forward secrecy, and PMF is mandatory.
+**WPA3-Personal** replaces the passphrase-derived handshake with SAE (Simultaneous Authentication of Equals), a password-authenticated key exchange. The property that matters is this: a recording of the exchange doesn't let anyone test guesses offline. Each guess needs a live exchange with the access point or station, and a live exchange can be rate-limited and noticed. Session keys have forward secrecy, and PMF is mandatory.
 
-Many networks run a **transition mode** that accepts both. A station that is willing to use either can be steered to the weaker one, so set a floor on the station side.`,
+Many networks run a **transition mode** that accepts both. A station that's willing to use either one can be steered to the weaker one. So set a floor on the station side, as the next fragment does.`,
     code(WIFI_STA, 'idf-checked', {
       caption:
-        'ESP-IDF station configuration with a minimum authentication mode. Types, fields and constants were checked against the ESP-IDF v6.1 headers; the fragment was not compiled as a whole or run on a board.',
+        'An ESP-IDF station configuration with a minimum authentication mode. The types, fields and constants were checked against the ESP-IDF v6.1 headers; the fragment was not compiled as a whole or run on a board.',
       explain: [
         {
           lines: '4',
-          md: 'The station ignores access points offering anything weaker than WPA2-Personal, so a look-alike open network with the same name is not joined. Set `WIFI_AUTH_WPA3_PSK` where you control the access points and they all support it.',
+          md: "The station ignores access points that offer anything weaker than WPA2-Personal, so it won't join a look-alike open network with the same name. Set `WIFI_AUTH_WPA3_PSK` where you control the access points and they all support it.",
         },
         {
           lines: '6',
-          md: 'According to the v6.1 header, the station uses PMF whenever the access point advertises it. `required = true` additionally refuses access points that do not.',
+          md: "According to the v6.1 header, the station uses PMF whenever the access point advertises it. Setting `required = true` goes further and refuses access points that don't.",
         },
       ],
     }),
-    `Enterprise modes (802.1X), in which each station authenticates individually to a server, exist for managed networks. They bring certificate handling to the device, and the secure-channels lesson's failures apply to them unchanged. For protocol detail in any mode, the authoritative sources are the Wi-Fi Alliance specifications and IEEE 802.11.
+    `There are also enterprise modes (802.1X), in which each station authenticates individually to a server. They exist for managed networks. They bring certificate handling to the device, and the failures from the secure-channels lesson apply to them unchanged.
+
+For protocol detail in any mode, the authoritative sources are the Wi-Fi Alliance specifications and IEEE 802.11.
 
 ### Treat the local network as untrusted
 
-Link security answers one question: can a party who is *not on the network* read or forge frames? It says nothing about parties who *are* on it, and on a typical network those include every other device, guests who were given the passphrase, a compromised laptop, and whoever operates the access point. Above the link, your device's traffic is ordinary IP traffic to all of them.
+Link security answers one question: can a party who is *not on the network* read or forge frames? It says nothing about parties who *are* on it.
 
-Consequences for design:
+Who is on a typical network? Every other device, guests who were given the passphrase, a compromised laptop, and whoever operates the access point. Above the link, your device's traffic is ordinary IP traffic to all of them.
+
+That has three consequences for your design:
 
 - Traffic to the vendor's service uses TLS with full verification exactly as in the previous lesson, even though "the Wi-Fi is encrypted".
 - A local API (a web page, a control port) authenticates its callers. "Only reachable from the LAN" is not an access control. The next lesson develops this.
-- The stored passphrase is a secret belonging to the *owner*, protecting all their other devices. It is stored as carefully as a key (the flash encryption lesson) and erased on factory reset.
+- The stored passphrase is a secret that belongs to the *owner*, and it protects all their other devices. Store it as carefully as a key (the flash encryption lesson) and erase it on factory reset.
 
 ### The provisioning problem
 
-A headless device needs the network's name and passphrase before it has any secure link at all. How those credentials travel is called [[Provisioning]], and it is the most exposed moment in the product's life.
+Here's a chicken-and-egg problem. A headless device needs the network's name and passphrase before it has any secure link at all. So how do the credentials get to it? The way they travel is called [[Provisioning]], and it's the most exposed moment in the product's life.
 
-The irrigation controller's open access point and web form have three weaknesses:
+Go back to the irrigation controller. Its open access point and web form have three weaknesses:
 
 1. The access point is open, so frames to it are unencrypted. A receiver within range reads the home passphrase off the air as the owner submits the form.
 2. The owner's phone joins \`Irrigator-4F2A\` because of its name. A stronger transmitter using the same name gets the phone instead, serves an identical form, and collects the passphrase.
-3. The controller accepts configuration from whoever connects first. A party within range can connect before the owner and put the controller on a network they control.
+3. The controller accepts configuration from whoever connects first. A party within range can connect before the owner does and put the controller on a network they control.
 
-The passphrase is the origin of the vulnerability: it was sent over a channel with no confidentiality and no authentication in either direction. Safer patterns all add a secret or an action that requires **physical possession** of the device.
+All three trace back to the passphrase: it was sent over a channel with no confidentiality and no authentication in either direction. The safer patterns all add a secret or an action that requires **physical possession** of the device. The table lists four of them.
 
 | Pattern | What makes it safer | What to check |
 |---|---|---|

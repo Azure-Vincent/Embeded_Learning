@@ -607,7 +607,7 @@ raw & LC_MASK == 0x0B        /* binary 1011 */`,
         },
         {
           t: 'Overwrite it with their own, because the host owns the key slots',
-          why: 'Slot write policies are fixed at provisioning and locked. A correctly configured identity slot cannot be rewritten by the host.',
+          why: `The write policy for each slot is fixed at provisioning and then locked. If the identity slot is configured correctly, the host can't rewrite it.`,
         },
       ],
     },

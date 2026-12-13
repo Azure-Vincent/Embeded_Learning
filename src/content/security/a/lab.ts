@@ -142,17 +142,19 @@ Keep it to two pages. This is your design document.`,
     },
     {
       title: 'Write the verification test list',
-      md: `For every mechanism you chose, write the tests that show it works, in the form **what you do / what you expect to observe**. Include negative tests: one changed bit, wrong key, old version, truncated input, power removed.
+      md: `A mechanism you haven't tested is only a claim. For every mechanism you chose, write the tests that show it works, in the form **what you do / what you expect to observe**. Include negative tests, where the input is wrong and the device must refuse: one changed bit, wrong key, old version, truncated input, power removed.
 
-Aim for at least twenty tests. Mark each as *host* (runs on a PC build), *target* (needs a development unit) or *per-unit factory* (run on every device made).
+Aim for at least twenty tests. Mark each one as *host* (runs on a PC build), *target* (needs a development unit) or *per-unit factory* (run on every device made).
 
-Then check coverage: every one of your top threat rows must be pointed at by at least one test.`,
+Then check your coverage. Every one of your top threat rows must have at least one test pointing at it.`,
     },
     {
       title: 'Write the release-hardening checklist',
-      md: `Write the checklist a second engineer would execute before a release ships, grouped as in the lifecycle lesson: build, secrets, device state, records. Each item must be checkable: it names a command, a read-back or a test from your list, and the expected result.
+      md: `Write the checklist a second engineer would execute before a release ships. Group it the way the lifecycle lesson does: build, secrets, device state, records.
 
-Include at least: the signing key used, the security version decision, a binary scan for secrets, the debug and ROM loader state, the UART service menu state, an update from the previous release, and the rollback refusal.`,
+Each item must be checkable. That means it names a command, a read-back or a test from your list, and it gives the expected result.
+
+Include at least these: the signing key used, the security version decision, a binary scan for secrets, the debug and ROM loader state, the UART service menu state, an update from the previous release, and the rollback refusal.`,
     },
     {
       title: 'Implement and host-test two routines',

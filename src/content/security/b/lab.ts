@@ -17,7 +17,7 @@ export default {
   kind: 'Guided laboratory',
   minutes: 150,
   summary:
-    'Review an 80-line command handler with seeded defects, write findings with class, consequence, fix and test, apply the fixes, and prove them with host tests under AddressSanitizer and UBSan.',
+    "You'll review an 80-line command handler that has defects seeded in it. You write a finding for each one (class, consequence, fix and test), apply the fixes, and prove them with host tests under AddressSanitizer and UBSan.",
   skills: [
     'sec-b-security-review',
     'sec-b-find-overflow',
@@ -27,12 +27,12 @@ export default {
     'sec-b-sanitizer-tests',
   ],
   objectives: [
-    'Read a C module the way a reviewer does: by tracing every externally supplied value to the places it is used.',
-    'Classify each defect with a CWE number and state its consequence for this product.',
-    'Write a finding that another engineer can act on without asking you a question.',
-    'Fix each defect at its cause and keep the order: length, version, authenticity, freshness, range.',
-    'Prove each fix with a test that fails on the original code and passes on the corrected code, run under sanitizers.',
-    'State what host tests cannot prove.',
+    "Read a C module the way a reviewer does: take every value that comes from outside and trace it to each place it's used.",
+    'Classify each defect with a CWE number, and say what its consequence is for this particular product.',
+    'Write a finding that another engineer can act on without having to ask you a question.',
+    'Fix each defect at its cause, and keep the checks in order: length, version, authenticity, freshness, range.',
+    'Prove each fix with a test that fails on the original code and passes on the corrected code, and run that test under sanitizers.',
+    "Say plainly what host tests can't prove.",
   ],
   hardware: ['None. This lab runs entirely on your computer.'],
   software: [
@@ -41,21 +41,23 @@ export default {
     'A text editor and your lab notebook.',
   ],
   background: [
-    `The module is the command-frame handler of a fictional lock controller. Frames arrive from a UART or radio driver as a byte array and a length. The handler authenticates the frame and then performs one of three commands: set the device name, write bytes into a configuration block, or unlock.
+    `Let's start with what you're reviewing. The module is the command-frame handler of a fictional lock controller. Frames arrive from a UART or radio driver as a byte array and a length. The handler authenticates the frame and then performs one of three commands: set the device name, write bytes into a configuration block, or unlock.
 
-A colleague wrote \`review_me.c\`. It compiles without warnings under \`-Wall -Wextra -Werror -Wshadow -Wconversion\`, and its happy-path test passes. Your job is the security review before it is merged.
+Here's the situation. A colleague wrote \`review_me.c\`. It compiles without warnings under \`-Wall -Wextra -Werror -Wshadow -Wconversion\`, and its happy-path test passes. (A **happy-path test** is one that only sends valid input.) Your job is the security review before the file is merged.
 
-The file contains **seven seeded defects** drawn from lessons 1 to 4 of this half of the section (memory safety, integer handling, authentication, replay and protocol manipulation), plus one design weakness that review can identify and host tests cannot prove fixed. You are not told where they are.`,
+The file contains **seven seeded defects**. They're drawn from lessons 1 to 4 of this half of the section: memory safety, integer handling, authentication, replay and protocol manipulation. There is also one design weakness that review can identify and host tests can't prove fixed. You aren't told where any of them are.`,
     {
       t: 'callout',
       kind: 'security',
-      md: `This is a review of code you have been given, on your own computer. The tests feed malformed frames to a function in a host process so that sanitizers can report what the code does with them. That is how a design team tests its own parser. It is not a procedure for use against a product.`,
+      md: `This is a review of code you have been given, and you do it on your own computer. The tests feed malformed frames to a function in a host process, so that sanitizers can report what the code does with them. That is how a design team tests its own parser. It is not a procedure for use against a product.`,
     },
     {
       t: 'callout',
       kind: 'note',
       title: 'About the MAC in the tests',
-      md: `\`cmd.h\` declares \`platform_mac()\`, which a product would implement with HMAC-SHA-256 or AES-CMAC from a reviewed library. The host tests link a small keyed mixing function in its place. It is **not** cryptographically secure and must not be copied into firmware; it exists so that the handler's logic can be tested without a crypto library.`,
+      md: `\`cmd.h\` declares \`platform_mac()\`. A product would implement it with HMAC-SHA-256 or AES-CMAC from a reviewed library. The host tests link a small keyed mixing function in its place.
+
+That stand-in is **not** cryptographically secure and must not be copied into firmware. It exists so that you can test the handler's logic without a crypto library.`,
     },
   ],
   diagram: [
@@ -73,95 +75,114 @@ cmd_ctx_t (device state)
 | name[16]       | unlocked  | cfg[64]       | last_counter   |
 +----------------+-----------+---------------+----------------+
                    ^ directly after name[], as in the stack-smash simulation`,
-      caption: 'Frame layout and the state the handler modifies. Keep this beside the code while you review.',
+      caption:
+        "The layout of a frame, and the device state the handler modifies. Keep this beside the code while you review, because you'll keep checking offsets against it.",
     },
     {
       t: 'code',
       lang: 'c',
       code: CMD_H,
       status: 'host-tested',
-      caption: 'cmd.h — the interface. Shared by the defective and the corrected module.',
+      caption: 'cmd.h, the interface. The defective module and the corrected module both use it.',
     },
   ],
   steps: [
     {
       title: 'Build and run the happy-path test',
-      md: `In \`examples/security-review/\` run \`make happy\`. This builds \`review_me.c\` **without** sanitizers and runs only the first test, which sends three well-formed frames. You should see \`all checks passed\`.
+      md: `In \`examples/security-review/\`, run \`make happy\`. This builds \`review_me.c\` **without** sanitizers and runs only the first test, which sends three well-formed frames. You should see \`all checks passed\`.
 
-Write in your notebook: what has this test shown, and what has it not shown? Keep the answer; you will compare it with the result of step 5.`,
+Before you move on, write an answer to this in your notebook: what has this test shown, and what hasn't it shown? Keep the answer. You'll compare it with the result of step 5.`,
     },
     {
       title: 'Read the module and trace the inputs',
-      md: `Read \`review_me.c\` (below, or in your editor). Do not run anything yet.
+      md: `Read \`review_me.c\` (below, or in your editor). Don't run anything yet. This step is done by reading.
 
-Make a table with one row for every value that comes from the frame: \`frame_len\`, \`version\`, \`cmd\`, \`counter\`, \`len\`, the payload bytes, the tag. For each row write: its type, its possible range, every place it is used, and what has been checked about it before each use.
+The method is to follow the data. Make a table with one row for every value that comes from the frame: \`frame_len\`, \`version\`, \`cmd\`, \`counter\`, \`len\`, the payload bytes, the tag. For each row, write down four things:
 
-Then ask the review questions from lessons 1 to 4:
+- its type,
+- its possible range,
+- every place it's used,
+- what has been checked about it before each use.
 
-- For every \`memcpy\` and every array index: destination size, source length, where compared?
-- For every \`+\` and \`-\` on a value from the frame: in which type, and can it wrap?
+With the table in front of you, ask the review questions from lessons 1 to 4:
+
+- For every \`memcpy\` and every array index: what's the destination size, what's the source length, and where are the two compared?
+- For every \`+\` and \`-\` on a value from the frame: in which type is it computed, and can it wrap?
 - What is the value of \`authed\` before any check runs? Which paths set it?
 - If this exact frame arrives twice, what is different the second time?
-- Which bytes does the tag cover, and is any decision made on a frame whose tag was not checked?`,
+- Which bytes does the tag cover? Is any decision made on a frame whose tag wasn't checked?`,
       code: REVIEW_ME,
       lang: 'c',
       status: 'host-tested',
     },
     {
       title: 'Write the findings',
-      md: `Write one finding per defect, using this template. Aim for seven. A finding is complete when a colleague could fix and test the defect from your text alone.
+      md: `Write one finding per defect, using the template below. Aim for seven.
 
-Order them by severity for *this product* (a lock), and say why. "Any sender can unlock without the key" outranks "a sender who already has the key can corrupt the configuration", even though the second is the classic memory-safety bug.`,
+How do you know when a finding is complete? When a colleague could fix the defect and test the fix from your text alone.
+
+Then order the findings by severity for *this product*, which is a lock, and say why you ordered them that way. For example, "any sender can unlock without the key" outranks "a sender who already has the key can corrupt the configuration", even though the second one is the classic memory-safety bug.`,
       code: FINDING_TEMPLATE,
       lang: 'text',
       status: 'pseudo',
     },
     {
       title: 'Write a failing test for each finding',
-      md: `Open \`test_cmd.c\` and read \`make_frame()\` and \`send()\`. Note three deliberate choices:
+      md: `Open \`test_cmd.c\` and read \`make_frame()\` and \`send()\`. The test file makes three deliberate choices, and each one is there so that a particular kind of defect becomes visible:
 
-- every frame is a heap block of exactly the frame's size, so a read past the end is reported by AddressSanitizer;
-- the context is a heap block, so a write past the end of the struct is reported;
+- Every frame is a heap block of exactly the frame's size, so AddressSanitizer reports a read past the end.
+- The context is a heap block, so a write past the end of the struct is reported.
 - \`make_frame()\` can produce a frame whose length field disagrees with its real size, and a frame with a zero tag.
 
-For each of your findings, find the test that exercises it (or write your own first, then compare). For each test, predict before running: will the defective module fail by an **ASan report**, a **UBSan report**, or a **failed assertion**? The distinction matters: sanitizers catch memory and arithmetic errors; only assertions catch "the door unlocked when it should not have".`,
+For each of your findings, find the test that exercises it. (Or write your own test first, then compare.)
+
+For each test, make a prediction before you run it: will the defective module fail by an **ASan report**, a **UBSan report**, or a **failed assertion**? The distinction matters. Sanitizers catch memory and arithmetic errors. Only assertions catch "the door unlocked when it should not have".`,
     },
     {
       title: 'Run the full tests against the defective module',
-      md: `Run \`make test-vuln\`. This builds \`review_me.c\` with \`-fsanitize=address,undefined -fno-sanitize-recover=all\` and all tests. The target is written to succeed only if the test program **fails**, so you should see a sanitizer report or failed checks followed by make finishing without error.
+      md: `Run \`make test-vuln\`. This builds \`review_me.c\` with \`-fsanitize=address,undefined -fno-sanitize-recover=all\`, together with all the tests.
 
-The sanitizers stop at the first error, so you see one defect per run. To see the others, temporarily reorder or comment out entries in the \`tests[]\` table in \`main()\` and run again. Record, for each test function, how the defective module fails. Compare with your predictions from step 4 and with your notebook answer from step 1.`,
+One thing about this target may surprise you: it's written to succeed only if the test program **fails**. So you should see a sanitizer report or failed checks, followed by make finishing without error.
+
+The sanitizers stop at the first error, so you see one defect per run. To see the others, temporarily reorder or comment out entries in the \`tests[]\` table in \`main()\`, and run again.
+
+For each test function, record how the defective module fails. Then compare that with your predictions from step 4, and with your notebook answer from step 1.`,
     },
     {
       title: 'Fix the module',
-      md: `Copy \`review_me.c\` to a file of your own (for example \`my_cmd.c\`) and fix every finding. Rules:
+      md: `Copy \`review_me.c\` to a file of your own (for example \`my_cmd.c\`) and fix every finding. Follow these rules as you go:
 
 - Fix the cause, not the test. If a test sends length 241, the fix is not \`if (len == 241)\`.
 - Do all length arithmetic in \`size_t\`. Require the frame to be exactly as long as its length field implies.
 - Decide the order of checks and write it as a comment at the top of the function: length, version, authenticity, freshness, then per-command ranges.
-- Nothing in \`ctx\` may change for a frame that fails the length, version, authenticity or freshness check. Decide, and write down, whether an authentic and fresh frame whose command then fails a range check still uses up its counter (the reference module says yes, so that the same bytes can never be presented again).
-- Remove what should not exist; do not hide it behind a flag.
+- Nothing in \`ctx\` may change for a frame that fails the length, version, authenticity or freshness check.
+- There's one case you have to decide for yourself, and write down. Does an authentic and fresh frame whose command then fails a range check still use up its counter? (The reference module says yes, so that the same bytes can never be presented again.)
+- Remove what shouldn't exist. Don't hide it behind a flag.
 
 Build your version against the tests:
 
 \`gcc -std=c11 -Wall -Wextra -Werror -Wshadow -Wconversion -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all test_cmd.c my_cmd.c -o build/test_mine && ./build/test_mine\`
 
-(create the \`build\` directory first if it does not exist). Iterate until every test passes with no sanitizer output. Only then open \`cmd.c\` and compare it with yours line by line. Where they differ, decide which is better and why.`,
+(Create the \`build\` directory first if it doesn't exist.)
+
+Keep iterating until every test passes with no sanitizer output. Only then open \`cmd.c\` and compare it with yours, line by line. Where the two differ, decide which is better and why.`,
     },
     {
       title: 'Run the reference and the analyser',
-      md: `Run \`make test\`. You should see the six test names followed by \`all checks passed\`. Then run \`make analyze\`, which runs GCC's static analyser over both versions. Note what it reports and what it does not: most of the seeded defects depend on run-time values and on intent (a missing replay check is not a memory error), which is why review and tests are both needed.`,
+      md: `Run \`make test\`. You should see the six test names followed by \`all checks passed\`.
+
+Then run \`make analyze\`, which runs GCC's static analyser over both versions. Note what it reports, and also what it doesn't. Most of the seeded defects depend on run-time values and on intent. A missing replay check, for instance, is not a memory error. That is why you need both review and tests.`,
     },
     {
       title: 'Write the residual-risk note',
-      md: `Finish the review with a short note listing what your evidence does **not** cover. At minimum:
+      md: `Finish the review with a short note listing what your evidence does **not** cover. At minimum it should say:
 
 - The tag comparison is now constant-time *in the source*. Whether the compiled code on the target has data-independent timing was not measured (lesson 6).
 - \`last_counter\` is in RAM in this module. On a product it must be stored in non-volatile memory, and that storage has not been designed or tested here.
 - The stand-in MAC proves nothing about the real MAC or its key handling.
 - Nothing here addresses fault injection on the authentication decision (lesson 7) or physical access (lesson 8).
 
-A review that states its limits is more useful than one that implies it found everything.`,
+Why write this down? A review that states its limits is more useful than one that implies it found everything.`,
     },
   ],
   walkthrough: [

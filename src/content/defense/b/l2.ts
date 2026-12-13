@@ -124,7 +124,7 @@ root   275  /usr/bin/cloud-agent
 root   301  /usr/bin/gdbserver --multi :2345`,
       caption: "This is the process list of the fictional gateway as shipped by the board vendor's reference image.",
     },
-    `Look at the first column: every line says \`root\`. To see why that matters, take the web interface, which is the component that parses the most untrusted input. If it contains one defect that lets a request run a command of the sender's choosing, that command runs as root on this device.
+    `Look at the first column: every process runs as root. To see why that matters, take the web interface, which is the component that parses the most untrusted input. If it contains one defect that lets a request run a command of the sender's choosing, that command runs as root on this device.
 
 The same defect would be far more limited if the web interface ran as a user called \`webui\` that owned nothing but its own data directory. The sections below describe what the operating system offers and why the reference image doesn't use it. After the audit example, a prediction asks you to compare the two cases.
 
@@ -356,27 +356,31 @@ That isn't enough on its own, because read-only is a mount option. Root can remo
  level-0 block against level 1; and so on up to the root hash.
  Verified hash blocks are cached, so the cost per read is small.`,
       caption:
-        'The dm-verity hash tree. Only the root hash needs to be trusted in advance; everything below it is checked as it is read.',
+        'This is the dm-verity hash tree. Only the root hash needs to be trusted in advance. Everything below it is checked as it is read.',
     },
-    `At build time a tool computes the tree and prints the root hash. At boot the verified kernel (or its verified early user space) is given that root hash and opens the partition through dm-verity. From then on every block is checked when it is read. A block that does not match is not returned to the reader; depending on configuration the read fails or the system restarts.
+    `Here's how the tree is used. At build time a tool computes the tree and prints the root hash. At boot the verified kernel (or its verified early user space) is given that root hash and opens the partition through dm-verity. From then on, every block is checked when it's read.
 
-The chain of trust now reads: ROM → bootloader → kernel and its boot data (including the root hash) → every block of the root filesystem. The link that is most often missing is the third one: **the root hash must itself be covered by the verified boot signature**, for example inside the signed kernel image, its signed command line or a signed early-boot filesystem. The kernel can also be configured to demand a signature on the root hash; see the dm-verity documentation.`,
+What happens to a block that doesn't match? It isn't returned to the reader. Depending on configuration, the read fails or the system restarts.
+
+The chain of trust now reads: ROM → bootloader → kernel and its boot data (including the root hash) → every block of the root filesystem.
+
+The link that's most often missing is the third one. **The root hash must itself be covered by the verified boot signature**, for example inside the signed kernel image, its signed command line or a signed early-boot filesystem. The kernel can also be configured to demand a signature on the root hash; see the dm-verity documentation.`,
     code(VERITY, 'reviewed', {
       lang: 'sh',
       caption:
-        "The two halves of a dm-verity set-up using the veritysetup tool from the cryptsetup project. Written against the tool's documentation; not run here. Partition names are placeholders, and many build systems generate both steps for you.",
+        "These are the two halves of a dm-verity set-up, using the veritysetup tool from the cryptsetup project. They were written against the tool's documentation and have not been run here. Partition names are placeholders, and many build systems generate both steps for you.",
       explain: [
         {
           lines: '3',
-          md: 'Reads the whole image once on the build machine, writes the hash tree to a second file and prints the root hash. Both files are flashed; only the root hash needs protecting.',
+          md: 'This command reads the whole image once on the build machine, writes the hash tree to a second file and prints the root hash. You flash both files, but only the root hash needs protecting.',
         },
         {
           lines: '7',
-          md: 'Creates a mapped block device. Reads from `/dev/mapper/rootfs` are served from partition 3 and verified against the tree on partition 4. `ROOT_HASH` must come from data the bootloader verified, never from an unauthenticated partition or environment variable.',
+          md: 'This creates a mapped block device. Reads from `/dev/mapper/rootfs` are served from partition 3 and verified against the tree on partition 4. `ROOT_HASH` must come from data the bootloader verified, never from an unauthenticated partition or environment variable.',
         },
         {
           lines: '8',
-          md: 'The mapped device has no write path. The filesystem on it is mounted read-only because nothing else is possible.',
+          md: 'The mapped device has no write path. So the filesystem on it is mounted read-only because nothing else is possible.',
         },
       ],
     }),
@@ -384,25 +388,33 @@ The chain of trust now reads: ROM → bootloader → kernel and its boot data (i
       t: 'callout',
       kind: 'mistake',
       title: 'Verity with an unprotected root hash, or with everything overlaid',
-      md: `Two set-ups look verified and are not. In the first, the root hash is read from a plain file or an editable bootloader variable: an adversary who rewrites the filesystem simply recomputes the tree and replaces the hash. In the second, a writable overlay is mounted over the whole verified root "so that configuration can be edited": any file, including executables and start-up scripts, can then be shadowed by an unverified copy on the writable layer. Keep writable storage to specific data directories, mount it so that nothing on it executes, and trace the root hash back to the boot signature on paper before believing the design.`,
+      md: `Two set-ups look verified and aren't.
+
+In the first, the root hash is read from a plain file or an editable bootloader variable. An adversary who rewrites the filesystem recomputes the tree and replaces the hash, and the forgery verifies.
+
+In the second, a writable overlay is mounted over the whole verified root "so that configuration can be edited". Any file, including executables and start-up scripts, can then be shadowed by an unverified copy on the writable layer.
+
+So keep writable storage to specific data directories, and mount it so that nothing on it executes. Then trace the root hash back to the boot signature on paper before you believe the design.`,
     },
     code(FSTAB, 'reviewed', {
       lang: 'sh',
       caption:
-        'Mount options that keep code and data apart. Written against the mount documentation; device names are placeholders.',
+        'These mount options keep code and data apart. They were written against the mount documentation, and the device names are placeholders.',
       explain: [
-        { lines: '3', md: 'The verified, mapped device from the previous step.' },
+        { lines: '3', md: 'This is the verified, mapped device from the previous step.' },
         {
           lines: '4-5',
-          md: '`noexec`: nothing stored here can be executed directly. `nosuid`: set-user-ID bits are ignored. `nodev`: device nodes created here do not work. A file an adversary manages to write to the data partition is then only data.',
+          md: 'Three options do the work here. `noexec` means nothing stored here can be executed directly. `nosuid` means set-user-ID bits are ignored. `nodev` means device nodes created here do not work. With all three, a file an adversary manages to write to the data partition is only data.',
         },
       ],
     }),
     `### What verity leaves uncovered
 
-- **The data partition.** It is writable by design and cannot be covered by a fixed hash. Everything read from it (configuration, certificates, scripts if you were unwise enough to keep them there) is untrusted input to the programs that parse it. Authenticate or validate it, and encrypt it with a device-held key if its confidentiality matters (the *Flash encryption and protecting data at rest* lesson).
-- **Running memory.** Verity checks blocks read from storage. An adversary with root at run time can still alter processes in memory until the next reboot. It restores a known-good state at boot; it does not prevent the initial compromise.
-- **Updates.** A verified image cannot be patched in place. Updates replace the whole partition, which is what the A/B scheme of *Secure firmware updates and anti-rollback* already assumed.`,
+Verity protects one partition against one kind of change. Three things are outside it.
+
+- **The data partition.** It's writable by design, so a fixed hash can't cover it. Everything read from it (configuration, certificates, scripts if you were unwise enough to keep them there) is untrusted input to the programs that parse it. Authenticate or validate it, and encrypt it with a device-held key if its confidentiality matters (the *Flash encryption and protecting data at rest* lesson).
+- **Running memory.** Verity checks blocks read from storage. An adversary with root at run time can still alter processes in memory until the next reboot. So verity restores a known-good state at boot, but it doesn't prevent the initial compromise.
+- **Updates.** A verified image can't be patched in place. Updates replace the whole partition, which is what the A/B scheme of *Secure firmware updates and anti-rollback* already assumed.`,
     {
       t: 'predict',
       q: 'A gateway boots through verified boot into a dm-verity root filesystem whose root hash is inside the signed kernel image. An adversary who has obtained root at run time writes directly to the underlying flash partition and replaces a few blocks of `/sbin/init` with their own code, then the device reboots. What happens?',
@@ -410,35 +422,35 @@ The chain of trust now reads: ROM → bootloader → kernel and its boot data (i
         {
           t: 'Reads of the altered blocks fail verification, so the modified code never runs',
           ok: true,
-          why: "The hashes of those blocks no longer chain up to the trusted root hash. The device may fail to boot that slot, which is an availability loss and a reason to keep a fallback slot, but it does not execute the adversary's version.",
+          why: "The hashes of those blocks no longer chain up to the trusted root hash. The device may fail to boot that slot. That's an availability loss and a reason to keep a fallback slot, but the device does not execute the adversary's version.",
         },
         {
           t: 'The modified init runs, because dm-verity only protects files that are opened through the read-only mount',
-          why: 'Verification happens at the block layer beneath the filesystem, on every block returned from the device, whichever file it belongs to and however it was changed.',
+          why: 'Verification happens at the block layer, beneath the filesystem. It applies to every block returned from the device, whichever file the block belongs to and however it was changed.',
         },
         {
           t: 'The bootloader detects the change, because the bootloader hashes the whole root filesystem before starting the kernel',
-          why: 'The point of the hash tree is that nobody hashes the whole filesystem at boot. The bootloader verifies the kernel image; blocks are checked later, as they are read.',
+          why: 'The point of the hash tree is that nobody hashes the whole filesystem at boot. The bootloader verifies the kernel image, and blocks are checked later, as they are read.',
         },
         {
           t: 'The modified init runs once, and dm-verity then repairs the blocks from its hash tree on the next boot',
-          why: 'A hash can show that a block is wrong but does not contain the data needed to restore it. Repair needs separate redundancy, and nothing is executed before verification.',
+          why: 'A hash can show that a block is wrong, but it does not contain the data needed to restore the block. Repair needs separate redundancy. And nothing is executed before it has been verified.',
         },
       ],
       reveal:
-        'The adversary has moved from a persistent compromise to a denial of service that an A/B update scheme can recover from. Now ask what else that root access could have written: a configuration file on the data partition that a root-owned service parses at start-up is not protected by any of this.',
+        "The adversary has moved from a persistent compromise to a denial of service that an A/B update scheme can recover from. Now ask what else that root access could have written. A configuration file on the data partition that a root-owned service parses at start-up isn't protected by any of this.",
     },
-    `## Hardening checklist
+    `## A hardening checklist for every image
 
 Work through this list for every image. Each item names the weakness, the control and a way to check it.
 
 **Credentials**
 - No default or shared passwords. An account either has a per-device credential set during provisioning or is locked. The *Authentication weaknesses and bypasses* lesson explains why a fleet-wide password is a hard-coded credential. *Check:* audit command 6; compare two units.
-- No accounts the product does not need. Service users have no password and no login shell.
+- No accounts the product doesn't need. Service users have no password and no login shell.
 
 **Services and tooling**
 - Every listening service is required, bound to the narrowest interface, and authenticated. Telnet, FTP and other cleartext, unauthenticated services are removed from the image, not merely disabled.
-- Debug tooling is absent from release images: debugger servers, packet capture tools, tracing tools, compilers and interpreters the product does not use. Each one makes a foothold more useful. Build development and release images from the same recipe with the tooling as a separate, excluded package group. *Check:* audit commands 1 and 2 on the release image; search the image for the tool names.
+- Debug tooling is absent from release images: debugger servers, packet capture tools, tracing tools, compilers and interpreters the product doesn't use. Each one makes a foothold more useful to whoever has it. Build development and release images from the same recipe, with the tooling as a separate, excluded package group. *Check:* audit commands 1 and 2 on the release image; search the image for the tool names.
 
 **Serial console**
 - A login prompt with real authentication, or no console at all. A UART that drops straight into a root shell is the Linux equivalent of an open debug port.
@@ -448,7 +460,7 @@ Work through this list for every image. Each item names the weakness, the contro
     code(SSHD, 'reviewed', {
       lang: 'sh',
       caption:
-        'An OpenSSH server configuration fragment, written against the sshd_config manual page; not run here. Dropbear, common on small images, has equivalent command-line options documented in its manual.',
+        'This is an OpenSSH server configuration fragment, written against the sshd_config manual page and not run here. Dropbear, which is common on small images, has equivalent command-line options documented in its manual.',
       explain: [
         {
           lines: '2',
@@ -456,34 +468,41 @@ Work through this list for every image. Each item names the weakness, the contro
         },
         {
           lines: '3-6',
-          md: 'Key-based authentication only. There is no password to guess, to share between units or to find in a manual.',
+          md: 'These four lines allow key-based authentication only. That leaves no password to guess, to share between units or to find in a manual.',
         },
         { lines: '7', md: 'Only the listed account may log in at all, however many other accounts exist.' },
-        { lines: '9-10', md: 'The device is not a jump host: forwarding features the product does not use are off.' },
+        {
+          lines: '9-10',
+          md: 'The device is not a jump host, so the forwarding features the product does not use are switched off.',
+        },
       ],
     }),
-    `Two points the configuration file does not show. The server's host keys must be generated on each device at first boot or during provisioning; an image with host keys baked in gives every unit the same identity. And the authorised public key is itself a credential to manage: if one support key opens every device ever shipped, losing it is a fleet-wide incident. The *Key management and secure key storage* lesson applies.
+    `There are two points the configuration file doesn't show.
+
+First, the server's host keys must be generated on each device, at first boot or during provisioning. An image with host keys baked in gives every unit the same identity.
+
+Second, the authorised public key is itself a credential to manage. If one support key opens every device ever shipped, losing it is a fleet-wide incident. The *Key management and secure key storage* lesson applies.
 
 **Kernel**
 
-Kernel hardening is a set of build-time options and run-time settings. At concept level they fall into four groups; the kernel's self-protection documentation and your kernel's configuration help text describe each option and which architectures support it.
+Kernel hardening is a set of build-time options and run-time settings. There are a lot of them, so it helps to think in groups. At concept level they fall into four. For the detail, the kernel's self-protection documentation and your kernel's configuration help text describe each option and which architectures support it.
 
 - **Make kernel memory harder to abuse:** kernel code and read-only data mapped non-writable, data non-executable, stack protector, address-space layout randomisation where the architecture supports it, hardened copying between user and kernel memory.
-- **Remove interfaces:** no raw access to physical memory from user space, no debug filesystem on release builds, no loading of a replacement kernel, no system-request key on the console, no kernel features (filesystems, protocols, drivers) the product does not use.
+- **Remove interfaces:** no raw access to physical memory from user space, no debug filesystem on release builds, no loading of a replacement kernel, no system-request key on the console, no kernel features (filesystems, protocols, drivers) the product doesn't use.
 - **Control kernel code:** either build without loadable modules, or require every module to carry a valid signature.
 - **Hide information:** restrict the kernel log and kernel addresses to privileged processes.`,
     code(SYSCTL, 'reviewed', {
       lang: 'sh',
       caption:
-        'Run-time kernel settings, written against the kernel sysctl documentation; not run here. Which keys exist depends on the kernel version and configuration, so confirm each on your target with `sysctl -a`.',
+        'These are run-time kernel settings, written against the kernel sysctl documentation and not run here. Which keys exist depends on the kernel version and configuration, so confirm each one on your target with `sysctl -a`.',
     }),
     `## Verifying the result
 
-Hardening that is not tested regresses with the next package update. Turn the audit into an automated check that runs against every release image, on an emulator or a test unit:
+Hardening that isn't tested regresses with the next package update. So don't leave the audit as something you did once by hand. Turn the audit into an automated check that runs against every release image, on an emulator or a test unit. It should confirm that:
 
 - the process list contains no unexpected root processes, and the listening-socket list matches an approved list exactly;
 - the set-user-ID list, the world-writable list and the installed-package list match approved lists;
-- no account has an unlocked default password; two freshly provisioned units have different SSH host keys;
+- no account has an unlocked default password, and two freshly provisioned units have different SSH host keys;
 - from inside each confined service's context, forbidden actions fail: reading another service's files, opening a raw socket, executing a file from the data partition;
 - altering one block of the root partition on a test unit causes a verification failure, and the unit recovers to its other slot;
 - the serial console and the bootloader prompt refuse unauthenticated use.`,
@@ -491,43 +510,58 @@ Hardening that is not tested regresses with the next package update. Turn the au
       t: 'exercise',
       prompt: `A root filesystem image is 256 MiB. dm-verity is configured with 4096-byte data and hash blocks and SHA-256, whose digests are 32 bytes long. How many hash blocks does the complete tree occupy? Work level by level, from the hashes of the data blocks up to the single top block.`,
       hints: [
-        'How many 4096-byte data blocks are there in 256 MiB? Each needs one 32-byte hash.',
-        'How many 32-byte hashes fit in one 4096-byte hash block? Divide the number of hashes by that to get the number of blocks in level 0.',
-        'Level 1 holds one hash per level-0 block. Repeat until a level fits in one block, then add the levels together.',
+        'Start with the data. How many 4096-byte data blocks are there in 256 MiB? Each one needs one 32-byte hash.',
+        'Next, how many 32-byte hashes fit in one 4096-byte hash block? Divide the number of hashes by that to get the number of blocks in level 0.',
+        'Level 1 holds one hash per level-0 block, so divide again. Repeat until a level fits in one block, then add the levels together.',
       ],
       answer: { type: 'number', value: 517, tol: 0, unit: 'blocks' },
-      solution: `- Data blocks: 256 MiB ÷ 4 KiB = **65 536**.
+      solution: `We work from the bottom of the tree upwards. Each level holds one hash for every block in the level below.
+
+- Data blocks: 256 MiB ÷ 4 KiB = **65 536**. Each needs one hash.
 - Hashes per hash block: 4096 ÷ 32 = **128**.
 - Level 0: 65 536 ÷ 128 = **512** blocks.
 - Level 1: 512 ÷ 128 = **4** blocks.
 - Level 2: 4 hashes fit in **1** block. Its hash is the root hash.
 
-Total: 512 + 4 + 1 = **517 blocks**, about 2 MiB, or under 1% of the image. Verifying one data block takes at most three further hash computations, and usually fewer because upper levels are already cached. That is why a tree is used instead of one hash over the whole image. (The real on-disk format adds a small superblock and optional salt; the tool reports the exact size.)`,
+Total: 512 + 4 + 1 = **517 blocks**. That's about 2 MiB, or under 1% of the image.
+
+Now look at what it costs to verify one data block: at most three further hash computations, one per level, and usually fewer because upper levels are already cached. That's why a tree is used instead of one hash over the whole image.
+
+(The real on-disk format adds a small superblock and optional salt. The tool reports the exact size.)`,
     },
     {
       t: 'exercise',
       prompt: `You are given the gateway's process list from the start of the lesson and these further facts: the root account has the password printed in the vendor's manual; the root filesystem is ext4, mounted read-write; \`/dev/acme_sensor\` has mode 0666; SSH permits root login with a password. Write the five findings you would fix first, in priority order, each with the control from this lesson that answers it and one test that proves the fix.`,
       hints: [
-        'Rank by how little an adversary needs. Which findings require no credentials and no defect at all?',
-        'Next consider what turns a single defect in an exposed service into control of the device.',
-        'Then ask what makes a compromise permanent.',
-        'The device node is reachable by every process. Which process actually needs it? (The next lesson looks at why this one matters so much.)',
+        'Rank the findings by how little an adversary needs. Which of them require no credentials and no defect at all?',
+        'Next, think about what turns a single defect in an exposed service into control of the device.',
+        'Then ask what makes a compromise permanent, so that it survives a reboot.',
+        'The device node is reachable by every process. Which process needs it? (The next lesson looks at why this one matters so much.)',
       ],
-      solution: `One defensible ordering:
+      solution: `Here's one defensible ordering. It runs from the finding that asks least of an adversary to the one that asks most.
 
-1. **Unauthenticated root shell on telnet, and a debugger server on the network.** No defect or credential needed. *Control:* remove both packages from the release image. *Test:* the listening-socket list matches the approved list; the binaries are absent.
-2. **Default root password with SSH root login enabled.** One lookup in a manual. *Control:* lock the root password, per-device credentials from provisioning, key-only SSH for a named account, \`PermitRootLogin no\`. *Test:* password login refused; root login refused; two units have different host keys.
-3. **Exposed services running as root** (web interface, cloud agent, sensor daemon). Any defect in one is total. *Control:* a user per service, the minimal capability set, a system-call filter and a restricted filesystem view. *Test:* from the web interface's context, reading the agent's credentials fails.
-4. **Writable, unverified root filesystem.** Any compromise persists and offline modification is undetected. *Control:* read-only root on dm-verity with the root hash in signed boot data; data on a separate \`noexec,nosuid,nodev\` partition. *Test:* a modified block causes a verification failure.
+1. **Unauthenticated root shell on telnet, and a debugger server on the network.** These need no defect and no credential. *Control:* remove both packages from the release image. *Test:* the listening-socket list matches the approved list; the binaries are absent.
+2. **Default root password with SSH root login enabled.** This takes one lookup in a manual. *Control:* lock the root password, per-device credentials from provisioning, key-only SSH for a named account, \`PermitRootLogin no\`. *Test:* password login refused; root login refused; two units have different host keys.
+3. **Exposed services running as root** (web interface, cloud agent, sensor daemon). Any defect in one of them is total. *Control:* a user per service, the minimal capability set, a system-call filter and a restricted filesystem view. *Test:* from the web interface's context, reading the agent's credentials fails.
+4. **Writable, unverified root filesystem.** Any compromise persists, and offline modification goes undetected. *Control:* read-only root on dm-verity with the root hash in signed boot data; data on a separate \`noexec,nosuid,nodev\` partition. *Test:* a modified block causes a verification failure.
 5. **World-accessible device node.** Every process, including a confined one, can talk to a kernel driver. *Control:* mode 0660 with a dedicated group that only the sensor daemon belongs to, set by the device manager's rules; \`PrivateDevices\` for services that need no hardware. *Test:* opening the node as \`webui\` fails.
 
-Other orders can be argued, for example placing item 4 above item 3 for a device that is easy to open. What matters is that the ranking follows adversary effort and consequence, and that every fix has a test.`,
+You can argue for other orders. For example, on a device that's easy to open you might place item 4 above item 3. What matters is that your ranking follows adversary effort and consequence, and that every fix has a test.`,
     },
-    `## Harder application
+    `## Harder application: when the configuration file is the way in
 
-The gateway now has confined services, a verified root and a locked console. Its configuration lives in \`/data/config.json\`, which the web interface writes and which three daemons read at start-up; one of them, the network manager, has to run with elevated capabilities and passes two of the configuration values to a helper script.
+The gateway now has confined services, a verified root and a locked console. Here's what's left. Its configuration lives in \`/data/config.json\`, which the web interface writes and which three daemons read at start-up. One of those daemons, the network manager, has to run with elevated capabilities, and it passes two of the configuration values to a helper script.
 
-An adversary cannot change the root filesystem. Describe, at mechanism level, how they might still turn *write access to the data partition* (obtained through a compromised web interface, or by rewriting the storage offline) into code execution with the network manager's privileges. Then design the defence in layers: what the network manager validates and how; whether the configuration should be authenticated, and with which key held where; what the helper script must never do with configuration values; and which of the per-service restrictions from this lesson would limit the damage if the validation is wrong. Finally, state which of your measures also protects against the offline adversary and which only against the online one.`,
+An adversary can't change the root filesystem. Your first task is to describe, at mechanism level, how they might still turn *write access to the data partition* (obtained through a compromised web interface, or by rewriting the storage offline) into code execution with the network manager's privileges.
+
+Then design the defence in layers:
+
+- what the network manager validates, and how;
+- whether the configuration should be authenticated, and with which key held where;
+- what the helper script must never do with configuration values;
+- which of the per-service restrictions from this lesson would limit the damage if the validation is wrong.
+
+Finally, state which of your measures also protects against the offline adversary and which only against the online one.`,
     {
       t: 'refs',
       items: [
@@ -579,19 +613,19 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
         {
           t: 'Its own virtual address space, translated through page tables',
           ok: true,
-          why: 'Each process sees only the pages mapped for it, at addresses private to it. An MPU restricts access to regions of one shared set of addresses.',
+          why: 'Each process sees only the pages mapped for it, at addresses private to it. An MPU works differently: it restricts access to regions of one shared set of addresses.',
         },
         {
           t: 'A higher processor privilege level, because processes run in kernel mode while RTOS tasks run in thread mode',
-          why: 'Processes run in user mode, the least privileged level. The kernel alone runs at the higher level and owns the page tables.',
+          why: 'Processes run in user mode, which is the least privileged level. Only the kernel runs at the higher level, and it owns the page tables.',
         },
         {
           t: 'Faster context switches, because page tables remove the need to save registers when changing process',
-          why: 'Registers are saved in both systems. Changing address space adds work, such as switching page tables, and is usually slower.',
+          why: 'Registers are saved in both systems. Changing address space adds work on top of that, such as switching page tables, so it is usually slower.',
         },
         {
           t: 'Protection against buffer overflows inside the process, because the MMU checks the bounds of every array',
-          why: "The MMU works on whole pages and knows nothing about C objects. An overflow that stays within the process's own writable pages is not detected.",
+          why: "The MMU works on whole pages and knows nothing about C objects. If an overflow stays within the process's own writable pages, the MMU does not detect it.",
         },
       ],
     },
@@ -602,19 +636,19 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
         {
           t: 'A defect in any one service yields control of all three and of the system',
           ok: true,
-          why: 'Root bypasses file permissions and can inspect or signal any process, so the process boundaries between the services no longer limit anything.',
+          why: 'Root bypasses file permissions and can inspect or signal any process. So the process boundaries between the services are still there, but they no longer limit anything.',
         },
         {
           t: 'Root processes are scheduled at real-time priority, so a compromised service can starve the watchdog daemon',
-          why: 'Scheduling class and priority are set separately from user identity. Root processes are scheduled like any other by default.',
+          why: 'Scheduling class and priority are set separately from user identity. By default a root process is scheduled like any other.',
         },
         {
           t: 'The kernel disables address-space separation between processes that share the same user ID, to save memory',
-          why: 'Every process has its own page tables whatever its user ID. The exposure comes from what root is permitted to do, not from shared memory.',
+          why: 'Every process has its own page tables, whatever its user ID. The exposure comes from what root is permitted to do, and shared memory plays no part.',
         },
         {
           t: 'Services running as root cannot be updated, because the package manager refuses to replace files that root has open',
-          why: 'Updating is unrelated to the identity services run as, and image-based updates replace the whole filesystem regardless.',
+          why: 'Updating has nothing to do with the identity services run as. And image-based updates replace the whole filesystem regardless.',
         },
       ],
     },
@@ -625,11 +659,11 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
         {
           t: 'Its own user, with `CAP_NET_BIND_SERVICE` as its only capability',
           ok: true,
-          why: 'The single capability covers binding to a port below 1024. Everything else root could do stays out of reach.',
+          why: 'That single capability covers binding to a port below 1024, which is all the service needs. Everything else root could do stays out of reach.',
         },
         {
           t: 'Start as root and keep root, since binding low ports is reserved for root by the kernel and cannot be delegated',
-          why: 'The reservation is implemented as one capability, which can be granted on its own to a non-root process.',
+          why: 'The kernel implements that reservation as one capability, and a capability can be granted on its own to a non-root process.',
         },
         {
           t: 'Its own user, with `CAP_SYS_ADMIN`, because administrative capabilities include the right to bind any port',
@@ -637,7 +671,7 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
         },
         {
           t: 'Run as root inside a seccomp filter that blocks `bind`, so that the port cannot be taken over by other programs',
-          why: 'Blocking the call would stop the service itself from listening, and the process would still hold every other root privilege.',
+          why: 'Blocking the call would stop the service itself from listening. And the process would still hold every other root privilege.',
         },
       ],
     },
@@ -648,19 +682,19 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
         {
           t: 'To limit which kernel system calls the process can reach if it is taken over',
           ok: true,
-          why: 'System calls the daemon never needed are removed from what hijacked code can invoke, which cuts the amount of kernel code exposed to it.',
+          why: 'The filter removes the system calls the daemon never needed from what hijacked code can invoke. That cuts the amount of kernel code exposed to it.',
         },
         {
           t: "To encrypt the daemon's network traffic at the socket layer, so that the kernel never sees the plaintext",
-          why: 'Seccomp filters system-call numbers and arguments. Protecting traffic is the job of a protocol such as TLS inside the application.',
+          why: 'Seccomp filters system-call numbers and arguments, and does nothing to the data. Protecting traffic is the job of a protocol such as TLS inside the application.',
         },
         {
           t: "To stop other users' processes from sending signals to the daemon or attaching a debugger to it",
-          why: 'Those restrictions come from user identities and kernel settings governing tracing. A seccomp filter constrains the process that installs it.',
+          why: 'Those restrictions come from user identities and from the kernel settings that govern tracing. A seccomp filter constrains the process that installs it, and nobody else.',
         },
         {
           t: "To verify the daemon's executable against a hash before it starts, as dm-verity does for whole partitions",
-          why: 'Seccomp acts on a running process and has no knowledge of where its code came from. Integrity of the executable is a storage-layer question.',
+          why: 'Seccomp acts on a running process and knows nothing about where its code came from. Whether the executable is intact is a question for the storage layer.',
         },
       ],
     },
@@ -671,19 +705,19 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
         {
           t: 'Whoever can rewrite the filesystem can also replace the hash to match',
           ok: true,
-          why: 'The tree proves only that the data matches the root hash. If the root hash is not anchored in something verified by the boot chain, a consistent forgery is accepted.',
+          why: 'The tree only proves that the data matches the root hash. If the root hash is not anchored in something the boot chain verified, a forgery that is consistent with its own hash is accepted.',
         },
         {
           t: 'dm-verity cannot be used on read-only filesystems, because it needs to write updated hashes after each boot',
-          why: 'It is designed for read-only data. The hashes are computed once when the image is built and never change in the field.',
+          why: 'dm-verity is designed for read-only data. The hashes are computed once, when the image is built, and never change in the field.',
         },
         {
           t: 'A text file is too slow to parse during boot, so the kernel will time out before the root filesystem is mounted',
-          why: 'Reading a few dozen bytes takes no meaningful time. The issue is who is able to change those bytes.',
+          why: 'Reading a few dozen bytes takes no meaningful time. Think about who is able to change those bytes.',
         },
         {
           t: 'The root hash reveals the contents of the filesystem to anyone who reads the boot partition',
-          why: 'A cryptographic hash does not disclose its input, and the filesystem contents are not secret in this design anyway. Integrity is what is at stake.',
+          why: 'A cryptographic hash does not disclose its input, and in this design the filesystem contents are not secret anyway. What is at stake is integrity.',
         },
       ],
     },
@@ -694,15 +728,15 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
         {
           t: 'Modify files on the writable data partition that services read at start-up',
           ok: true,
-          why: "Only the verified partition is covered. Writable storage remains under the adversary's control and must be treated as untrusted input by whatever parses it.",
+          why: "Verity covers the verified partition and nothing else. Writable storage stays under the adversary's control, so whatever parses it must treat it as untrusted input.",
         },
         {
           t: 'Replace a system binary on the root partition so that the new version runs after the next reboot',
-          why: 'Changed blocks fail verification when they are read, so the replaced binary is never executed.',
+          why: 'The changed blocks fail verification when they are read, so the replaced binary is never executed.',
         },
         {
           t: 'Recompute the hash tree after editing the root partition, so that verification succeeds with the original root hash',
-          why: 'A different tree produces a different root hash. Matching the original would require finding a collision in the hash function.',
+          why: 'A different tree produces a different root hash. To match the original, the adversary would have to find a collision in the hash function.',
         },
         {
           t: 'Remount the verity-mapped device read-write and edit files in place through the normal filesystem',
@@ -717,19 +751,19 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
         {
           t: 'A central policy is enforced on every process, including those running as root',
           ok: true,
-          why: 'The owner of a file cannot loosen the policy, and a root process confined by it is still refused whatever the policy does not allow.',
+          why: 'The owner of a file cannot loosen the policy. And a root process confined by it is still refused anything the policy does not allow.',
         },
         {
           t: 'It replaces user IDs with passwords, so that each file access prompts for authentication',
-          why: 'No authentication prompt is involved. Decisions are made by the kernel from labels or profiles and a loaded policy.',
+          why: 'No authentication prompt is involved. The kernel makes each decision from labels or profiles and a loaded policy.',
         },
         {
           t: 'It applies only to network connections, whereas file permissions apply only to local storage',
-          why: 'Policies cover files, devices, sockets, capabilities and more. They add to the permission checks and do not divide the system that way.',
+          why: 'Policies cover files, devices, sockets, capabilities and more. They add to the permission checks, and they do not divide the system between network and storage.',
         },
         {
           t: 'It is enforced by each application on itself, whereas file permissions are enforced by the kernel',
-          why: 'Enforcement is in the kernel in both cases. A policy that programs applied to themselves could be skipped by hijacked code.',
+          why: 'The kernel does the enforcing in both cases. If programs applied a policy to themselves, hijacked code could skip it.',
         },
       ],
     },

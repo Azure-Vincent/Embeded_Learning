@@ -483,19 +483,19 @@ if (ok) {
         {
           t: 'The optimiser removed the check, so the hardening is absent from the product',
           ok: true,
-          why: 'It must be rewritten so that it survives, then re-verified in the binary. Countermeasures against physical faults exist only if they are in the machine code. Source-level intent is not evidence.',
+          why: "The check has to be rewritten so that it survives, and then verified again in the binary. A countermeasure against physical faults exists only if it's in the machine code. What the source intended is not evidence.",
         },
         {
           t: 'The disassembler is wrong; the source code is authoritative',
-          why: 'The device executes the binary. When the two disagree, the binary describes what will run.',
+          why: 'The device executes the binary. When the source and the binary disagree, the binary describes what will run.',
         },
         {
           t: 'No action is needed, because the compiler has shown the second check was unnecessary',
-          why: 'The compiler reasons about a fault-free machine, in which the check is indeed redundant. The check exists for the case where that assumption fails.',
+          why: 'The compiler reasons about a fault-free machine, and in that machine the check is indeed redundant. The check exists for the case where that assumption fails.',
         },
         {
           t: 'Compile with optimisation disabled for the release',
-          why: 'That may preserve the check by accident, at a cost across the whole program, and still guarantees nothing. Make the redundancy explicit and verify it.',
+          why: 'That may preserve the check by accident, at a cost across the whole program, and it still guarantees nothing. The redundancy needs to be explicit and verified.',
         },
       ],
     },
@@ -506,7 +506,7 @@ if (ok) {
         {
           t: 'It removes the fixed moment a fault is aimed at; a fault that lands is still harmful',
           ok: true,
-          why: 'It raises the number of attempts needed. Jitter spreads the vulnerable moment over a range. A fault that happens to land on it still works unless other measures catch it.',
+          why: 'It raises the number of attempts needed, because jitter spreads the vulnerable moment over a range. A fault that happens to land on that moment still works, unless other measures catch it.',
         },
         {
           t: 'It prevents faults from occurring during the check itself',
@@ -514,11 +514,11 @@ if (ok) {
         },
         {
           t: 'It makes the check constant-time, which hides its position',
-          why: 'It does the opposite: it deliberately varies timing, for a different purpose.',
+          why: 'It does the opposite. It deliberately varies the timing, and for a different purpose.',
         },
         {
           t: 'It contributes nothing, because an adversary can always measure the delay and compensate',
-          why: 'Synchronising on some other signal may be possible and must be considered, but it costs additional effort; the measure is useful, though incomplete.',
+          why: 'Synchronising on some other signal may be possible, and you must consider it. But it costs the adversary additional effort, so the measure is useful, though incomplete.',
         },
       ],
     },
@@ -529,7 +529,7 @@ if (ok) {
         {
           t: 'Treat it as a detected fault: erase volatile secrets, count the event, reset',
           ok: true,
-          why: 'The count belongs in persistent storage and the reset must end in a safe state. Two computations over the same data cannot disagree in normal operation, so the disagreement is itself the alarm.',
+          why: "The count belongs in persistent storage, and the reset must end in a safe state. Two computations over the same data can't disagree in normal operation, so the disagreement is itself the alarm.",
         },
         {
           t: 'Retry both checks until they agree',
@@ -537,11 +537,11 @@ if (ok) {
         },
         {
           t: 'Accept the image, since one of the two checks passed',
-          why: 'Requiring only one of two checks is weaker than a single check: either fault now suffices.',
+          why: 'Requiring only one of two checks is weaker than having a single check, because a fault on either one is now enough.',
         },
         {
           t: 'Return the ordinary "bad signature" error and continue normally',
-          why: 'An ordinary bad image fails the first check too. Reporting this case as routine discards the one signal that distinguishes an attack.',
+          why: 'An ordinary bad image fails the first check too. If you report this case as routine, you throw away the one signal that distinguishes an attack.',
         },
       ],
     },
@@ -552,19 +552,19 @@ if (ok) {
         {
           t: 'Its logic and its forced fault-handling paths, not its resistance to physical faults',
           ok: true,
-          why: 'Fault resistance depends on the compiled code and the silicon. Host tests check logic, which is necessary and not sufficient.',
+          why: "Fault resistance depends on the compiled code and the silicon. A host test checks the logic, which is necessary but isn't sufficient.",
         },
         {
           t: 'That it resists voltage glitching, if the tests run under UBSan',
-          why: 'Sanitizers detect undefined behaviour in a correctly executing program. They do not model a processor that mis-executes.',
+          why: "Sanitizers detect undefined behaviour in a program that is executing correctly. They don't model a processor that mis-executes.",
         },
         {
           t: 'Nothing; hardened code can only be tested with glitching equipment on the real target',
-          why: 'Logic errors in hardened code are common and are found exactly by ordinary tests; emulator-based skip simulation adds further evidence without equipment.',
+          why: 'Logic errors in hardened code are common, and ordinary tests are exactly what finds them. Emulator-based skip simulation adds further evidence without any equipment.',
         },
         {
           t: 'That the compiler kept the redundant checks',
-          why: 'A test observes results, and redundant checks do not change results. Only the disassembly shows whether they are present.',
+          why: "A test observes results, and redundant checks don't change results. Only the disassembly shows whether they're present.",
         },
       ],
     },

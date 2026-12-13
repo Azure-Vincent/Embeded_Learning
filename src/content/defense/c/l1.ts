@@ -385,19 +385,19 @@ When you reach the exposure lesson, compare your gateway rule set with the idea 
         {
           t: 'The filter selects by identifier, which any node can transmit',
           ok: true,
-          why: 'An acceptance filter narrows what the firmware has to look at. The identifier is chosen by the sender, so it carries no evidence of origin.',
+          why: "An acceptance filter narrows down what the firmware has to look at, and that's all it does. The sender chooses the identifier, so the identifier carries no evidence of where the frame came from.",
         },
         {
           t: 'Acceptance filters are unreliable and let other identifiers through under load',
-          why: 'Hardware filters do what they are configured to do. The weakness is in what an identifier means, not in the filter mechanism.',
+          why: "Hardware filters do what they're configured to do, under load as well. The weakness here is in what an identifier means, and the filter mechanism itself is sound.",
         },
         {
           t: 'Nothing, provided the CRC of each accepted frame is also checked by the firmware',
-          why: 'The controller already checks the CRC, and a CRC contains no secret. A forged frame from a working node has a perfectly valid one.',
+          why: 'The controller already checks the CRC, and a CRC contains no secret. A forged frame sent by a working node has a perfectly valid one.',
         },
         {
           t: 'The filter should use a 29-bit extended identifier, which is harder to guess',
-          why: 'Identifiers are visible to every node on the bus, so there is nothing to guess. A longer identifier is just as easy to copy.',
+          why: "Every node on the bus can see the identifiers in use, so there's nothing to guess. A longer identifier is as easy to copy as a short one.",
         },
       ],
     },
@@ -408,19 +408,19 @@ When you reach the exposure lesson, compare your gateway rule set with the idea 
         {
           t: 'Reply with a MAC over a nonce the MCU chose, checked by the MCU',
           ok: true,
-          why: 'Only a holder of the key can produce a tag for a challenge it has not seen before, so an interposer has nothing to replay or invent.',
+          why: "Only a holder of the key can produce a tag for a challenge it hasn't seen before. That leaves an interposer with nothing to replay and nothing it can invent.",
         },
         {
           t: 'Reply with the status byte twice and compare the two copies for agreement',
-          why: 'Repetition protects against noise. A device that is impersonating the chip sends both copies itself.',
+          why: "Repetition protects against noise. A device that's impersonating the chip sends both copies itself, so they always agree.",
         },
         {
           t: 'Use a less common I2C address so that the chip is harder to find',
-          why: 'The address is visible in every transaction on the bus and can be scanned in seconds, so obscurity does not last.',
+          why: "The address appears in every transaction on the bus, and the whole address range can be scanned in seconds. Hiding the chip that way doesn't last.",
         },
         {
           t: 'Raise the bus speed so that an interposer cannot react in time',
-          why: 'An interposer is a microcontroller or FPGA that handles standard bus speeds easily; timing gives no meaningful barrier.',
+          why: 'An interposer is a microcontroller or FPGA, and it handles standard bus speeds easily. Timing gives no meaningful barrier.',
         },
       ],
     },
@@ -431,19 +431,19 @@ When you reach the exposure lesson, compare your gateway rule set with the idea 
         {
           t: 'So a forged frame cannot move the acceptance window',
           ok: true,
-          why: 'If state changed before verification, anyone could send garbage with a high counter byte and make the next genuine frames fall outside the window.',
+          why: 'Suppose the state changed before verification. Then anyone could send garbage with a high counter byte, and the next genuine frames would fall outside the window.',
         },
         {
           t: 'Because writing non-volatile memory is slow and should be deferred as long as possible',
-          why: 'Write cost matters for design, but it is not the reason for the ordering. The ordering is about who is allowed to influence stored state.',
+          why: "Write cost does matter in a design, but it isn't the reason for this ordering. The ordering is about who is allowed to influence stored state.",
         },
         {
           t: 'Because the counter value is secret until the tag has been checked',
-          why: 'The counter is sent in the clear and is not secret. Its protection comes from being covered by the MAC.',
+          why: "The counter is sent in the clear, so it isn't secret at any point. Its protection comes from being covered by the MAC.",
         },
         {
           t: 'So that the compiler can keep the counter in a register during the comparison',
-          why: 'Register allocation is not affected by this, and no security property depends on it.',
+          why: "This ordering doesn't affect register allocation, and no security property depends on where the compiler keeps the counter.",
         },
       ],
     },
@@ -454,19 +454,19 @@ When you reach the exposure lesson, compare your gateway rule set with the idea 
         {
           t: 'A second transmitter is sending 0x120 alongside the genuine one',
           ok: true,
-          why: 'The genuine node keeps to its schedule, so injected frames add to the rate and the two streams interleave.',
+          why: 'The genuine node keeps to its schedule. Injected frames therefore add to the rate, and the two streams interleave, which is why the payload alternates.',
         },
         {
           t: 'The genuine node has gone error passive and is retransmitting every frame',
-          why: 'Retransmissions repeat the same payload after an error. They would not produce two distinct values in steady alternation.',
+          why: "A retransmission repeats the same payload after an error. It wouldn't produce two distinct values in steady alternation.",
         },
         {
           t: 'Bit stuffing is doubling the apparent frame count at the monitor',
-          why: 'Stuff bits are inserted and removed within a frame by the controllers. They never change how many frames are seen.',
+          why: 'The controllers insert and remove stuff bits within a frame. Stuff bits never change how many frames are seen.',
         },
         {
           t: 'The bus is missing a termination resistor, which makes each frame reflect and arrive twice',
-          why: 'Poor termination causes bit errors and error frames, not clean duplicate frames with different data.',
+          why: "Poor termination causes bit errors and error frames. It doesn't produce clean duplicate frames with different data in them.",
         },
       ],
     },
@@ -477,19 +477,19 @@ When you reach the exposure lesson, compare your gateway rule set with the idea 
         {
           t: 'Include only the mass-storage class driver, and verify a signature on each file',
           ok: true,
-          why: 'With no HID, network or serial drivers present, a device that claims those classes gets no driver, and the file content is still treated as untrusted.',
+          why: 'With no HID, network or serial drivers in the image, a device that claims those classes gets no driver. And the file content is still treated as untrusted input.',
         },
         {
           t: 'Accept only devices that present the vendor ID of an approved memory-stick brand',
-          why: 'Vendor and product IDs are in descriptors the device writes for itself, so any device can present approved values.',
+          why: 'Vendor and product IDs sit in descriptors that the device writes for itself, so any device can present approved values.',
         },
         {
           t: 'Keep every class driver enabled, but log each device that is attached',
-          why: 'Logging records what happened after a keyboard or network interface has already been bound and used.',
+          why: 'A log records what happened. By the time the entry is written, a keyboard or network interface has already been bound and used.',
         },
         {
           t: 'Limit the port to low speed, since attack devices need high-speed USB',
-          why: 'Keyboards are classic low-speed devices. Speed says nothing about what a device will do.',
+          why: 'Keyboards are classic low-speed devices. The speed of a device says nothing about what it will do.',
         },
       ],
     },
@@ -500,19 +500,19 @@ When you reach the exposure lesson, compare your gateway rule set with the idea 
         {
           t: 'It carries display pixel data that is also visible on the screen',
           ok: true,
-          why: 'Nothing secret crosses the link and no security decision depends on it, so protection would add cost without removing a threat.',
+          why: 'Nothing secret crosses this link and no security decision depends on it. Protecting it would add cost without removing a threat.',
         },
         {
           t: 'It carries a device key from external flash, because the board is inside a screwed enclosure',
-          why: 'A screwed enclosure delays someone by minutes. The key is then readable on the bus every time the device boots.',
+          why: 'A screwed enclosure delays someone by minutes. After that, the key is readable on the bus every time the device boots.',
         },
         {
           t: 'It carries an unlock verdict from a companion chip, because SPI is harder to tap than I2C',
-          why: 'SPI lines are observed with the same logic analyser. Push-pull drivers make injection slightly more work, not infeasible.',
+          why: 'The same logic analyser observes SPI lines. Push-pull drivers make injection slightly more work, and it stays feasible.',
         },
         {
           t: 'It carries firmware to be executed, because the firmware has a CRC-32 appended',
-          why: 'A CRC detects accidental corruption only. Someone replacing the firmware recomputes it.',
+          why: 'A CRC detects accidental corruption only. Someone who replaces the firmware recomputes the CRC to match.',
         },
       ],
     },
@@ -523,19 +523,19 @@ When you reach the exposure lesson, compare your gateway rule set with the idea 
         {
           t: 'It limits which frames a body-segment node can cause on the control segment',
           ok: true,
-          why: 'Forwarding by allow-list bounds the reach of a compromised node to the listed identifiers, directions and rates.',
+          why: 'The gateway forwards by allow-list. That bounds the reach of a compromised node to the listed identifiers, directions and rates.',
         },
         {
           t: 'It authenticates the sender of each forwarded frame for the receiving node',
-          why: 'The gateway knows which segment a frame came from, not which node. Receivers still cannot tell senders apart within a segment.',
+          why: "The gateway knows which segment a frame came from. It doesn't know which node sent it, and receivers still can't tell senders apart within a segment.",
         },
         {
           t: 'It protects control-segment nodes from each other as well as from the body segment',
-          why: 'Nodes that share a segment still see and can send every identifier there. The gateway only stands between segments.',
+          why: 'Nodes that share a segment still see every identifier there and can send any of them. The gateway only stands between segments.',
         },
         {
           t: 'It removes the need for monitoring, because disallowed frames can no longer appear',
-          why: 'Dropped frames are exactly the events worth counting and reporting, and allowed identifiers can still be misused.',
+          why: 'The frames a gateway drops are the events most worth counting and reporting. Allowed identifiers can still be misused as well.',
         },
       ],
     },

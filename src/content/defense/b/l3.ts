@@ -32,42 +32,58 @@ export default {
   title: 'Kernel, drivers and privilege escalation prevention',
   minutes: 60,
   summary:
-    'Every isolation mechanism is enforced by kernel code, so a flaw in the kernel or a driver defeats all of them at once. Where driver vulnerabilities come from, the general shape of privilege escalation and the control that answers each form, and how to keep a kernel patched for the life of a product.',
+    "Every isolation mechanism is enforced by kernel code, so a flaw in the kernel or a driver defeats all of them at once. You'll see where driver vulnerabilities come from, the general shape of privilege escalation and the control that answers each form, and how to keep a kernel patched for the life of a product.",
   skills: ['def-b-driver-review', 'def-b-privesc-map', 'def-b-kernel-maintenance'],
   blocks: [
     `## Why kernel and driver flaws defeat every other control
 
-Privilege escalation is the step from a low-privileged foothold on a device to a more privileged identity, up to root or the kernel. The controls of the previous lesson (separate users, capabilities, system-call filters, a verified root filesystem) contain a foothold, and all of them are enforced by kernel code. A flaw in the kernel or in any driver therefore defeats all of them at once. This lesson covers where driver vulnerabilities come from, the forms escalation takes and the control for each, and how to keep a kernel patched over a product's life.
+In the previous lesson you contained a compromised service with separate users, capabilities, system-call filters and a verified root filesystem. The adversary's next move is to get out of that container. **Privilege escalation** is the step from a low-privileged foothold on a device to a more privileged identity, up to root or the kernel.
 
-The example is the hardened gateway from the previous lesson. The web interface runs as its own user with one capability and a system-call filter. The root filesystem is verified. The sensor daemon, \`sensord\`, runs as user \`sensor\` and talks to the field sensors through \`/dev/acme_sensor\`, a character device provided by a kernel module that the sensor vendor supplied as source code with the evaluation kit.
+Here's the weak point. Every one of those controls is enforced by kernel code. So a flaw in the kernel, or in any driver, defeats all of them at once.
 
-On this gateway, a shell running as an unprivileged user (the position an adversary holds after a defect in one of the services) can reach a root shell and load code into the kernel through an ioctl on the vendor driver. The path does not touch the web interface, a password or the filesystem, and every control from the previous lesson keeps working as designed while it happens.
+This lesson covers three things: where driver vulnerabilities come from, the forms escalation takes and the control for each, and how to keep a kernel patched over a product's life.
+
+Our example is the hardened gateway from the previous lesson. The web interface runs as its own user with one capability and a system-call filter. The root filesystem is verified. The sensor daemon, \`sensord\`, runs as user \`sensor\` and talks to the field sensors through \`/dev/acme_sensor\`. That's a character device provided by a kernel module, which the sensor vendor supplied as source code with the evaluation kit.
+
+Now picture a shell running as an unprivileged user on this gateway. That's the position an adversary holds after a defect in one of the services. From there, they can reach a root shell and load code into the kernel through an ioctl on the vendor driver.
+
+The path doesn't touch the web interface, a password or the filesystem. And every control from the previous lesson keeps working as designed while it happens.
 
 ## Why the kernel is the highest-value target
 
-User identities, file permissions, capabilities, namespaces, seccomp filters, mandatory access control and dm-verity are all *implemented by kernel code*. They are data structures in kernel memory and checks in kernel functions. Code that can write kernel memory can change its own process's user ID to 0, clear a filter, or switch enforcement off; code that can run in kernel mode never meets the checks at all. That is why the kernel is described as the device's *trusted computing base*: the part whose correctness everything else assumes.
+Think about where the protections from the last lesson live. User identities, file permissions, capabilities, namespaces, seccomp filters, mandatory access control and dm-verity are all *implemented by kernel code*. They're data structures in kernel memory and checks in kernel functions.
+
+So code that can write kernel memory can change its own process's user ID to 0, clear a filter, or switch enforcement off. And code that can run in kernel mode never meets the checks at all.
+
+That's why the kernel is described as the device's **trusted computing base**: the part whose correctness everything else assumes.
 
 Three properties make this boundary harder to defend than the others in this section:
 
-- **There is no boundary inside it.** Linux is a monolithic kernel: the scheduler, the network stack, every filesystem and every driver share one address space and one privilege level. It is the single-address-space problem from the RTOS isolation lesson, at the top of the system. A defect in the least important driver is a defect in the kernel.
+- **There is no boundary inside it.** Linux is a monolithic kernel: the scheduler, the network stack, every filesystem and every driver share one address space and one privilege level. It's the single-address-space problem from the RTOS isolation lesson, at the top of the system. A defect in the least important driver is a defect in the kernel.
 - **Its interface is very wide.** Every system call, every file under \`/proc\` and \`/sys\`, every device node, every network packet and every USB descriptor is parsed by kernel code. The system-call filters of the previous lesson exist to narrow this for each service.
 - **Driver code is the least reviewed part.** The core kernel is read by many people. A driver for one vendor's sensor is read by few, exercised only on that hardware, and may never have been submitted for review at all.
 
-The same reasoning applies on a microcontroller: privileged drivers and SVC handlers are that system's kernel, and a flaw in one bypasses every MPU region. This lesson uses Linux terms, but the review technique carries over unchanged.
+The same reasoning applies on a microcontroller. Privileged drivers and SVC handlers are that system's kernel, and a flaw in one bypasses every MPU region. This lesson uses Linux terms, but the review technique carries over unchanged.
 
 ## Where driver vulnerabilities come from
 
-A driver sits between two things it must not trust: the user-space caller above it and, more often than designers assume, the hardware below it. The recurring origins:
+A driver sits between two things it must not trust. One is the user-space caller above it. The other, more often than designers assume, is the hardware below it. Driver vulnerabilities keep coming from the same seven places, so let's go through them.
 
-**1. Unchecked lengths, counts and indices in request handlers.** A driver exposes operations through \`read\`, \`write\` and [[ioctl]] handlers. An ioctl receives a command number and one argument, usually the address of a structure in the caller's memory, whose fields say what to do: which slot, how many bytes, at what offset. If the handler uses a field as an array index or a copy length without bounding it, the caller reads or writes kernel memory beside the intended object. These are the defects of *Memory-safety defects: buffer overflows* and *Integer overflows and length handling*, with the difference that the memory being corrupted belongs to the kernel.
+**1. Unchecked lengths, counts and indices in request handlers.** A driver exposes operations through \`read\`, \`write\` and [[ioctl]] handlers. An ioctl receives a command number and one argument. The argument is usually the address of a structure in the caller's memory, and its fields say what to do: which slot, how many bytes, at what offset.
 
-**2. User pointers used directly.** The argument is an address chosen by the caller. The kernel must move data across the boundary only with the dedicated copy helpers (\`copy_from_user()\` and \`copy_to_user()\` in Linux), which check that the address range is in user space and handle faults. A handler that dereferences the pointer itself can be handed a *kernel* address and will read or write it with kernel privilege: the [[Confused deputy]] again. The helpers return the number of bytes they could not copy, and ignoring that result means carrying on with uninitialised data.
+Suppose the handler uses one of those fields as an array index or a copy length without bounding it. Then the caller reads or writes kernel memory beside the intended object. These are the defects of *Memory-safety defects: buffer overflows* and *Integer overflows and length handling*, with one difference: the memory being corrupted belongs to the kernel.
 
-**3. Fetching the same user data twice.** The handler reads a length from the caller's structure, validates it, and later reads the structure again to use it. Between the two reads another thread of the calling process changes the value. The check passed on one value and the copy runs with another. This time-of-check to time-of-use defect (CWE-367), often called a *double fetch*, is avoided by copying the request into kernel memory once and never looking at the caller's copy again.
+**2. User pointers used directly.** The argument is an address chosen by the caller. The kernel must move data across the boundary only with the dedicated copy helpers (\`copy_from_user()\` and \`copy_to_user()\` in Linux), which check that the address range is in user space and handle faults.
 
-**4. Races inside the driver.** Two processes, or a process and an interrupt handler, enter the driver at once. Without the locking you studied in *Race conditions and critical sections*, one path frees or resizes a buffer while another is using it. In the kernel a use-after-free is more than a crash: freed memory is reused for other kernel objects, so a stale pointer becomes a way to modify them.
+What if a handler dereferences the pointer itself? It can be handed a *kernel* address, and it will read or write that address with kernel privilege. That's the [[Confused deputy]] again. Note also that the helpers return the number of bytes they could not copy. A handler that ignores that result carries on with uninitialised data.
 
-**5. Interfaces exposed more widely than intended.** The driver may be correct and still dangerous if the wrong callers can reach it:
+**3. Fetching the same user data twice.** The handler reads a length from the caller's structure, validates it, and later reads the structure again to use it. Between the two reads, another thread of the calling process changes the value. So the check passed on one value and the copy runs with another.
+
+This is a time-of-check to time-of-use defect (CWE-367), often called a **double fetch**. You avoid it by copying the request into kernel memory once and never looking at the caller's copy again.
+
+**4. Races inside the driver.** Two processes, or a process and an interrupt handler, enter the driver at once. Without the locking you studied in *Race conditions and critical sections*, one path frees or resizes a buffer while another is using it. In the kernel a use-after-free is more than a crash. Freed memory is reused for other kernel objects, so a stale pointer becomes a way to modify them.
+
+**5. Interfaces exposed more widely than intended.** The driver may be correct and still dangerous if the wrong callers can reach it. That happens in four ways:
 
 - a [[Device node]] created with mode 0666, so every process on the system can open it and issue every command (CWE-732, CWE-782);
 - privileged operations (raw register access, firmware loading, factory calibration) that check nothing about the caller;
@@ -76,24 +92,30 @@ A driver sits between two things it must not trust: the user-space caller above 
 
 **6. Trusting the device.** Lengths and counts reported by a USB device, a removable card or a bus peripheral are input too. An adversary with physical access can present a device that lies (the USB lessons in Protocols).
 
-**7. Vendor drivers that never reach upstream.** A driver submitted to the mainline kernel is reviewed by subsystem maintainers, built by automated test systems, fuzzed, and fixed when kernel interfaces change. A driver that lives only in a vendor's download archive gets none of that. It was written to make an evaluation board work, it often contains debugging commands, and it is tied to one kernel version, which becomes a maintenance problem discussed at the end of this lesson.`,
+**7. Vendor drivers that never reach upstream.** A driver submitted to the mainline kernel is reviewed by subsystem maintainers, built by automated test systems, fuzzed, and fixed when kernel interfaces change. A driver that lives only in a vendor's download archive gets none of that.
+
+Such a driver was written to make an evaluation board work, and it often contains debugging commands. It's also tied to one kernel version, which becomes a maintenance problem we'll come back to at the end of this lesson.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Validating in the user-space library',
-      md: `The vendor ships a library, \`libacme\`, whose functions build the ioctl requests and "always pass valid values", and the driver trusts them. An adversary does not use the library. They open the node and call \`ioctl()\` with whatever bytes they like. This is the same error as checking system-call arguments in the unprivileged wrapper in the RTOS isolation lesson: validation is only real on the privileged side of the boundary. When you review a driver, read the handler as if every field were chosen by someone hostile, and ignore what the documented callers do.`,
-    },
-    `## How exposure looks on a running system
+      md: `The vendor ships a library, \`libacme\`, whose functions build the ioctl requests and "always pass valid values", and the driver trusts them.
 
-Before reading any driver source, look at what the image exposes. ${SCOPE}`,
+But an adversary doesn't use the library. They open the node and call \`ioctl()\` with whatever bytes they like.
+
+This is the same error as checking system-call arguments in the unprivileged wrapper in the RTOS isolation lesson. Validation only counts on the privileged side of the boundary. So when you review a driver, read the handler as if every field were chosen by someone hostile, and ignore what the documented callers do.`,
+    },
+    `## What exposure looks like on a running system
+
+Before you read any driver source, look at what the image exposes. That tells you which drivers an unprivileged process can reach at all. ${SCOPE}`,
     code(NODE_AUDIT, 'reviewed', {
       lang: 'sh',
       caption:
-        'Finding driver attack surface on a Linux image you own. Written against the standard man pages and kernel documentation; not run on a target here.',
+        'These commands find driver attack surface on a Linux image you own. They were written against the standard man pages and kernel documentation and have not been run on a target here.',
       explain: [
         {
           lines: '2',
-          md: 'A few nodes are world-writable by design (`/dev/null`, `/dev/zero`, the random-number devices, terminal multiplexers). Anything else in this list, especially a vendor-specific name, is a driver that every process can talk to.',
+          md: 'A few nodes are world-writable by design (`/dev/null`, `/dev/zero`, the random-number devices, terminal multiplexers). Anything else in this list is a driver that every process can talk to. Pay particular attention to vendor-specific names.',
         },
         {
           lines: '5',
@@ -105,23 +127,25 @@ Before reading any driver source, look at what the image exposes. ${SCOPE}`,
         },
         {
           lines: '12-14',
-          md: 'The kernel version tells you which maintained series you are on. The module list names the drivers to review. The taint value is a quick sign that code from outside the kernel tree is loaded; the kernel documentation explains each bit.',
+          md: 'The kernel version tells you which maintained series you are on, and the module list names the drivers to review. The taint value is a quick sign that code from outside the kernel tree is loaded. The kernel documentation explains each bit.',
         },
       ],
     }),
-    `The permission on a device node is decided when the node is created, at every boot, by the kernel's default for that driver and then by the rules of the device manager.`,
+    `Suppose the audit turns up a world-writable node. Where does its permission come from? It's decided when the node is created, at every boot, by the kernel's default for that driver and then by the rules of the device manager. So the device manager's rules are where you fix it.`,
     code(UDEV_RULE, 'reviewed', {
       lang: 'sh',
       caption:
-        'Restricting a device node to one group. Written against the udev and BusyBox mdev documentation; not run here. Only `sensord` should be a member of the group `sensor`.',
+        'This rule restricts a device node to one group. It was written against the udev and BusyBox mdev documentation and has not been run here. Only `sensord` should be a member of the group `sensor`.',
       explain: [
         {
           lines: '2',
-          md: 'When the kernel announces the device, the node is created owned by root, group `sensor`, readable and writable by owner and group only. A process in any other group gets "permission denied" from `open()` and never reaches the driver\'s handlers.',
+          md: 'When the kernel announces the device, the node is created owned by root, group `sensor`, readable and writable by owner and group only. A process in any other group gets "permission denied" from `open()`, so it never reaches the driver\'s handlers.',
         },
       ],
     }),
-    `That one rule stops the unprivileged shell in the gateway example at the first step, because the shell is not in the group. It is still only half of the defence: \`sensord\` itself can reach the driver, and \`sensord\` parses data from field devices. The driver has to be correct for callers that *are* allowed to open it.
+    `That one rule stops the unprivileged shell in the gateway example at the first step, because the shell isn't in the group.
+
+It's still only half of the defence. \`sensord\` itself can reach the driver, and \`sensord\` parses data from field devices. So the driver has to be correct for callers that *are* allowed to open it.
 
 ## Authentication and authorisation on a device
 
@@ -130,7 +154,7 @@ Every interface has to answer two separate questions.
 - **[[Authentication]]:** who or what is making this request? (Covered in *Authentication weaknesses and bypasses*.)
 - **Authorisation:** is that identity allowed to perform *this* operation on *this* object?
 
-Embedded products usually fail the second. They authenticate, then treat every authenticated party as all-powerful. Compare the three kinds of interface a device has:
+Embedded products usually fail the second. They authenticate, then treat every authenticated party as all-powerful. Compare how the two questions are answered on the kinds of interface a device has:
 
 | Interface | Authentication | Authorisation | Typical failure |
 |---|---|---|---|
@@ -139,9 +163,9 @@ Embedded products usually fail the second. They authenticate, then treat every a
 | **Management API** (cloud commands, a local control socket between processes) | A token or certificate identifying the calling service or operator | The token's scope is checked against the operation and the target device | Any valid token may perform any operation; a local control socket with mode 0666 obeys every process on the device |
 | **Kernel driver** (device node, ioctl) | Done by the kernel: the caller's user ID and capabilities are known and cannot be forged from user space | Node permissions decide who may open it; the handler checks a capability before privileged commands | Mode 0666 and no checks in the handler |
 
-Authorisation must be enforced where the action is performed, by the component that holds the privilege. A check in a client, a web page or a library is a convenience for honest users.
+Notice where the checks in the table sit. Authorisation must be enforced where the action is performed, by the component that holds the privilege. A check in a client, a web page or a library is a convenience for honest users.
 
-[[Least privilege]] is the design rule behind all of this: each identity, human or program, receives the smallest set of operations its function needs. Its value is easiest to see from the adversary's side, in the next section.
+[[Least privilege]] is the design rule behind all of this: each identity, human or program, receives the smallest set of operations its function needs. Its value is easiest to see from the adversary's side, which is where the next section takes us.
 
 ## The shape of privilege escalation
 
@@ -150,7 +174,7 @@ Authorisation must be enforced where the action is performed, by the component t
 1. a **foothold**: the ability to run code or issue requests as some low-privileged identity (a confined service that was compromised, a guest account, a technician login);
 2. a **flaw in something more privileged that the foothold can reach**: a program, a file, a device or the kernel itself that acts with higher authority and can be influenced from below.
 
-The foothold alone is contained by the measures of the previous lesson. The escalation happens through the second ingredient, so that is where prevention is aimed. At mechanism level the common forms are:
+The foothold on its own is contained by the measures of the previous lesson. The escalation happens through the second ingredient, so that's where you aim prevention. At mechanism level, these are the common forms:
 
 | What the foothold can reach | Why it leads upward | Control | How to verify |
 |---|---|---|---|
@@ -160,7 +184,9 @@ The foothold alone is contained by the measures of the previous lesson. The esca
 | An **over-permissive device node or kernel interface** | Raw storage, physical memory, a bus controller or a vendor driver's commands are reachable. Some give direct control of the system; others expose driver defects | Node permissions and groups through device-manager rules; private device views for services; build the kernel without raw-memory and debug interfaces | The device-node audit above; attempt to open each node as each service user |
 | A **kernel or driver defect** reachable through a permitted interface | Memory corruption or a missing check inside the kernel gives kernel-level control from an unprivileged process | Fewer reachable interfaces (system-call filters, minimal kernel configuration, no unused drivers), kernel self-protection options, and above all timely patching | Review and fuzz your own drivers; track fixes for the kernel series you ship |
 
-None of these needs a new idea: each is a trust boundary where data from a less trusted party is used by a more trusted one without sufficient checking. The rows are ordered roughly by how much skill they demand of the adversary, and the first four are configuration errors that an audit finds mechanically.`,
+None of these needs a new idea. Each one is a trust boundary where data from a less trusted party is used by a more trusted one without sufficient checking.
+
+The rows are ordered roughly by how much skill they demand of the adversary. The first four are configuration errors that an audit finds mechanically.`,
     {
       t: 'predict',
       q: 'An adversary controls the process `sensord` (user `sensor`). The image has: a verified read-only root; `/data` mounted `rw,noexec,nosuid`; no set-user-ID programs; and a root-owned maintenance service that, once an hour, runs the interpreter `/bin/sh /data/hooks/rotate.sh` if that file exists. The directory `/data/hooks` is writable by group `sensor`. Does the `noexec` option on `/data` prevent escalation to root?',
@@ -168,35 +194,44 @@ None of these needs a new idea: each is a trust boundary where data from a less 
         {
           t: 'No: the shell is executed from the root filesystem, and the script is only read',
           ok: true,
-          why: "The option stops the kernel from executing a file on that filesystem directly. Here the program being executed is `/bin/sh`, which opens the script as data and carries out its lines with root's identity.",
+          why: "The option stops the kernel from executing a file on that filesystem directly. But here the program being executed is `/bin/sh`. It opens the script as data and carries out its lines with root's identity.",
         },
         {
           t: 'Yes, because a file on a `noexec` filesystem cannot influence any process in any way',
-          why: 'The option concerns one operation, executing the file as a program. Reading the file is unaffected, and what a reader does with the contents is up to the reader.',
+          why: 'The option concerns one operation, which is executing the file as a program. Reading the file is unaffected, and what a reader does with the contents is up to the reader.',
         },
         {
           t: 'Yes, because the verified root filesystem guarantees that root only ever runs verified code',
-          why: "The interpreter is verified, but its input is not. A verified program that obeys unverified instructions gives the instructions the program's privileges.",
+          why: "The interpreter is verified, but its input is not. When a verified program obeys unverified instructions, those instructions get the program's privileges.",
         },
         {
           t: 'No: `sensor` can simply remount `/data` without the option and then run a binary from it',
-          why: 'Changing mount options requires privileges that the `sensor` user lacks. The escalation here needs no such step.',
+          why: 'Changing mount options requires privileges that the `sensor` user lacks. And the escalation here needs no such step.',
         },
       ],
       reveal:
-        'This is the second row of the table: something root runs, writable from below. Mount options are a useful layer, but the defect is the design of the maintenance service, which executes content from a location a less privileged identity controls. The fix is to keep hooks on the verified root, or not to have hooks.',
+        'This is the second row of the table: something root runs, writable from below. Mount options are a useful layer, but the defect here is the design of the maintenance service, which executes content from a location that a less privileged identity controls. The fix is to keep hooks on the verified root, or not to have hooks.',
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'How much of the driver should be in the kernel?',
-      md: `When you control the driver's design, the strongest measure is to have less of it in kernel mode. Linux provides generic user-space interfaces for several buses (I2C, SPI, USB, GPIO), which let a confined, unprivileged daemon implement a device's protocol while the kernel contributes only the reviewed, upstream bus driver. A defect in the protocol code is then a defect in one process. The costs are latency (each transfer crosses the system-call boundary), the loss of interrupt-level timing, and the fact that access to a whole bus is itself a privilege to restrict. Choose a kernel driver when timing or interrupt handling requires it, and then keep it small, submit it upstream if you can, and remove every debugging command. Choose user space when the device is slow and its protocol is complex, because that is where parsing bugs accumulate.`,
+      md: `When you control the driver's design, the strongest measure is to have less of it in kernel mode. Linux provides generic user-space interfaces for several buses (I2C, SPI, USB, GPIO). With these, a confined, unprivileged daemon implements the device's protocol, and the kernel contributes only the reviewed, upstream bus driver. A defect in the protocol code is then a defect in one process.
+
+The costs are latency (each transfer crosses the system-call boundary), the loss of interrupt-level timing, and the fact that access to a whole bus is itself a privilege to restrict.
+
+So choose a kernel driver when timing or interrupt handling requires it. Then keep it small, submit it upstream if you can, and remove every debugging command. Choose user space when the device is slow and its protocol is complex, because that's where parsing bugs accumulate.`,
     },
     `## Code reading: a driver-style handler
 
-The handler below is a host-buildable model of the vendor driver in the gateway example. It keeps the shape of a real ioctl handler and replaces the kernel's facilities with plain C so that you can compile it: \`user_copy_in()\` and \`user_copy_out()\` stand in for the kernel's copy helpers, and \`struct caller\` stands in for the credentials the kernel knows about the calling process. The device node is created with mode 0666.
+Now let's put the seven origins to work on real code. The handler below is a host-buildable model of the vendor driver in the gateway example. It keeps the shape of a real ioctl handler, and it replaces the kernel's facilities with plain C so that you can compile it:
 
-The file compiles without warnings under \`gcc -Wall -Wextra -std=c11\` and behaves correctly for the requests the vendor's library sends. The exercise is to read it as an adversary would.`,
+- \`user_copy_in()\` and \`user_copy_out()\` stand in for the kernel's copy helpers;
+- \`struct caller\` stands in for the credentials the kernel knows about the calling process.
+
+The device node is created with mode 0666.
+
+The file compiles without warnings under \`gcc -Wall -Wextra -std=c11\`, and it behaves correctly for the requests the vendor's library sends. Your job in the exercise is to read it as an adversary would.`,
     {
       t: 'exercise',
       prompt: `Find every missing validation or authorisation check in \`sensor_ioctl()\`. For each, state which field or command is involved, what a hostile caller could make the driver read or write (use the layout of \`struct sensor_dev\`), and the check that closes it. There are at least four distinct findings.`,

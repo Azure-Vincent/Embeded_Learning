@@ -877,9 +877,9 @@ const debugAndMemory: Lesson = {
   blocks: [
     `## Why debug access and memory protection matter
 
-The last three lessons gave you secure boot, encrypted flash and signed updates. All three share an assumption: that the only way to interact with the chip is through the firmware.
+The earlier lessons gave you secure boot, encrypted flash and signed updates. All three share an assumption: that the only way to interact with the chip is through the firmware.
 
-That assumption is false on most chips as they leave the factory. The debug port is a second way in, and by design it has more authority than the firmware does. It can read and write any memory, set the program counter and single-step past any check. The ROM's serial download mode is a third way.
+Until you lock the chip down, that assumption is false. The debug port is a second way in, and by design it has more authority than the firmware does. It can read and write any memory, set the program counter and single-step past any check. The ROM's serial download mode is a third way.
 
 Until these are closed, the other mechanisms protect very little. For example, take a lock that has all three mechanisms and an open debug port. A probe connected to the four pads next to the microcontroller can halt the CPU and read the pairing key out of RAM.
 
@@ -1026,7 +1026,7 @@ That gives you a structure: a small privileged core (boot, key handling, flash w
 
 A classic way to exploit an overflow is to place bytes in a buffer and get the CPU to execute them. The defence is to mark RAM [[Execute-never]]. Then the first instruction fetch from the buffer faults.
 
-The general rule is [[W^X]], read as "write XOR execute": no region is both writable and executable. Flash is executable and, in normal operation, not writable. RAM and peripherals are writable and never executable.
+The general rule is [[W^X]]: no region is both writable and executable. Flash is executable and, in normal operation, not writable. RAM and peripherals are writable and never executable.
 
 ### Stack protection
 
@@ -1077,23 +1077,23 @@ void mpu_setup(void)
       explain: [
         {
           lines: '11-16',
-          md: 'The ARMv7-M MPU is programmed one region at a time: select it with `RNR`, then write base and attributes. Regions must be a power of two in size and aligned to that size.',
+          md: 'You program the ARMv7-M MPU one region at a time: select the region with `RNR`, then write its base and attributes. A region must be a power of two in size and aligned to that size.',
         },
         {
           lines: '23',
-          md: "Flash is readable and executable but not writable through this mapping. The base and size shown match the MAX78000's flash (512 KB at `0x10000000`); use your own part's values.",
+          md: "Through this mapping flash is readable and executable but not writable. The base and size shown match the MAX78000's flash (512 KB at `0x10000000`). Use your own part's values.",
         },
         {
           lines: '24',
-          md: '`XN` set on all of RAM: data can be read and written, never fetched as instructions. If your project runs any function from RAM, it needs its own small executable, non-writable region.',
+          md: '`XN` is set on all of RAM, so data there can be read and written but never fetched as instructions. If your project runs any function from RAM, that function needs its own small executable, non-writable region.',
         },
         {
           lines: '25',
-          md: 'Higher-numbered regions take priority where they overlap, so this 32-byte no-access region wins over the RAM region and traps the first write below the stack limit. The linker script must align `__stack_limit` to 32 bytes. One trap: if the *main* stack is the one that overflows, the processor cannot push the exception frame either, and a handler that then uses the stack faults again and ends in HardFault or lockup. A robust fault handler starts in assembly by pointing the stack pointer at a small reserved area before it calls any C.',
+          md: 'Higher-numbered regions take priority where they overlap. So this 32-byte no-access region wins over the RAM region and traps the first write below the stack limit. The linker script must align `__stack_limit` to 32 bytes. There is one trap to know about. If the *main* stack is the one that overflows, the processor cannot push the exception frame either. A handler that then uses the stack faults again and ends in HardFault or lockup. A robust fault handler starts in assembly by pointing the stack pointer at a small reserved area before it calls any C.',
         },
         {
           lines: '27',
-          md: 'Without this the violation escalates to HardFault. With it, the MemManage handler can read `CFSR` and `MMFAR` to report what was accessed.',
+          md: 'Without this line the violation escalates to HardFault. With it, the MemManage handler can read `CFSR` and `MMFAR` to report what was accessed.',
         },
         {
           lines: '28',
@@ -1104,7 +1104,9 @@ void mpu_setup(void)
 
     `## A bounds-checking exercise
 
-Memory protection contains damage. It does not replace the length check that should have prevented the overflow. The frame handler below has the classic flaw: it trusts a length byte from the wire. A 9-byte name overruns an 8-byte buffer and lands on the flag stored next to it.`,
+Memory protection contains damage after something has gone wrong. It doesn't replace the length check that should have prevented the overflow in the first place.
+
+The frame handler below has the classic flaw: it trusts a length byte from the wire. A 9-byte name overruns an 8-byte buffer and lands on the flag stored next to it.`,
 
     {
       t: 'widget',
@@ -1142,7 +1144,9 @@ Runs on the Bench-MCU simulator, where the out-of-bounds write really does overw
       },
     },
 
-    `## Verification
+    `## Verifying the lockdown and the memory protection
+
+As with the earlier mechanisms, you don't take any of this on trust. You test it, and each test below comes with the result you should see.
 
 **Debug and download lockdown** (production-configured test units):
 1. Probe attach fails or cannot read memory, including when connecting under reset.
@@ -1158,7 +1162,7 @@ Runs on the Bench-MCU simulator, where the out-of-bounds write really does overw
 5. Overflow a local buffer in a function built with the stack protector: \`__stack_chk_fail\` is called.
 6. Pass an SVC a pointer into privileged memory: the handler rejects it.
 
-A fault handler that records the fault type, address and stacked program counter turns each of these into a one-line pass or fail.`,
+It helps to have a fault handler that records the fault type, the address and the stacked program counter. With that in place, each of these tests becomes a one-line pass or fail.`,
 
     {
       t: 'exercise',
@@ -1166,28 +1170,42 @@ A fault handler that records the fault type, address and stacked program counter
 
 Choose a setting for each, explain the reason in one sentence, give the order in which the factory applies them, and state how a field-return unit would be analysed.`,
       hints: [
-        'Start from the threat: what must an adversary with a probe not be able to do?',
-        'If both debug and mass erase are disabled and the configuration is write-protected, what can you never do again?',
-        'Which setting must be applied last, and why?',
-        'For returns: is it acceptable that analysis destroys the secrets on the unit?',
+        'Start from the threat. What must an adversary with a probe not be able to do?',
+        'Suppose both debug and mass erase are disabled and the configuration is write-protected. What can you never do again?',
+        'One of the settings has to be applied last. Which one, and why?',
+        'For returns, ask whether it is acceptable that analysis destroys the secrets on the unit.',
       ],
-      solution: `One defensible specification:
+      solution: `Here's one specification you could defend:
 
-- **Debug: disabled.** A password-protected port is only as strong as the handling of the password; for a lock, no debug in the field.
-- **Mass erase: enabled (or password).** It is the recovery path. Erase destroys the pairing key and application, so it exposes no secrets, and secure boot means erased hardware still only runs signed firmware.
-- **ROM serial loader: disabled.** The signed OTA path is the only way to change firmware.
-- **Configuration write protection: enabled, last.** So the settings above cannot be reverted by running code.
+- **Debug: disabled.** A password-protected port is only as strong as the handling of the password. For a lock, that means no debug in the field.
+- **Mass erase: enabled (or password).** This is the recovery path. Erase destroys the pairing key and application, so it exposes no secrets, and secure boot means erased hardware still only runs signed firmware.
+- **ROM serial loader: disabled.** The signed OTA path is then the only way to change firmware.
+- **Configuration write protection: enabled, last.** This is so that running code can't revert the settings above.
 
-**Order in the factory:** program and verify firmware; provision keys and verify by use; run the functional test; write debug/loader/erase settings; read them back and compare; apply configuration write protection; power-cycle and run the end-of-line check, including a probe-attach attempt that must fail.
+**Order in the factory:**
 
-**Field returns:** read the unit's self-reported fault log through its normal authenticated interface first. If more is needed, mass-erase, which restores debug access on an empty device, then load diagnostic firmware (signed) to test the hardware. Data and keys from the field are gone by design; state that in the service procedure.
+1. Program and verify the firmware.
+2. Provision keys and verify them by use.
+3. Run the functional test.
+4. Write the debug, loader and erase settings.
+5. Read them back and compare.
+6. Apply configuration write protection.
+7. Power-cycle and run the end-of-line check, including a probe-attach attempt that must fail.
 
-If the threat model had required that nobody can ever load other code even after erase and the chip had no secure boot, the answer would shift to mass erase disabled, accepting no failure analysis.`,
+**Field returns:** first read the unit's self-reported fault log through its normal authenticated interface. If you need more, mass-erase, which restores debug access on an empty device, and then load diagnostic firmware (signed) to test the hardware. Data and keys from the field are gone by design, so state that in the service procedure.
+
+The answer depends on the threat model. If it had required that nobody can ever load other code even after erase, and the chip had no secure boot, the answer would shift to mass erase disabled, accepting no failure analysis.`,
     },
 
     `## Harder application: partitioning a design
 
-The 2026 eCTF reference design holds files with per-group permissions behind a PIN, and talks to a host over one UART and to another HSM over a second. Sketch a privilege split for a design of that shape on a Cortex-M0+ with an MPU: which code is privileged, which is not, what each side's regions are, and what the call interface between them looks like. A useful test of your sketch: if the UART command parser were completely controlled by an adversary, list exactly what memory it could read and write, and what requests it could make. If the list includes the key material or raw flash writes, move the boundary. This is a course exercise, not official competition guidance.`,
+The 2026 eCTF reference design holds files with per-group permissions behind a PIN. It talks to a host over one UART and to another HSM over a second.
+
+Sketch a privilege split for a design of that shape on a Cortex-M0+ with an MPU. Decide which code is privileged and which isn't, what each side's regions are, and what the call interface between them looks like.
+
+Here's a useful test of your sketch. Suppose the UART command parser were completely controlled by an adversary. List exactly what memory it could read and write, and what requests it could make. If the list includes the key material or raw flash writes, move the boundary.
+
+This is a course exercise, not official competition guidance.`,
   ],
   quiz: [
     {
@@ -1197,15 +1215,15 @@ The 2026 eCTF reference design holds files with per-group permissions behind a P
         {
           t: 'It reads and writes memory and CPU state directly, bypassing the firmware',
           ok: true,
-          why: 'Secure boot and flash encryption constrain what is loaded and what is stored. A debugger operates beneath both, on the running system.',
+          why: 'Secure boot constrains what gets loaded, and flash encryption constrains what is stored. A debugger works underneath both of them, on the running system.',
         },
         {
           t: 'It slows signature verification enough to cause time-outs, so the boot check is skipped',
-          why: 'The port has no effect on verification speed when no probe is attached.',
+          why: 'With no probe attached, the port has no effect on how fast verification runs.',
         },
         {
           t: 'It does not; those mechanisms also encrypt debug traffic',
-          why: 'Debug protocols carry plain register and memory values. Nothing in secure boot or flash encryption changes that.',
+          why: 'Debug protocols carry register and memory values unencrypted. Nothing in secure boot or flash encryption changes that.',
         },
       ],
     },
@@ -1216,15 +1234,15 @@ The 2026 eCTF reference design holds files with per-group permissions behind a P
         {
           t: 'Debug disabled, mass erase enabled or password-protected',
           ok: true,
-          why: 'Access can be regained only by erasing, which destroys the secrets first. Recovery and confidentiality are both kept.',
+          why: 'The only way to regain access is to erase, and erasing destroys the secrets first. So you keep both recovery and confidentiality.',
         },
         {
           t: 'Debug enabled, mass erase disabled, header unpopulated',
-          why: 'This leaves full memory access to anyone with a probe and removes the ability to wipe the device.',
+          why: 'This gets it backwards twice. Anyone with a probe still has full memory access, and you have given up the ability to wipe the device.',
         },
         {
           t: 'Debug disabled, mass erase disabled',
-          why: 'Secrets are protected, but there is no way back from a mistake or for service; this is the permanent option, not the recoverable one.',
+          why: 'The secrets are protected, but there is no way back from a mistake and no route for service. This is the permanent option, and the question asked for a recoverable one.',
         },
       ],
     },
@@ -1235,15 +1253,15 @@ The 2026 eCTF reference design holds files with per-group permissions behind a P
         {
           t: 'The CPU faults on any instruction fetch from RAM, so injected bytes cannot run',
           ok: true,
-          why: 'It removes the simplest route from "can write data" to "can run chosen code".',
+          why: 'This removes the simplest route from "can write data" to "can run chosen code".',
         },
         {
           t: 'It prevents buffer overflows: a write past the end of a RAM buffer now raises a fault',
-          why: 'The overflow still writes memory. The attribute changes what the overwritten bytes can be used for, not whether the write occurs.',
+          why: 'The overflow still writes memory. The attribute changes what the overwritten bytes can be used for afterwards. It does not stop the write from happening.',
         },
         {
           t: 'It encrypts RAM contents',
-          why: 'Region attributes control access type. They do not transform stored data.',
+          why: 'Region attributes control what kind of access is allowed. They do not transform the data that is stored.',
         },
       ],
     },
@@ -1254,15 +1272,15 @@ The 2026 eCTF reference design holds files with per-group permissions behind a P
         {
           t: 'Check that the pointer, length and target page are all ones this caller may use',
           ok: true,
-          why: 'The handler runs with full privilege on arguments chosen by less-trusted code. Unchecked, the caller can direct privileged reads and writes anywhere.',
+          why: 'The handler runs with full privilege, on arguments chosen by less-trusted code. If it does not check them, the caller can point privileged reads and writes anywhere it likes.',
         },
         {
           t: "Disable the MPU for the duration of the call so the handler can reach the caller's buffer",
-          why: 'Privileged code can already reach what it needs. Turning protection off inside the most sensitive path removes the safeguard exactly where it matters.',
+          why: 'Privileged code can already reach what it needs. Turning protection off inside the most sensitive path removes the safeguard at the point where it matters most.',
         },
         {
           t: 'Nothing: arguments from the same firmware image can be trusted',
-          why: "The purpose of the split is that the unprivileged side may be under an adversary's control after a bug. Its arguments are untrusted input.",
+          why: "The whole reason for the split is that the unprivileged side may be under an adversary's control after a bug. So its arguments are untrusted input, even though they come from the same image.",
         },
       ],
     },
@@ -1273,15 +1291,15 @@ The 2026 eCTF reference design holds files with per-group permissions behind a P
         {
           t: 'HardFault, because ARMv6-M has no separate MemManage exception',
           ok: true,
-          why: 'The dedicated MemManage fault and its status registers belong to ARMv7-M cores such as the Cortex-M4.',
+          why: 'The dedicated MemManage fault and its status registers belong to ARMv7-M cores such as the Cortex-M4. The Cortex-M0+ is ARMv6-M and does not have them.',
         },
         {
           t: 'MemManage, as on every Cortex-M core that has an MPU',
-          why: 'That is the ARMv7-M behaviour. The smaller ARMv6-M exception model does not include it.',
+          why: 'That is how ARMv7-M behaves. The smaller ARMv6-M exception model does not include that exception.',
         },
         {
           t: 'No exception; the write is silently ignored',
-          why: 'An MPU violation always raises a fault. Silent discard would hide bugs and attacks alike.',
+          why: 'An MPU violation always raises a fault. If the write were silently discarded, bugs and attacks alike would go unnoticed.',
         },
       ],
     },
@@ -1292,15 +1310,15 @@ The 2026 eCTF reference design holds files with per-group permissions behind a P
         {
           t: 'A linear overflow of a local array toward the return address',
           ok: true,
-          why: 'The guard value sits between the locals and the saved registers, so a contiguous overwrite changes it first.',
+          why: 'The guard value sits between the locals and the saved registers. An overwrite that runs along byte after byte has to change the guard before it gets any further.',
         },
         {
           t: 'A write through a wild pointer directly to the return address',
-          why: 'A write that jumps straight to the target address leaves the guard untouched, so the check passes.',
+          why: 'A write that jumps straight to the target address never touches the guard, so the check passes.',
         },
         {
           t: 'Too much recursion exhausting the stack',
-          why: "Exhaustion runs off the bottom of the stack region without touching any frame's guard value. A guard region at the stack limit handles that case.",
+          why: "Exhaustion runs off the bottom of the stack region without touching any frame's guard value. That case is handled by a guard region at the stack limit.",
         },
       ],
     },
@@ -1312,22 +1330,26 @@ const lifecycle: Lesson = {
   title: 'A security lifecycle for a product',
   minutes: 55,
   summary:
-    'Where security work happens between the first requirement and the last supported device: requirements, review, coding rules, analysis, release hardening and response.',
+    'Where the security work happens between the first requirement and the last supported device. We go through requirements, review, coding rules, analysis, release hardening and response.',
   skills: ['sec-a-lifecycle', 'sec-a-secure-c'],
   blocks: [
     `## Why mechanisms need a process around them
 
-A security lifecycle is the work that surrounds the protective mechanisms: deciding, checking, recording and maintaining. A product can contain every mechanism in this section and still fail because that work was not done. Typical failures of this kind:
+You now have a set of protective mechanisms. Can a product contain every one of them and still fail? Yes, and it usually happens because of the work around the mechanisms: deciding, checking, recording and maintaining. That surrounding work is what we call a **security lifecycle**.
+
+Here are some typical failures of this kind:
 
 - the only penetration test runs in the week before launch, and its findings are fixed in a hurry;
-- a researcher later reports a flaw in the update parser, and there is no process for receiving the report;
+- a researcher later reports a flaw in the update parser, and there's no process for receiving the report;
 - nobody knows which library versions are in the shipped image;
 - the engineer who owned the signing key has left;
 - part of the fleet was built with the development configuration because the factory used an old script.
 
-None of these is a missing mechanism. This lesson lays the surrounding work out as a sequence you can follow on a project of any size.`,
+In none of these cases is a mechanism missing. What's missing is the work around it. This lesson lays that work out as a sequence you can follow on a project of any size.`,
 
-    `## The phases
+    `## The phases, from requirements to end of life
+
+The table below gives each phase, what you produce in it, and who checks the result.
 
 | Phase | What you produce | Who checks it |
 |---|---|---|
@@ -1340,13 +1362,13 @@ None of these is a missing mechanism. This lesson lays the surrounding work out 
 | Field | Vulnerability intake, triage, fix, signed update, advisory | Post-incident review |
 | End of life | Final update policy; key and data disposal | Recorded decision |
 
-The same threat table threads through all of it: each row gets a requirement, a design element, tests, a line on the release checklist and a plan for when it fails.`,
+One thing ties all the phases together, and it's the threat table from the threat-modelling lesson. Each row gets a requirement, a design element, tests, a line on the release checklist and a plan for when it fails.`,
 
     `## Requirements and design review
 
-Write security requirements as outcomes that can be tested: "A production unit shall not execute an application image that is not signed by the release key", not "the device shall be secure". Each one names its threat row.
+Start with how you write a security requirement. Write it as an outcome that can be tested. "A production unit shall not execute an application image that is not signed by the release key" is a requirement. "The device shall be secure" isn't one, because there's no test that could show it. Each requirement also names its threat row.
 
-A design review for security asks a fixed set of questions, and a "we have not decided" is a finding:
+Then comes the design review. A design review for security asks a fixed set of questions, and an answer of "we have not decided" counts as a finding:
 
 1. What is the root of trust, and what verifies each stage after it?
 2. Where does every key in the inventory live, and what would its extraction from one unit expose?
@@ -1358,45 +1380,52 @@ A design review for security asks a fixed set of questions, and a "we have not d
 
     `## Secure coding rules for C
 
-C gives you no bounds checks, wrapping unsigned arithmetic, undefined signed overflow and return values that are easy to ignore. Most firmware flaws are one of four things. A short rule for each:
+Next is the implementation phase, and for firmware that means C. The language works against you in four ways: it gives you no bounds checks, unsigned arithmetic that wraps, signed overflow that is undefined, and return values that are easy to ignore.
 
-**1. Bounds.** Every index and every length that comes from outside is checked against the size of the thing it indexes before use. Pass buffer sizes alongside pointers. Prefer rejecting oversized input to truncating it.
+Most firmware flaws are one of four things. Here's a short rule for each.
 
-**2. Integer handling.** Arithmetic on untrusted lengths can wrap. Check before you compute, with the untrusted value alone on one side of the comparison, or use helper functions that report overflow. Use unsigned types for sizes. Be careful with mixed signed and unsigned comparisons: a negative \`int\` compared with a \`size_t\` is converted to a very large value.
+**1. Bounds.** Every index and every length that comes from outside is checked against the size of the thing it indexes before you use it. Pass buffer sizes alongside pointers. Prefer rejecting oversized input to truncating it.
 
-**3. Return values.** A verify function that fails and a caller that does not look is the same as no verification. Check every return value from crypto, storage and parsing functions. Initialise result variables to the *failure* state so that an early exit cannot leave "success" behind. Compilers and analysers can enforce this (\`-Wall -Wextra\`, a warn-unused-result attribute on security-critical functions).
+**2. Integer handling.** Arithmetic on untrusted lengths can wrap. So check before you compute, with the untrusted value alone on one side of the comparison, or use helper functions that report overflow. Use unsigned types for sizes. Be careful with comparisons that mix signed and unsigned: a negative \`int\` compared with a \`size_t\` is converted to a very large value.
 
-**4. Constant-time handling of secrets.** Comparisons of MACs, PINs and keys use a constant-time routine (lesson 2). Do not branch on secret bits or use them as array indices in code you write. Clear secrets from RAM when finished, using a function the compiler will not optimise away.
+**3. Return values.** If a verify function fails and its caller doesn't look, you have no verification at all. Check every return value from crypto, storage and parsing functions. Initialise result variables to the *failure* state so that an early exit can't leave "success" behind. Compilers and analysers can enforce this (\`-Wall -Wextra\`, a warn-unused-result attribute on security-critical functions).
 
-Further habits worth making rules: no \`strcpy\`, \`sprintf\` or \`gets\`; no secrets or pointers in log output; one exit path that cleans up; fail closed on any unexpected state.`,
+**4. Constant-time handling of secrets.** Comparisons of MACs, PINs and keys use a constant-time routine (lesson 2). Don't branch on secret bits or use them as array indices in code you write. Clear secrets from RAM when you've finished with them, using a function the compiler won't optimise away.
+
+A few further habits are worth making into rules:
+
+- no \`strcpy\`, \`sprintf\` or \`gets\`;
+- no secrets or pointers in log output;
+- one exit path that cleans up;
+- fail closed on any unexpected state.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
       caption:
-        'Overflow-checked size arithmetic and a record copy that uses it, with host tests. Compiled with gcc -Wall -Wextra -std=c11 (also run under AddressSanitizer and UBSan); all cases passed.',
+        'Size arithmetic that checks for overflow, and a record copy that uses it, with host tests. Compiled with gcc -Wall -Wextra -std=c11 (also run under AddressSanitizer and UBSan); all cases passed.',
       code: CHECKED_COPY,
       explain: [
         {
           lines: '8-13',
-          md: 'The test `a > SIZE_MAX - b` cannot itself overflow, because `SIZE_MAX - b` is always representable. The sum is computed only after it is known to fit.',
+          md: 'The test `a > SIZE_MAX - b` cannot itself overflow, because `SIZE_MAX - b` is always representable. The sum is computed only once you know it fits.',
         },
         {
           lines: '16-21',
-          md: 'The same idea for multiplication: the limit is computed by dividing the constant `SIZE_MAX`, which cannot overflow, and the product is formed only afterwards. The `b != 0` guard avoids dividing by zero.',
+          md: 'This is the same idea for multiplication. The limit is computed by dividing the constant `SIZE_MAX`, which cannot overflow, and the product is formed only afterwards. The `b != 0` guard avoids dividing by zero.',
         },
         {
           lines: '34-35',
-          md: '`count * rec_size` and `offset + total` are the two places where message-controlled numbers are combined. Each goes through a checked helper and each result is tested before the next step.',
+          md: '`count * rec_size` and `offset + total` are the two places where numbers controlled by the message are combined. Each one goes through a checked helper, and each result is tested before the next step.',
         },
         {
           lines: '36-37',
-          md: 'Two independent limits: reading past the source, and writing past the destination. Either alone is a vulnerability.',
+          md: 'There are two independent limits here: reading past the source, and writing past the destination. Missing either one alone is a vulnerability.',
         },
         {
           lines: '38',
-          md: 'By the time `memcpy` runs, every quantity it uses has been proven in range. The copy is the last line, not the first.',
+          md: 'By the time `memcpy` runs, every quantity it uses has been proven in range. That is why the copy is the last line of the function and the checks come before it.',
         },
       ],
     },
@@ -1416,48 +1445,52 @@ out:
         {
           t: '0 for that case, but 1 for an image shorter than the header',
           ok: true,
-          why: 'The default value decides what every unplanned path returns. Initialise to failure and set success in exactly one place, after all checks have passed.',
+          why: 'The default value decides what every path you did not plan for returns. So initialise to failure, and set success in exactly one place, after all the checks have passed.',
         },
         {
           t: '0 in every failure case, because ok is only left at 1 when crypto_verify succeeds',
-          why: 'Trace the path where len is too small: the jump goes straight to the return with the initial value still in place.',
+          why: 'Trace the path where len is too small. The jump goes straight to the return, with the initial value still in place.',
         },
         {
           t: '-1, the value from crypto_verify',
-          why: 'The function returns its own variable, which is only ever 1 or 0.',
+          why: 'The function returns its own variable, and that variable is only ever 1 or 0.',
         },
       ],
       reveal:
-        'This "fail open" shape has appeared in real, widely used code. The rule is mechanical: result variables start as failure; success is assigned once, at the end.',
+        'This shape is called "fail open", and it has appeared in real, widely used code. The rule that prevents it is mechanical: result variables start as failure, and success is assigned once, at the end.',
     },
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: ignoring a return value on the security path',
-      md: '`crypto_verify(img, len, sig); boot(img);` compiles without complaint. So does `if (verify(...) == OK);` with a stray semicolon. Turn on warnings as errors, mark verification functions so the compiler warns when their result is unused, and include a negative test (a bad signature must not boot) that would catch either.',
+      md: '`crypto_verify(img, len, sig); boot(img);` compiles without complaint. So does `if (verify(...) == OK);` with a stray semicolon. In both, the image boots whatever the check said. There are three things to do about it. Turn on warnings as errors. Mark verification functions so the compiler warns when their result is unused. And include a negative test (a bad signature must not boot) that would catch either one.',
     },
 
     `## Static analysis and fuzzing on host builds
 
-The firmware's parsers, state machines and checks are ordinary C. Build them for your PC and you gain tools that do not fit on a microcontroller.
+Rules help, but people break rules without noticing. So the verification phase uses tools to find what the rules missed.
 
-**Structure the code for it.** Keep protocol parsing, image validation and state logic in files that do not touch hardware registers. Put hardware access behind a thin interface that a host build replaces with a stub. Every routine in this half of the section was tested that way.
+The firmware's parsers, state machines and checks are ordinary C. If you build them for your PC, you gain tools that don't fit on a microcontroller. A build like that is called a **host build**.
 
-**Static analysis.** Compile with \`-Wall -Wextra -Werror\`. Add an analyser in CI: the compiler's own (\`gcc -fanalyzer\`, \`clang --analyze\`), \`cppcheck\`, or a commercial tool if a coding standard such as MISRA C or CERT C is required. Treat a new finding as a build failure.
+**Structure the code for it.** Keep protocol parsing, image validation and state logic in files that don't touch hardware registers. Put hardware access behind a thin interface that a host build replaces with a stub. Every routine in this half of the section was tested that way.
 
-**Sanitizers.** Build the host tests with \`-fsanitize=address,undefined\`. AddressSanitizer stops at the first out-of-bounds or use-after-free access and names the line. UndefinedBehaviorSanitizer reports signed overflow, bad shifts and misaligned access. A test that passes silently while reading one byte past a buffer now fails loudly.
+**Static analysis.** This means tools that examine the code without running it. Compile with \`-Wall -Wextra -Werror\`. Then add an analyser in CI: the compiler's own (\`gcc -fanalyzer\`, \`clang --analyze\`), \`cppcheck\`, or a commercial tool if a coding standard such as MISRA C or CERT C is required. Treat a new finding as a build failure.
 
-**Fuzzing.** A fuzzer calls your parser millions of times with inputs it mutates to reach new code paths, under the sanitizers. The harness is a few lines: take a byte buffer and a length, call the parser, return. Any crash is a finding with a reproducing input. Fuzz everything that accepts bytes from outside a trust boundary: the image header parser, every protocol frame handler, configuration loaders. Keep the corpus of interesting inputs in the repository and replay it in CI.
+**Sanitizers.** These are checks the compiler adds to the running program. Build the host tests with \`-fsanitize=address,undefined\`. AddressSanitizer stops at the first out-of-bounds or use-after-free access and names the line. UndefinedBehaviorSanitizer reports signed overflow, bad shifts and misaligned access. A test that used to pass silently while reading one byte past a buffer now fails loudly.
 
-What host testing does **not** tell you: timing on the target, behaviour of the real peripherals, and anything about physical attacks. Those need the target and the verification lists from earlier lessons.`,
+**Fuzzing.** A fuzzer calls your parser millions of times, under the sanitizers, with inputs it mutates to reach new code paths. The piece you write is called a harness, and it's a few lines: take a byte buffer and a length, call the parser, return. Any crash is a finding, and it comes with an input that reproduces it.
+
+Fuzz everything that accepts bytes from outside a trust boundary: the image header parser, every protocol frame handler, configuration loaders. Keep the corpus of interesting inputs in the repository and replay it in CI.
+
+Be clear about what host testing does **not** tell you: timing on the target, the behaviour of the real peripherals, and anything about physical attacks. Those need the target and the verification lists from earlier lessons.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'pseudo',
       caption:
-        'Shape of a fuzz harness for the image parser from lesson 6 (libFuzzer entry-point convention). Illustrative: not built or run here, because it needs a clang toolchain with the fuzzer runtime.',
+        'The shape of a fuzz harness for the image parser from lesson 6, using the libFuzzer entry-point convention. This one is illustrative: it was not built or run here, because it needs a clang toolchain with the fuzzer runtime.',
       code: String.raw`#include <stdint.h>
 #include <stddef.h>
 #include "img_header.h"
@@ -1478,11 +1511,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
       explain: [
         {
           lines: '6',
-          md: 'The fuzzer calls this function repeatedly with generated inputs. Any crash, sanitizer report or trap is recorded with the input that caused it.',
+          md: 'The fuzzer calls this function over and over with inputs it generates. Any crash, sanitizer report or trap is recorded together with the input that caused it.',
         },
         {
           lines: '11-15',
-          md: 'Beyond "does not crash", the harness asserts invariants: an accepted image never claims more signed bytes than exist. Stating properties like this finds logic errors, not only memory errors.',
+          md: 'The harness checks more than "does not crash". It asserts invariants, which are properties that must always hold: an accepted image never claims more signed bytes than exist. Stating properties like this finds logic errors as well as memory errors.',
         },
       ],
     },
@@ -1491,12 +1524,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: test security logic on the host first',
-      md: '**Chosen:** security-relevant logic is hardware-independent C with host unit tests, sanitizers and fuzzing in CI; target tests cover integration and lockdown. **Alternative, test only on the target:** slow, hard to automate, no sanitizers, and negative cases such as "power fails at step 37" are impractical. **Alternative, rely on a pre-release penetration test:** it samples the design once, late, when fixes are most expensive, and says nothing about the next release. Host testing costs some discipline in code structure and repays it on every commit.',
+      md: '**Chosen:** security-relevant logic is hardware-independent C, with host unit tests, sanitizers and fuzzing in CI. Target tests cover integration and lockdown. **Alternative, test only on the target:** this is slow and hard to automate, you get no sanitizers, and negative cases such as "power fails at step 37" are impractical. **Alternative, rely on a pre-release penetration test:** it samples the design once, late, when fixes are most expensive, and it says nothing about the next release. Host testing costs you some discipline in how the code is structured, and it repays that on every commit.',
     },
 
     `## Release hardening checklist
 
-A release is hardened by a checklist that is executed and recorded, with the evidence attached, by someone who did not write the code. A reasonable starting list:
+How do you know a release is in the state you designed, and that nobody forgot a step? You use a checklist. Someone who didn't write the code executes it and records each result, with the evidence attached. That's what hardening a release means in practice.
+
+Here's a reasonable starting list:
 
 **Build**
 - Built from a tagged commit by the release pipeline, not a developer machine. Build is reproducible or at least fully logged.
@@ -1523,18 +1558,18 @@ A release is hardened by a checklist that is executed and recorded, with the evi
 
     `## Incident response and updates in the field
 
-Assume a vulnerability report will arrive. Prepare the path before it does.
+The product has shipped. Assume a vulnerability report will arrive, and prepare the path before it does. The path has eight steps.
 
-1. **Intake.** A published contact for security reports and someone who reads it. Acknowledge quickly.
-2. **Triage.** Reproduce on a unit you own. Use the threat model to rate it: which asset, which adversary capability, one device or the fleet, recoverable or not. Use the SBOM to find which products and versions contain the affected code.
+1. **Intake.** You need a published contact for security reports and someone who reads it. Acknowledge reports quickly.
+2. **Triage.** Reproduce the problem on a unit you own. Use the threat model to rate it: which asset, which adversary capability, one device or the fleet, recoverable or not. Use the SBOM to find which products and versions contain the affected code.
 3. **Fix.** Correct the flaw, add the failing input as a regression test and to the fuzz corpus, and look for the same pattern elsewhere.
-4. **Release.** Increment the security version so the flawed version cannot be reinstalled. Run the full hardening checklist; urgency is when shortcuts cause the second incident.
-5. **Deploy.** Staged rollout, watching the confirm rate from trial boots. The back end tracks which devices have not updated.
-6. **Communicate.** Tell customers what is affected, what to do, and credit the reporter.
+4. **Release.** Increment the security version so the flawed version can't be reinstalled. Run the full hardening checklist. It's tempting to skip parts of it when you're in a hurry, and urgency is when shortcuts cause the second incident.
+5. **Deploy.** Use a staged rollout, watching the confirm rate from trial boots. The back end tracks which devices haven't updated.
+6. **Communicate.** Tell customers what is affected and what to do, and credit the reporter.
 7. **If a key is involved,** run the revocation procedure from lesson 4.
-8. **Review.** Which phase should have caught it, and what changes there.
+8. **Review.** Ask which phase should have caught it, and what changes there.
 
-Two questions decide how well this goes, and both are answered at design time: *can you update the devices?* and *can you stop the old version coming back?*`,
+Two questions decide how well all this goes, and both are answered at design time: *can you update the devices?* and *can you stop the old version coming back?* The update lesson was about exactly those two.`,
 
     {
       t: 'exercise',
@@ -1542,33 +1577,47 @@ Two questions decide how well this goes, and both are answered at design time: *
 
 Write the response plan: triage (how bad is it given the mitigations in place?), the fix and its tests, the release steps, and what you would change in the process.`,
       hints: [
-        'Triage with the threat model: which adversary capability reaches this command? Is authentication needed before it?',
-        'What do the canary and execute-never RAM turn this bug into? Is that outcome harmless?',
-        'What must change in the release so that 1.3 cannot be put back?',
-        'Which lifecycle phase had a tool that finds exactly this kind of bug?',
+        'Triage with the threat model. Which adversary capability reaches this command? Does it need authentication first?',
+        'Think about what the canary and execute-never RAM turn this bug into. Is that outcome harmless?',
+        'What has to change in the release so that 1.3 cannot be put back?',
+        'One of the lifecycle phases had a tool that finds exactly this kind of bug. Which one?',
       ],
-      solution: `**Triage.** Entry point: BLE, so a proximate adversary. Check whether "set name" requires an authenticated session; if not, anyone in radio range can reach it. Effect: stack buffer overflow. With a canary the function aborts and the lock resets; with execute-never RAM, injected bytes cannot run directly. So the likely worst case is a remote denial of service (repeated resets, a lock that will not respond), with code execution made much harder but not ruled out, since canaries and XN do not stop every technique. Fleet-wide, recoverable by update. Rate it high.
+      solution: `**Triage.** The entry point is BLE, so this is a proximate adversary. Check whether "set name" requires an authenticated session. If it doesn't, anyone in radio range can reach it.
 
-**Fix.** Check the length against the buffer size and reject oversized names; apply the three-question pattern (header present, claimed length within received bytes, fits destination). Review every other command handler for the same pattern. Tests: unit tests for 32, 33 and 255 bytes; add the frames to the fuzz corpus; run the command parser under the fuzzer with sanitizers.
+The effect is a stack buffer overflow. Now account for the mitigations. With a canary the function aborts and the lock resets. With execute-never RAM, injected bytes can't run directly. So the likely worst case is a remote denial of service (repeated resets, a lock that will not respond). Code execution is made much harder but not ruled out, since canaries and XN do not stop every technique.
 
-**Release.** Version 1.4 with **security version 5**. Full hardening checklist. Staged rollout watching trial-boot confirmations. After confirmation the floor moves to 5 and 1.3 is refused. Track devices still on version 4.
+The flaw is fleet-wide and recoverable by update. Rate it high.
 
-**Communicate.** Advisory to customers; credit the researcher.
+**Fix.** Check the length against the buffer size and reject oversized names. Apply the three-question pattern: is the header present, is the claimed length within the received bytes, does it fit the destination. Review every other command handler for the same pattern. For tests, write unit tests for 32, 33 and 255 bytes, add the frames to the fuzz corpus, and run the command parser under the fuzzer with sanitizers.
 
-**Process change.** This flaw is what fuzzing finds in minutes. Add a fuzz harness for the BLE command parser to CI, add "all external length fields checked" to the code review checklist, and consider requiring authentication before any command that writes state.
+**Release.** Ship version 1.4 with **security version 5**. Run the full hardening checklist. Do a staged rollout, watching trial-boot confirmations. After confirmation the floor moves to 5 and 1.3 is refused. Track the devices still on version 4.
 
-Note what the mitigations bought: time and a lower severity, not immunity. That is their purpose.`,
+**Communicate.** Send an advisory to customers, and credit the researcher.
+
+**Process change.** This flaw is the kind that fuzzing finds in minutes. Add a fuzz harness for the BLE command parser to CI, add "all external length fields checked" to the code review checklist, and consider requiring authentication before any command that writes state.
+
+Note what the mitigations bought you: time and a lower severity. They did not buy immunity, and they aren't meant to.`,
     },
 
     `## Harder application: fit it to a small team
 
-You have three engineers and eight weeks, the situation of a competition team or a start-up. You cannot do everything in the table. Decide which five activities you would keep and defend the choice. One defensible selection: a one-page threat model in the first week; host-testable structure with sanitizers from the first commit; a fuzz harness on every parser; a scripted build that injects secrets and never commits them; and a release checklist run by someone other than the author. Then name what you dropped, such as a formal coding standard or an independent assessment, and what risk that leaves. Being able to state the residual risk is the difference between a decision and an omission.`,
+You have three engineers and eight weeks, which is the situation of a competition team or a start-up. You can't do everything in the table. Decide which five activities you would keep, and defend the choice.
+
+Here's one selection you could defend:
+
+- a one-page threat model in the first week;
+- host-testable structure with sanitizers from the first commit;
+- a fuzz harness on every parser;
+- a scripted build that injects secrets and never commits them;
+- a release checklist run by someone other than the author.
+
+Then name what you dropped, such as a formal coding standard or an independent assessment, and what risk that leaves. If you can state the residual risk, you made a decision. If you can't, you left something out without knowing what it costs.`,
 
     {
       t: 'callout',
       kind: 'security',
       title: 'How you detect a missing lifecycle',
-      md: 'Ask for five artefacts: the threat model; the key inventory; the list of third-party components in the last release; the evidence from the last release checklist; and the name of the person who would receive a vulnerability report today. Each one that cannot be produced marks a phase that is not happening.',
+      md: 'You can check whether a project has a lifecycle by asking for five artefacts: the threat model; the key inventory; the list of third-party components in the last release; the evidence from the last release checklist; and the name of the person who would receive a vulnerability report today. Each one that cannot be produced marks a phase that is not happening.',
     },
   ],
   quiz: [
@@ -1579,15 +1628,15 @@ You have three engineers and eight weeks, the situation of a competition team or
         {
           t: 'A production unit shall refuse to boot an image not signed by the release key (test SB-2)',
           ok: true,
-          why: 'It states an outcome, names the condition, and points at the test that demonstrates it.',
+          why: 'This one states an outcome, names the condition, and points at the test that demonstrates it. You could hand it to a tester as it stands.',
         },
         {
           t: 'The firmware shall be secure against attackers with physical or remote access',
-          why: 'There is no way to test or review this; it names neither an asset nor an adversary nor an observable behaviour.',
+          why: `There's no way to test or review this. It doesn't name an asset, an adversary or any behaviour you could observe.`,
         },
         {
           t: 'The firmware shall use SHA-256',
-          why: 'This names an algorithm without a purpose. Using a hash somewhere satisfies it and protects nothing in particular.',
+          why: 'This names an algorithm without saying what it is for. Using a hash anywhere at all satisfies it, and that protects nothing in particular.',
         },
       ],
     },
@@ -1599,15 +1648,15 @@ You have three engineers and eight weeks, the situation of a competition team or
         {
           t: 'A negative n passes the signed comparison, then becomes a huge size_t',
           ok: true,
-          why: 'Both operands of the comparison are signed, so -1 is less than 64. The call then converts -1 to the largest size_t value. Lengths should be unsigned and checked as such.',
+          why: 'Both operands of the comparison are signed, so -1 is less than 64 and the check lets it through. The call then converts -1 to the largest size_t value. Lengths should be unsigned, and checked as unsigned.',
         },
         {
           t: 'The comparison should be >= so that a 64-byte copy, which overruns buf by one, is rejected',
-          why: 'Copying exactly 64 bytes into a 64-byte buffer is in bounds, so nothing overruns. Tightening the upper limit leaves the real gap open.',
+          why: 'Copying exactly 64 bytes into a 64-byte buffer is in bounds, so nothing overruns. Tightening the upper limit would leave the real gap open.',
         },
         {
           t: 'memcpy cannot take its length from an int variable',
-          why: 'The argument is converted to size_t automatically. That conversion is what makes an unexpected sign dangerous, not what makes the call illegal.',
+          why: 'The call is legal, because the argument is converted to size_t automatically. Think instead about what that conversion does to a value you did not expect.',
         },
       ],
     },
@@ -1618,15 +1667,15 @@ You have three engineers and eight weeks, the situation of a competition team or
         {
           t: 'An out-of-bounds access that silently "works" on the target is reported at once',
           ok: true,
-          why: 'On a microcontroller a one-byte overread usually returns some neighbouring value and the test passes. The sanitizer instruments every access.',
+          why: 'On a microcontroller a one-byte overread usually returns some neighbouring value, and the test passes. The sanitizer instruments every access, so it catches the read the moment it happens.',
         },
         {
           t: 'Host builds with sanitizers prove the code is memory-safe and constant-time on the target',
-          why: "Timing depends on the target's compiler output and CPU. A host run says nothing about it.",
+          why: "Timing depends on the target's compiler output and CPU, and a host run tells you nothing about either.",
         },
         {
           t: 'It removes the need to test on the target',
-          why: 'Peripheral behaviour, lockdown state and timing can only be checked on the real device.',
+          why: 'You can only check peripheral behaviour, lockdown state and timing on the real device.',
         },
       ],
     },
@@ -1637,15 +1686,15 @@ You have three engineers and eight weeks, the situation of a competition team or
         {
           t: 'Incrementing the security version, so the floor rises once the new image confirms',
           ok: true,
-          why: 'The old image stays correctly signed for ever. Only the version floor makes it unacceptable.',
+          why: 'The old image stays correctly signed for ever. The version floor is the only thing that makes it unacceptable.',
         },
         {
           t: 'Deleting the old image from the download server and revoking its links, so no device can fetch it again',
-          why: 'Copies of the old file already exist outside your control, and each one still carries a valid signature.',
+          why: 'Copies of the old file already exist outside your control, and every one of them still carries a valid signature.',
         },
         {
           t: 'Signing the new image with a longer key',
-          why: 'Key length has no bearing on whether previously signed images are still accepted.',
+          why: 'Key length has nothing to do with whether images signed earlier are still accepted.',
         },
       ],
     },
@@ -1656,15 +1705,15 @@ You have three engineers and eight weeks, the situation of a competition team or
         {
           t: 'It tells you which products and versions contain the affected library',
           ok: true,
-          why: 'Without the list, "are we affected?" means reverse-engineering your own releases under time pressure.',
+          why: 'Without the list, answering "are we affected?" means reverse-engineering your own releases under time pressure.',
         },
         {
           t: 'It patches the library automatically',
-          why: 'An SBOM is an inventory document. It informs the fix; it does not perform one.',
+          why: 'An SBOM is an inventory document. It tells you where a fix is needed, and somebody still has to make the fix.',
         },
         {
           t: 'It proves to customers that the product contains no vulnerable components',
-          why: 'It lists components. Whether those components have flaws is a separate question it helps you answer.',
+          why: 'An SBOM lists components. Whether those components have flaws is a separate question, one that the list helps you answer.',
         },
       ],
     },
@@ -1675,15 +1724,15 @@ You have three engineers and eight weeks, the situation of a competition team or
         {
           t: 'Someone other than the author of the change, recording evidence for each item',
           ok: true,
-          why: 'Independent execution with attached evidence catches the "I am sure I enabled that" class of error, which is how development configurations reach the field.',
+          why: 'When a second person runs the list and attaches evidence, it catches the "I am sure I enabled that" kind of error. That kind of error is how development configurations reach the field.',
         },
         {
           t: 'Nobody: a green CI pipeline already covers every item on the list',
-          why: 'CI covers what can be automated on a build. Device-state items such as lockdown and eFuse read-back need a unit from the production flow.',
+          why: 'CI covers what can be automated on a build. The device-state items, such as lockdown and eFuse read-back, need a unit from the production flow.',
         },
         {
           t: 'The developer, from memory, after the release has shipped',
-          why: 'A checklist completed afterwards from memory records belief, not observation, and comes too late to stop a bad release.',
+          why: 'A checklist filled in afterwards from memory records what someone believes, when it should record what was observed. It also comes too late to stop a bad release.',
         },
       ],
     },

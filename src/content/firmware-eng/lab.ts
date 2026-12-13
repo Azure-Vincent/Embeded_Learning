@@ -343,69 +343,69 @@ With a logic analyser on the latch pin, you should see a high pulse of about 5 s
     {
       symptom: '`make test` fails to link with "cannot find -lasan" or "libubsan"',
       cause:
-        'The sanitizer run-time libraries are not installed (common on minimal containers and with some MinGW toolchains).',
-      fix: 'Install them (`libasan`/`libubsan` packages matching your GCC version), or use Clang: `make CC=clang test`. As a last resort run once with `make SAN= test` to check the logic, knowing memory errors are then unchecked.',
+        'The sanitizer run-time libraries are not installed. You see this often on minimal containers and with some MinGW toolchains.',
+      fix: 'Install them (the `libasan`/`libubsan` packages matching your GCC version), or use Clang: `make CC=clang test`. As a last resort, run once with `make SAN= test` to check the logic. Keep in mind that memory errors are then unchecked.',
     },
     {
       symptom: 'The test output stops after a `ran …` line with `runtime error:` or `AddressSanitizer:`',
       cause: 'A sanitizer found undefined behaviour or a bad memory access in the test that was running next.',
-      fix: 'Read the first file:line in the report: that is the faulting access. The stack trace below it shows which test called it.',
+      fix: 'Read the first file:line in the report. That is the faulting access. The stack trace below it shows you which test called it.',
     },
     {
       symptom: '`./build/doorlock` prints nothing when you type',
       cause:
-        'The command is only processed when a newline arrives, and a terminal sends the line when you press Enter. Or the command is longer than 24 characters and was discarded.',
-      fix: 'Press Enter after each command. Check for trailing spaces. `STATUS` is a good first command.',
+        'A command is only processed when a newline arrives, and a terminal sends the line when you press Enter. The other possibility is that the command is longer than 24 characters and was discarded.',
+      fix: 'Press Enter after each command, and check for trailing spaces. `STATUS` is a good first command to try.',
     },
     {
       symptom: 'Part 3b: the new test passes before you implement anything',
       cause:
-        'The test was not added to `main` with `RUN`, or it compares against the reply that the unknown-command path already gives.',
-      fix: 'Confirm the test name appears in the `ran …` output and that it expects a number, not `ERR`.',
+        'Either the test was not added to `main` with `RUN`, or it compares against the reply that the unknown-command path already gives.',
+      fix: 'Confirm that the test name appears in the `ran …` output, and that the test expects a number, not `ERR`.',
     },
     {
       symptom: 'Part 4: UART output is empty or missing characters',
       cause:
-        '`UART_CTRL` ENABLE was not set in `hal_init`, or `hal_uart_write` writes `UART_DATA` without waiting for `TX_READY`.',
-      fix: 'Set bit 0 of `UART_CTRL`; poll `UART_STATUS & UART_TX_READY` before each write, with a bounded count.',
+        'Either `UART_CTRL` ENABLE was not set in `hal_init`, or `hal_uart_write` writes `UART_DATA` without waiting for `TX_READY`.',
+      fix: 'Set bit 0 of `UART_CTRL`. Before each write, poll `UART_STATUS & UART_TX_READY`, with a bounded count.',
     },
     {
       symptom: 'Part 4: replies are correct but the `GPIO_OUT` check fails',
-      cause: 'The pins were never made outputs (`GPIO_DIR`), or the wrong bit is written for a pin role.',
-      fix: 'Set bits 4 and 5 of `GPIO_DIR` in `hal_init`; map `HAL_PIN_LATCH` to bit 4 and `HAL_PIN_LED` to bit 5.',
+      cause: 'Either the pins were never made outputs (`GPIO_DIR`), or the wrong bit is being written for a pin role.',
+      fix: 'Set bits 4 and 5 of `GPIO_DIR` in `hal_init`. Map `HAL_PIN_LATCH` to bit 4 and `HAL_PIN_LED` to bit 5.',
     },
     {
       symptom: 'Part 4: the simulator stops with "probably an infinite loop", or the latch closes far too early',
       cause:
-        'Time is wrong. If `hal_millis` never advances (timer not enabled, no auto-reload, EXPIRED never tested) the latch never relocks and the loop never ends. If it adds one on every call, or never clears EXPIRED, 5000 "milliseconds" pass in a fraction of the real time.',
-      fix: 'In `hal_init` write `TIM_LOAD` and set ENABLE and AUTO_RELOAD in `TIM_CTRL`. In `hal_millis` count one millisecond only when `TIM_STATUS` bit 0 is set, and clear the flag by writing 1 to it.',
+        'Both symptoms mean time is wrong. If `hal_millis` never advances (timer not enabled, no auto-reload, EXPIRED never tested), the latch never relocks and the loop never ends. If it adds one on every call, or never clears EXPIRED, 5000 "milliseconds" pass in a fraction of the real time.',
+      fix: 'In `hal_init`, write `TIM_LOAD` and set ENABLE and AUTO_RELOAD in `TIM_CTRL`. In `hal_millis`, count one millisecond only when `TIM_STATUS` bit 0 is set, and clear the flag by writing 1 to it.',
     },
     {
       symptom: 'Part 5: garbage characters on the terminal',
       cause:
-        "Baud rate or format mismatch, or the terminal is attached to the board's console port, which carries the bootloader and IDF log.",
-      fix: "Use the adapter's port at 115200 8N1. If still garbled, check that both sides share ground.",
+        "The baud rate or format does not match, or the terminal is attached to the board's console port, which carries the bootloader and IDF log.",
+      fix: "Use the adapter's port at 115200 8N1. If the text is still garbled, check that both sides share ground.",
     },
     {
       symptom: 'Part 5: nothing received and no reply',
-      cause: 'TX and RX not crossed, or the chosen pins are in use on your board.',
-      fix: "Adapter TX goes to the ESP32 RX pin and vice versa. Check the board's schematic for the pins; the Protocols section's `protocol-debug` tool has this fault as a scenario.",
+      cause: 'TX and RX are not crossed, or the pins you chose are already in use on your board.',
+      fix: "The adapter's TX goes to the ESP32 RX pin and vice versa. Check the board's schematic for the pins. The Protocols section's `protocol-debug` tool has this fault as a scenario.",
     },
     {
       symptom: 'Part 5: build fails on an include or a `PRIV_REQUIRES` name',
       cause:
-        'Driver component names and header locations have changed between ESP-IDF major versions (in older v5 releases the UART and GPIO drivers were part of a single `driver` component instead of `esp_driver_uart` and `esp_driver_gpio`). The port was built with v6.1 only.',
-      fix: 'Look up the UART, GPIO and esp_timer pages for your IDF version and adjust the includes and component names. This is the review the step asked for.',
+        'Driver component names and header locations have changed between ESP-IDF major versions. (In older v5 releases the UART and GPIO drivers were part of a single `driver` component instead of `esp_driver_uart` and `esp_driver_gpio`.) The port was built with v6.1 only.',
+      fix: 'Look up the UART, GPIO and esp_timer pages for your IDF version, and adjust the includes and component names to match. This is the review that the step asked you to do.',
     },
   ],
   challenge: [
-    `No solutions are given for these.
+    `These are open problems for you to take further. No solutions are given for them.
 
-1. **Interrupt-driven receive on Bench-MCU.** Change your part 4 port so that the UART RX interrupt (\`UART_CTRL\` bit 1, \`irq_attach(IRQ_UART_RX, …)\`) calls \`rb_put\` and \`hal_uart_read\` always returns false. The portable code must stay untouched. What has to be true of \`rb_head\` and \`rb_tail\` for this to be safe, and is it?
-2. **Binary framing.** Replace the text protocol with length-prefixed frames carrying a start byte, a command, a length, a payload and a CRC-8, with a parser written as an explicit state machine and a test for every malformed frame you can think of. Keep the lock and the HAL unchanged.
-3. **A fault-injecting fake.** Extend \`hal_fake.c\` so a test can make the next N calls to \`hal_uart_write\` drop their byte, and can deliver received bytes one per poll. Find out whether any existing test depended on the fake being kind.
-4. **Stack budget.** Using \`-fstack-usage\` on \`src/*.c\`, compute the deepest call path of \`app_poll\` on the host. If you have an Arm toolchain installed, repeat with \`arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb -Os\` and compare with the 256-byte stack of the 2026 eCTF reference design.
-5. **Persistence.** Make the bad-attempt counter survive a reset, so that power-cycling does not clear a lockout. Extend the HAL with storage functions, give the fake a way to simulate a power cut between two writes, and decide what the lock should do if the stored value is corrupt.`,
+1. **Interrupt-driven receive on Bench-MCU.** Change your part 4 port so that the UART RX interrupt (\`UART_CTRL\` bit 1, \`irq_attach(IRQ_UART_RX, …)\`) calls \`rb_put\`, and \`hal_uart_read\` always returns false. The portable code must stay untouched. What has to be true of \`rb_head\` and \`rb_tail\` for this to be safe, and is it?
+2. **Binary framing.** Replace the text protocol with length-prefixed frames that carry a start byte, a command, a length, a payload and a CRC-8. Write the parser as an explicit state machine, and write a test for every malformed frame you can think of. Keep the lock and the HAL unchanged.
+3. **A fault-injecting fake.** Extend \`hal_fake.c\` so that a test can make the next N calls to \`hal_uart_write\` drop their byte, and can deliver received bytes one per poll. Then find out whether any existing test depended on the fake being kind.
+4. **Stack budget.** Use \`-fstack-usage\` on \`src/*.c\` to compute the deepest call path of \`app_poll\` on the host. If you have an Arm toolchain installed, repeat with \`arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb -Os\` and compare the result with the 256-byte stack of the 2026 eCTF reference design.
+5. **Persistence.** Make the bad-attempt counter survive a reset, so that power-cycling does not clear a lockout. You will need to extend the HAL with storage functions and give the fake a way to simulate a power cut between two writes. You also have to decide what the lock should do if the stored value is corrupt.`,
   ],
   quiz: [
     {
@@ -415,19 +415,19 @@ With a logic analyser on the latch pin, you should see a high pulse of about 5 s
         {
           t: 'Only the HAL implementation; `src/` was reused unchanged',
           ok: true,
-          why: 'The application calls five functions declared in `hal.h`. A new target supplies those five and nothing else changes, which is why the host tests still describe the ported behaviour.',
+          why: 'The application calls five functions declared in `hal.h`. A new target supplies those five, and nothing else changes. That is why the host tests still describe the behaviour of the ported code.',
         },
         {
           t: 'The state machine, because timers differ between targets',
-          why: 'The state machine receives the time as a parameter and never touches a timer. Only the HAL knows how time is obtained.',
+          why: 'The state machine is handed the time as a parameter and never touches a timer. How the time is obtained is something only the HAL knows.',
         },
         {
           t: 'The ring buffer, because Bench-MCU is 32-bit and the PC is 64-bit',
-          why: 'The buffer uses fixed-width types (`uint8_t`, `uint16_t`) and behaves identically on both.',
+          why: 'The buffer uses fixed-width types (`uint8_t`, `uint16_t`), so it behaves identically on both.',
         },
         {
           t: 'All of them: firmware must be rewritten for each MCU',
-          why: 'That is what happens when logic and register access are mixed. Separating them is the purpose of the HAL.',
+          why: 'That is what happens when logic and register access are mixed together. The HAL exists to keep them apart.',
         },
       ],
     },
@@ -438,15 +438,15 @@ With a logic analyser on the latch pin, you should see a high pulse of about 5 s
         {
           t: 'It reports the faulting store itself; the test might notice a wrong result later, or nothing',
           ok: true,
-          why: 'An overflow by one byte often leaves results intact. The sanitizer checks the access itself, so detection does not depend on the damage being visible.',
+          why: 'An overflow by one byte often leaves the results intact. The sanitizer checks the access itself, so it catches the bug whether or not the damage is visible.',
         },
         {
           t: 'Because a sanitizer report is shorter and easier to read than a list of failed checks',
-          why: 'It is usually longer. Its value is precision: file, line and the object that was overrun.',
+          why: 'A sanitizer report is usually the longer of the two. What it gives you is precision: the file, the line and the object that was overrun.',
         },
         {
           t: 'It is not better: a test run should always finish so that every failing check gets reported',
-          why: 'Continuing after memory corruption produces results that cannot be trusted; stopping at the first invalid access is the safer behaviour.',
+          why: 'Once memory is corrupted, you cannot trust any result that comes after it. Stopping at the first invalid access is the safer behaviour.',
         },
       ],
     },
@@ -457,15 +457,15 @@ With a logic analyser on the latch pin, you should see a high pulse of about 5 s
         {
           t: 'The test is not being run at all, or it does not check what you think it checks',
           ok: true,
-          why: 'A test that cannot fail gives no evidence. Seeing it red first proves it is wired in and sensitive to the missing behaviour.',
+          why: 'A test that cannot fail gives you no evidence. When you see it go red first, you know it is wired in and that it reacts to the missing behaviour.',
         },
         {
           t: 'The feature already exists somewhere in the command handler',
-          why: 'The command handler replies `ERR` to unknown commands; a correct test expecting a number cannot pass against that.',
+          why: 'The command handler replies `ERR` to unknown commands. A correct test that expects a number cannot pass against that reply.',
         },
         {
           t: 'The compiler optimised the new test away because nothing uses its result',
-          why: 'Tests with observable output and side effects are not removed by the optimiser.',
+          why: 'The test has observable output and side effects, and the optimiser does not remove code like that.',
         },
       ],
     },
@@ -476,15 +476,15 @@ With a logic analyser on the latch pin, you should see a high pulse of about 5 s
         {
           t: 'When more than one timer period elapses between two calls',
           ok: true,
-          why: 'A single flag cannot say how many times the timer expired. If the main loop stalls for 3 ms, only one millisecond is added.',
+          why: 'A single flag cannot tell you how many times the timer expired. If the main loop stalls for 3 ms, only one millisecond gets added.',
         },
         {
           t: 'Whenever the UART is transmitting, because the transmitter shares the timer clock',
-          why: 'Transmission itself does not affect the timer; only the time the main loop spends away from `hal_millis` matters.',
+          why: 'Transmitting does not affect the timer in itself. What matters is how long the main loop spends away from `hal_millis`.',
         },
         {
           t: 'Never: the timer hardware keeps exact time, whatever the software does',
-          why: 'The timer does, but the software count derived from polling its flag can miss expiries.',
+          why: 'The timer hardware does keep exact time. The software count comes from polling its flag, though, and polling can miss expiries.',
         },
       ],
     },
@@ -495,60 +495,61 @@ With a logic analyser on the latch pin, you should see a high pulse of about 5 s
         {
           t: '`lock.c` takes events and time as parameters; `app.c` calls the HAL, so one must be linked',
           ok: true,
-          why: 'The dependency lists (`nm` `U` symbols) differ: `lock.o` needs nothing external; `app.o` needs the five `hal_` functions.',
+          why: 'You can see it in the dependency lists (the `U` symbols in `nm`). `lock.o` needs nothing external, and `app.o` needs the five `hal_` functions.',
         },
         {
           t: 'The lock test is a quick smoke test, so the Makefile leaves the HAL out to save build time on every run',
-          why: 'Linking is determined by what a module references, not by the importance of its tests.',
+          why: 'What gets linked depends on what a module references. How important its tests are plays no part.',
         },
         {
           t: 'A HAL can be linked into only one program per project, and `test_app` already uses it',
-          why: 'Each test is a separate program with its own link; any of them could link a HAL if its code needed one.',
+          why: 'Each test is a separate program with its own link. Any of them could link a HAL if its code needed one.',
         },
       ],
     },
   ],
   requirements: {
     functional: [
-      'R1: `PIN <correct>` in LOCKED replies `OK` and drives the latch output high.',
-      'R2: the latch output returns low 5000 ms after opening, or immediately on `LOCK`.',
-      'R3: three consecutive wrong PINs reply `LOCKOUT`, turn the LED on and refuse every PIN for 30 000 ms.',
-      'R4: a line longer than 24 characters produces no reply and does not affect the following line.',
-      'R5: no function called from the main loop blocks.',
+      'R1: in the LOCKED state, `PIN <correct>` replies `OK` and drives the latch output high.',
+      'R2: the latch output goes back low 5000 ms after it opened, or immediately on `LOCK`.',
+      'R3: after three consecutive wrong PINs, the device replies `LOCKOUT`, turns the LED on and refuses every PIN for 30 000 ms.',
+      'R4: a line longer than 24 characters produces no reply and has no effect on the line that follows it.',
+      'R5: no function that the main loop calls is allowed to block.',
     ],
     security: [
-      'S1: the correct PIN is refused during lockout.',
-      'S2: PIN comparison time does not depend on how many leading characters are correct.',
-      'S3: no input sequence writes outside any buffer (checked under ASan/UBSan on the host).',
-      'S4: a corrupted state variable results in the LOCKED state.',
+      'S1: during lockout, the correct PIN is refused as well.',
+      'S2: the time taken to compare a PIN does not depend on how many of its leading characters are correct.',
+      'S3: no sequence of input writes outside any buffer (you check this under ASan/UBSan on the host).',
+      'S4: if a state variable is corrupted, the lock ends up in the LOCKED state.',
     ],
   },
   rubric: [
     {
       criterion: 'Host tests',
       points: 20,
-      evidence: '`make test` output ending in ALL TESTS PASSED, built with sanitizers.',
+      evidence: 'Your `make test` output, built with sanitizers and ending in ALL TESTS PASSED.',
     },
     {
-      criterion: 'Architecture reading',
+      criterion: 'Reading the architecture',
       points: 15,
-      evidence: 'Notebook answers for part 2: T/U/b symbols classified by layer; predicted and measured .bss change.',
+      evidence:
+        'Your notebook answers for part 2: the T/U/b symbols classified by layer, and the .bss change you predicted next to the one you measured.',
     },
     {
-      criterion: 'Sanitizer report interpretation',
+      criterion: 'Interpreting the sanitizer report',
       points: 15,
-      evidence: 'The report from part 3a with the faulting line, the array and the index identified.',
+      evidence: 'The report from part 3a, with the faulting line, the array and the index identified.',
     },
     {
       criterion: 'Test-first feature',
       points: 25,
       evidence:
-        'The failing test output before implementation, then the passing run; an accessor in lock.h instead of direct struct access; a boundary test for the number formatter.',
+        'The failing test output from before you implemented the command, then the passing run. An accessor in lock.h instead of direct struct access. A boundary test for the number formatter.',
     },
     {
       criterion: 'Bench-MCU port',
       points: 25,
-      evidence: 'All four C-lab tests pass with the portable section unmodified.',
+      evidence: 'All four C-lab tests pass, and the portable section is unmodified.',
     },
   ],
 };

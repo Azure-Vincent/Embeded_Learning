@@ -8,7 +8,7 @@ const lab: Lab = {
   kind: 'Guided laboratory',
   minutes: 180,
   summary:
-    'Take a small product from a one-paragraph description to a threat model, a chosen set of mechanisms, a release-hardening checklist, a verification test list and two host-tested security routines.',
+    `You'll take a small product from a one-paragraph description to a threat model, a chosen set of mechanisms, a release-hardening checklist, a verification test list and two host-tested security routines.`,
   skills: [
     'sec-a-threat-model',
     'sec-a-crypto-choose',
@@ -22,10 +22,10 @@ const lab: Lab = {
   ],
   requires: ['firmware-eng'],
   objectives: [
-    'Write a threat model with assets, adversaries, entry points, prioritised threats, mitigations and verification steps',
-    'Select protective mechanisms and justify each against a threat row, including what you chose not to do',
-    'Write a release-hardening checklist and a verification test list that a second person could execute',
-    'Implement a constant-time comparison and a strict frame parser in C and test them on the host with sanitizers',
+    'Write a threat model that has assets, adversaries, entry points, prioritised threats, mitigations and verification steps',
+    'Choose protective mechanisms and justify each one against a threat row, and say what you chose not to do and why',
+    'Write a release-hardening checklist and a verification test list that a second person could pick up and execute',
+    'Implement a constant-time comparison and a strict frame parser in C, and test both on the host with sanitizers',
   ],
   hardware: [
     'None. This lab is done on paper and on your PC.',
@@ -39,6 +39,8 @@ const lab: Lab = {
   background: [
     `## The product
 
+This lab pulls together everything from this half of the section, and it does so on one product. Here's what you're protecting.
+
 **FieldValve** is a battery- and solar-powered irrigation valve controller. A farm installs dozens of them along pipelines in open fields.
 
 - A microcontroller with internal flash runs the application. An **external SPI flash** chip holds a second firmware slot and a log of valve operations.
@@ -48,20 +50,20 @@ const lab: Lab = {
 - The microcontroller has a ROM serial loader, a TRNG, an AES engine, an MPU and a small amount of OTP.
 - The vendor wants to sell to water utilities next year.
 
-Opening every valve at once can drain a reservoir or flood a crop. Closing them in a heatwave can kill one.
+Why does any of this need protecting? Opening every valve at once can drain a reservoir or flood a crop. Closing them in a heatwave can kill one.
 
 Everything in this lab is design work and host-side code. Nothing here was run on physical hardware, and you are not asked to attack anything.`,
     {
       t: 'callout',
       kind: 'why',
-      md: 'This is the order real projects should follow and often do not: threats first, mechanisms second, tests third, code last. Writing the checklist and test list before the code tells you what the code must make observable.',
+      md: `You'll work in this order: threats first, mechanisms second, tests third, code last. That's the order real projects should follow and often don't. There's a practical reason for it too. Writing the checklist and the test list before the code tells you what the code must make observable.`,
     },
   ],
   diagram: [
     {
       t: 'ascii',
       caption:
-        'FieldValve block diagram with the trust boundary. Everything outside the dashed line is reachable by someone standing in the field.',
+        'The FieldValve block diagram, with its trust boundary. Everything outside the dashed line can be reached by someone standing in the field.',
       text: `                         :
    gateway  ~~ radio ~~~>:   +-------------------+        +-----------+
    (farm office)         :   |  MCU              |==SPI===| ext flash |
@@ -79,7 +81,7 @@ Everything in this lab is design work and host-side code. Nothing here was run o
     {
       t: 'ascii',
       caption:
-        "The radio command frame used in the coding steps. The tag is a truncated MAC over bytes 0 to 2+L, computed with the valve's own key.",
+        "The radio command frame you'll use in the coding steps. The tag is a truncated MAC over bytes 0 to 2+L, computed with the valve's own key.",
       text: `  byte:   0      1         2        3 .. 3+L-1     3+L .. 3+L+7
         +------+---------+--------+--------------+---------------+
         | type | counter | len L  |  payload     |  tag (8)      |
@@ -90,13 +92,13 @@ Everything in this lab is design work and host-side code. Nothing here was run o
   steps: [
     {
       title: 'Write the asset and adversary lists',
-      md: `Before reading further, write two short lists for FieldValve.
+      md: `Before you read any further, write two short lists for FieldValve. A threat model starts from what's worth protecting and who might come after it.
 
-**Assets:** at least five. Think about what the farmer loses, what the vendor loses, and what the future utility customer would care about.
+**Assets:** list at least five. Think about what the farmer loses, what the vendor loses, and what the future utility customer would care about.
 
-**Adversaries:** at least three, each with a capability level from the table in the threat-modelling lesson (remote, proximate, physical brief, physical invasive, insider) and a plausible goal.
+**Adversaries:** list at least three. Give each one a capability level from the table in the threat-modelling lesson (remote, proximate, physical brief, physical invasive, insider) and a plausible goal.
 
-Use the worksheet below (blank template) or a text file. Commit to your lists before moving on; the walkthrough at the end compares them with a reference.`,
+Use the worksheet below (blank template) or a text file. Commit to your lists before you move on, because the walkthrough at the end compares them with a reference.`,
       blocks: [
         {
           t: 'widget',
@@ -108,23 +110,25 @@ Use the worksheet below (blank template) or a text file. Commit to your lists be
     },
     {
       title: 'Inventory the entry points',
-      md: `Walk the block diagram and write one row for each entry point that exists on this board, using the inventory table from the threat-modelling lesson: debug port, serial console and ROM loader, on-board buses, external flash, update channel, radio, power and clock, manufacturing interfaces.
+      md: `You have the assets and the adversaries. Next you need the ways in. Walk the block diagram and write one row for each entry point that exists on this board. Use the inventory table from the threat-modelling lesson as your checklist: debug port, serial console and ROM loader, on-board buses, external flash, update channel, radio, power and clock, manufacturing interfaces.
 
-For each: what crosses it, and what could someone do through it if nothing were done.
+For each entry point, write down what crosses it, and what someone could do through it if nothing were done.
 
-You should end with at least seven rows. If you have fewer, look again at the UART service menu and at the SPI bus.`,
+You should end up with at least seven rows. If you have fewer, look again at the UART service menu and at the SPI bus.`,
     },
     {
       title: 'Write and prioritise the threats',
-      md: `Combine the lists into threat rows: **asset, adversary and entry point, threat, impact, feasibility**. Aim for ten rows.
+      md: `Now combine your three lists into threat rows. Each row has these columns: **asset, adversary and entry point, threat, impact, feasibility**. Aim for ten rows.
 
-Rate impact and feasibility low, medium or high with one line of reasoning each. Then sort, applying the three rules: fleet-wide before per-device, unrecoverable before recoverable, cheap before exotic.
+Rate impact and feasibility as low, medium or high, with one line of reasoning for each. Then sort the rows by applying the three rules: fleet-wide before per-device, unrecoverable before recoverable, cheap before exotic.
 
-Mark your top five. Mark at least one threat you will **accept**, with the reason.`,
+Mark your top five. Also mark at least one threat you will **accept**, and give the reason.`,
     },
     {
       title: 'Choose the mechanisms',
-      md: `For each of your top threats, choose a mechanism from this half of the section and write one sentence on why it addresses the row and one on what it does **not** cover. Work through these in order and write a decision for each, even if the decision is "not used, because…":
+      md: `With the threats ranked, you can pick defences. For each of your top threats, choose a mechanism from this half of the section. Write one sentence on why it addresses the row and one on what it does **not** cover.
+
+Work through the questions below in order and write a decision for each one, even if the decision is "not used, because…":
 
 1. Radio command authentication and freshness: which primitive, which key, what provides freshness?
 2. Key inventory: every key, where its secret half lives, how it gets there.

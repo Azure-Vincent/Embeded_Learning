@@ -1038,59 +1038,72 @@ When a design gets secure boot wrong, it tends to be in one of a small number of
 | Debug port or ROM download mode left open | Code and keys can be read or changed without going through the boot check at all. Secure boot assumes these are closed. |
 | A security outcome that rests on one conditional branch | A fault at the right moment can skip it. This is covered with fault injection in the other half; the design response is redundancy in the check. |
 
-Secure boot also has limits you should state plainly. It does not stop a bug in correctly signed firmware from being exploited at run time, and it does not hide the firmware from someone reading flash. Those are the jobs of memory protection and flash encryption.`,
+Secure boot also has limits, and you should state them plainly. It doesn't stop a bug in correctly signed firmware from being exploited at run time. It doesn't hide the firmware from someone reading flash either. Those are the jobs of memory protection and flash encryption.`,
 
     {
       t: 'callout',
       kind: 'security',
       title: 'Published example: fault injection against boot verification',
-      md: 'Espressif\'s own vulnerability list records CVE-2023-35818, advisory AR2023-005, "Security Advisory Concerning Bypassing Secure Boot and Flash Encryption Using EMFI", applicable to ESP32 chip revision v3.0/v3.1, for which the advisory offers no immediate mitigation. Revision v3 did add ROM checks against two earlier fault-injection attacks on the original ESP32 (CVE-2019-15894 on the Secure Boot digest check and CVE-2019-17391 on eFuse read protection), but that closed those two attacks, not fault injection as a class: this advisory is about v3 itself. The design lesson is general: a ROM-based chain raises the cost of an attack from "a flash programmer" to "a fault-injection bench and a device to practise on"; it does not make physical attacks impossible. Your threat model should say which side of that line your adversary is on. Read the advisory itself for the details and the vendor\'s recommendations.',
+      md: `Espressif's own vulnerability list records CVE-2023-35818, advisory AR2023-005, "Security Advisory Concerning Bypassing Secure Boot and Flash Encryption Using EMFI". It applies to ESP32 chip revision v3.0/v3.1, and the advisory offers no immediate mitigation for it.
+
+Revision v3 did add ROM checks against two earlier fault-injection attacks on the original ESP32 (CVE-2019-15894 on the Secure Boot digest check and CVE-2019-17391 on eFuse read protection). That closed those two attacks. It did not close fault injection as a class, and this advisory is about v3 itself.
+
+The design lesson is general. A ROM-based chain raises the cost of an attack from "a flash programmer" to "a fault-injection bench and a device to practise on". It does not make physical attacks impossible. Your threat model should say which side of that line your adversary is on. Read the advisory itself for the details and the vendor's recommendations.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: enabling secure boot for the first time on the production line',
-      md: "Secure boot involves irreversible steps: a key digest burned into OTP, and on most chips further bits that lock the configuration. A wrong digest means the unit will never boot your images again. Rehearse the complete flow on development boards you are prepared to lose, with a throwaway key, using the vendor's development or reflashable mode where one exists. Script it. Only then generate the production key, in its controlled environment, and run the same script.",
+      md: `Secure boot involves irreversible steps: a key digest burned into OTP, and on most chips further bits that lock the configuration. If the digest is wrong, the unit will never boot your images again. So rehearse the complete flow first, on development boards you're prepared to lose, with a throwaway key, using the vendor's development or reflashable mode where one exists. Script it. Only then generate the production key, in its controlled environment, and run the same script.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: digest in OTP, key in the image',
-      md: "**Chosen:** store a hash of the public key in OTP and ship the key itself in each image's signature block. **Alternative 1, full public key in OTP:** needs hundreds of bytes of OTP for RSA; few chips have it. **Alternative 2, public key in ordinary flash:** costs nothing and protects nothing, because the anchor is writable. **Alternative 3, symmetric key in OTP with a MAC over the bootloader** (the shape of ESP32 Secure Boot V1): workable, but the device now holds a secret whose extraction lets an adversary authorise bootloaders for that device, and it must be read-protected. The digest approach keeps only public material on the device. Where the chip allows several key digests, provision more than one so that a key can be revoked later.",
+      md: `**Chosen:** store a hash of the public key in OTP, and ship the key itself in each image's signature block.
+
+**Alternative 1, full public key in OTP:** this needs hundreds of bytes of OTP for RSA, and few chips have that much.
+
+**Alternative 2, public key in ordinary flash:** it costs nothing and protects nothing, because the anchor is writable.
+
+**Alternative 3, symmetric key in OTP with a MAC over the bootloader** (the shape of ESP32 Secure Boot V1): this is workable. But the device now holds a secret, and an adversary who extracts it can authorise bootloaders for that device. It also has to be read-protected.
+
+The digest approach keeps only public material on the device. Where the chip allows several key digests, provision more than one so that you can revoke a key later.`,
     },
 
-    `## How you detect that it is missing or misconfigured
+    `## How you detect that secure boot is missing or misconfigured
 
-You are reviewing your own product or one you have been asked to assess.
+Suppose you're reviewing your own product, or one you've been asked to assess. Here's where to look.
 
-- **Read the lifecycle state.** Every vendor provides a way to read the relevant OTP or configuration bits (on Espressif chips, \`idf.py efuse-summary\` or \`espefuse summary\`, which only read; on MSPM0, the NONMAIN boot configuration). The security state is whatever those bits say, not what the build configuration says. On an original ESP32 you are looking for \`ABS_DONE_1\` set and a write-protected digest in BLK2.
-- **Read the boot log.** A second-stage bootloader normally reports whether it verified the application. Absence of any verification message is a finding to follow up.
+- **Read the lifecycle state.** Every vendor provides a way to read the relevant OTP or configuration bits. On Espressif chips it's \`idf.py efuse-summary\` or \`espefuse summary\`, which only read. On MSPM0 it's the NONMAIN boot configuration. The security state is whatever those bits say, and not what the build configuration says. On an original ESP32 you're looking for \`ABS_DONE_1\` set and a write-protected digest in BLK2.
+- **Read the boot log.** A second-stage bootloader normally reports whether it verified the application. If there's no verification message at all, that is a finding to follow up.
 - **Inspect the image.** Is there a signature block? Does the build system have a signing step, and which key does it use? A build that signs with a key stored in the repository is a development configuration.
 - **Trace the anchor.** Find where the verifying code gets its public key or digest. If the address is in ordinary flash, the anchor is writable.`,
 
-    `## How to implement it properly
+    `## How to implement secure boot properly
 
-1. Decide the chain on paper: every stage, who verifies it, which key, where the anchor is stored.
+The failure table told you what to avoid. Here's the same ground as a list of things to do, in the order you'd do them.
+
+1. Decide the chain on paper: every stage, who verifies it, with which key, and where the anchor is stored.
 2. Generate the production signing key inside the environment that will hold it (see the next lesson). It never touches a developer laptop or the repository.
 3. Sign in the release pipeline, not on the factory line. The factory receives signed images and public material only.
 4. Make the signed range cover the header: image length, load address, version, hardware revision.
-5. Verify before use. No field from an image is acted on until the signature over it has been checked, apart from the minimum needed to find the signature, which is bounds-checked first.
-6. On failure, do not run the stage and do not fall back to anything unverified.
-7. Close the doors secure boot assumes are closed: debug port and ROM download mode (lesson 7).
+5. Verify before use. Don't act on any field from an image until the signature over it has been checked. The one exception is the minimum you need to find the signature, and you bounds-check that first.
+6. On failure, don't run the stage and don't fall back to anything unverified.
+7. Close the doors that secure boot assumes are closed: the debug port and the ROM download mode (lesson 7).
 8. Provision in the factory with a script that reads back and compares before each irreversible step, and logs the result per serial number.`,
 
     `## A verification you can run today, with no board
 
-The signing and verifying half of secure boot is ordinary host tooling, so you can watch a signature fail without burning anything. In an ESP-IDF v6.1 shell (so that \`espsecure\` is on the path), in an empty directory:`,
+The signing and verifying half of secure boot is ordinary host tooling. That means you can watch a signature fail without burning anything. Open an ESP-IDF v6.1 shell (so that \`espsecure\` is on the path), go to an empty directory, and run the commands below.`,
 
     {
       t: 'code',
       lang: 'bash',
       status: 'reviewed',
-      caption:
-        "Sign, verify, tamper, verify again with espsecure, the host tool that idf.py calls for its secure-* commands. Subcommands and options were checked against the ESP-IDF v6.1 Secure Boot V2 guide and tools/idf_py_actions/serial_ext.py; the commands were not run in this repository's environment. The key is a throwaway: never reuse it for a product.",
+      caption: `Sign, verify, tamper, then verify again, using espsecure, the host tool that idf.py calls for its secure-* commands. The subcommands and options were checked against the ESP-IDF v6.1 Secure Boot V2 guide and tools/idf_py_actions/serial_ext.py. The commands were not run in this repository's environment. The key is a throwaway: never reuse it for a product.`,
       code: String.raw`# 1. A throwaway RSA-3072 signing key (Secure Boot V2 format)
 espsecure generate-signing-key --version 2 --scheme rsa3072 test_key.pem
 
@@ -1115,19 +1128,19 @@ espsecure verify-signature --version 2 --keyfile other_key.pem image_signed.bin`
       explain: [
         {
           lines: '8',
-          md: 'Compare the sizes of `image.bin` and `image_signed.bin`. The guide gives the signed format as the data padded to a 4 KB boundary followed by a 4 KB signature block, so you should see 8192 bytes become 12288.',
+          md: `Compare the sizes of \`image.bin\` and \`image_signed.bin\`. The guide gives the signed format as the data padded to a 4 KB boundary, followed by a 4 KB signature block. So you should see 8192 bytes become 12288.`,
         },
         {
           lines: '12',
-          md: 'The second command prints the public-key digest for the block. That 32-byte value is what would be burned into eFuse: the device never stores the key itself, and never sees the private half at all.',
+          md: `The second command prints the public-key digest for the block. That 32-byte value is what would be burned into eFuse. The device never stores the key itself, and it never sees the private half at all.`,
         },
         {
           lines: '15-17',
-          md: 'You should see step 4 report a valid signature and this step report a failure. If a one-byte change (there is a 1-in-256 chance the byte was already 0xFF; pick another offset) still verifies, you are not verifying what you think you are.',
+          md: `You should see step 4 report a valid signature and this step report a failure. What if the tampered file still verifies? There's a 1-in-256 chance the byte was already 0xFF, so pick another offset and try again. If a one-byte change really does still verify, you aren't verifying what you think you are.`,
         },
         {
           lines: '20-21',
-          md: "This is step 1 of the ROM's check seen from the host: a different key is a different digest. On a device the comparison is against eFuse, so the image would be refused before its signature was even examined.",
+          md: `This is step 1 of the ROM's check, seen from the host: a different key gives a different digest. On a device the comparison is against eFuse, so the image would be refused before its signature was even examined.`,
         },
       ],
     },
@@ -1135,39 +1148,47 @@ espsecure verify-signature --version 2 --keyfile other_key.pem image_signed.bin`
     {
       t: 'callout',
       kind: 'hw',
-      md: 'To rehearse the device side without spending a chip, the ESP-IDF security guide points to running the security features under QEMU, and the eFuse component has a virtual-eFuse option (`CONFIG_EFUSE_VIRTUAL`) that keeps "burned" values in RAM or flash instead of the real fuses. Both are for learning the flow. A unit with virtual eFuses is not protected, so that option must never reach a production build.',
+      md: `You can also rehearse the device side without spending a chip. The ESP-IDF security guide points to running the security features under QEMU. The eFuse component also has a virtual-eFuse option (\`CONFIG_EFUSE_VIRTUAL\`) that keeps "burned" values in RAM or flash instead of the real fuses. Both are for learning the flow. A unit with virtual eFuses is not protected, so that option must never reach a production build.`,
     },
 
     {
       t: 'exercise',
       prompt: `Write the **verification test list** for secure boot on a product with ROM, a second-stage bootloader and an application. Give at least six tests. For each, state what you change and what you expect to observe. All tests run on development units you own.`,
       hints: [
-        'One test per link in the chain, and one per row of the failure table that applies.',
-        'Do not forget the positive case: an untouched, correctly signed image must boot.',
-        'Think about what is signed besides code: the header fields.',
-        'Include a test that checks the state of the unit, not its behaviour.',
+        `Write one test for each link in the chain, and one for each row of the failure table that applies.`,
+        `Don't forget the positive case: an untouched, correctly signed image must boot.`,
+        `Think about what is signed besides the code. The header fields are part of it.`,
+        `Include a test that checks the state of the unit, as opposed to its behaviour.`,
       ],
-      solution: `A test list that covers the chain:
+      solution: `Here is a test list that covers the chain:
 
-1. **Positive.** Correctly signed bootloader and app: boots, log reports verification of each stage.
-2. **App bit flip.** Change one byte in the middle of the app in flash: bootloader refuses, reports signature failure, does not jump.
+1. **Positive.** Correctly signed bootloader and app: the unit boots, and the log reports verification of each stage.
+2. **App bit flip.** Change one byte in the middle of the app in flash: the bootloader refuses, reports a signature failure, and does not jump.
 3. **App re-signed with a different key.** Valid signature, wrong key: refused at the key-digest or signature step.
-4. **Bootloader bit flip.** Change one byte of the second-stage bootloader: ROM refuses; the unit does not reach bootloader log output.
-5. **Header tamper.** Change the length or version field without re-signing: refused, proving the header is inside the signed range.
+4. **Bootloader bit flip.** Change one byte of the second-stage bootloader: the ROM refuses, and the unit does not reach bootloader log output.
+5. **Header tamper.** Change the length or version field without re-signing: refused, which proves the header is inside the signed range.
 6. **Unsigned image.** Flash an image with no signature block: refused.
 7. **Development key.** Image signed with the development key on a production-provisioned unit: refused.
-8. **State readback.** Read the OTP/configuration summary and compare against the expected production values, per unit, in the factory test.
+8. **State readback.** Read the OTP/configuration summary and compare it against the expected production values, per unit, in the factory test.
 9. **Truncated image.** Cut the image short: refused without a crash (the length check runs before the hash).
-10. **Recovery path.** Force a verification failure and confirm the device does not enter any mode that accepts unauthenticated code.
+10. **Recovery path.** Force a verification failure and confirm that the device does not enter any mode that accepts unauthenticated code.
 
-Each test is a regression test: run them again whenever the bootloader, the signing pipeline or the partition layout changes.`,
+Each of these is a regression test. Run them again whenever the bootloader, the signing pipeline or the partition layout changes.`,
     },
 
-    `## Harder application: other chips, same questions
+    `## A harder case: other chips, same questions
 
-Take the questions you just answered to a different part. For the MSPM0L2228, TI's SDK documents a *Customer Secure Code* stage based on MCUboot for the MSPM0L122x/L222x family. Per the SDK guide it verifies images with ECDSA P-256 and SHA-256, sets up write, read and IP-protect firewalls, the keystore and a bank-swap policy, and includes rollback protection. TI also states that it "does not guarantee a full secure boot implementation on a device", which is a reminder that an SDK component is a starting point and the chain is yours to complete and test. The device's NONMAIN boot configuration additionally offers a secure-boot application check that can be set to CRC, hash or disabled. The TRM describes the boot configuration routine's own check as a 32-bit CRC of application flash (SLAU847F, section 1.4.2). A CRC has no key, so anyone who can write the application can recompute it: it catches corruption, not a deliberate replacement.
+Now take the questions you've been answering to a different part.
 
-Ask the same questions: what is immutable, where is the anchor, who verifies each stage, what does a CRC-mode app check actually prove, and what is the test for each link? For the MAX78000, this course's fact sheet does not cover its ROM bootloader or secure boot variants; read the security chapter of the device's user guide and answer the same list.`,
+For the MSPM0L2228, TI's SDK documents a *Customer Secure Code* stage based on MCUboot, for the MSPM0L122x/L222x family. According to the SDK guide, it verifies images with ECDSA P-256 and SHA-256, sets up write, read and IP-protect firewalls, the keystore and a bank-swap policy, and includes rollback protection.
+
+TI also states that it "does not guarantee a full secure boot implementation on a device". Take that as a reminder: an SDK component is a starting point, and the chain is yours to complete and test.
+
+There's a second mechanism on this chip. The device's NONMAIN boot configuration offers a secure-boot application check that can be set to CRC, hash or disabled. The TRM describes the boot configuration routine's own check as a 32-bit CRC of application flash (SLAU847F, section 1.4.2). You already know what that's worth. A CRC has no key, so anyone who can write the application can recompute it. It catches corruption, and it doesn't catch a deliberate replacement.
+
+So ask the same questions of this chip: what is immutable, where is the anchor, who verifies each stage, what does a CRC-mode app check actually prove, and what is the test for each link?
+
+For the MAX78000, this course's fact sheet does not cover its ROM bootloader or secure boot variants. Read the security chapter of the device's user guide and answer the same list.`,
 
     { t: 'widget', name: 'boot-sequence', props: { platform: 'mspm0l2228' }, title: 'MSPM0L2228 boot sequence' },
   ],
@@ -1179,15 +1200,15 @@ Ask the same questions: what is immutable, where is the anchor, who verifies eac
         {
           t: 'Nothing runs before it, so a change to it could never be detected',
           ok: true,
-          why: 'Every other stage is trusted because something earlier checked it. The first stage has no predecessor, so its trustworthiness has to come from being unchangeable.',
+          why: `You trust every other stage because something earlier checked it. The first stage has nothing before it, so the only way it can be trustworthy is by being unchangeable.`,
         },
         {
           t: 'ROM executes faster than flash',
-          why: 'Execution speed is unrelated. The property that matters is that the adversary cannot rewrite it.',
+          why: `Execution speed has nothing to do with it. The property that matters is whether the adversary can rewrite the code.`,
         },
         {
           t: 'It contains the private signing key, which must never be overwritten or read',
-          why: 'A private signing key should never be on the device at all. The device holds public material only.',
+          why: `A private signing key should never be on the device at all. The device holds public material only.`,
         },
       ],
     },
@@ -1198,15 +1219,15 @@ Ask the same questions: what is immutable, where is the anchor, who verifies eac
         {
           t: 'The substituted key does not hash to the OTP digest, so verification stops',
           ok: true,
-          why: 'The digest binds the device to one specific public key. A different key hashes to a different value.',
+          why: `The digest binds the device to one specific public key. A different key hashes to a different value, and the comparison fails.`,
         },
         {
           t: 'The image is accepted, because its signature is valid for the key it carries',
-          why: 'This would be true only if the device trusted whatever key arrived with the image. The OTP digest exists to prevent exactly that.',
+          why: `That would only be true if the device trusted whatever key arrived with the image. The OTP digest exists to prevent exactly that.`,
         },
         {
           t: 'The image is accepted but flagged in the log',
-          why: 'A chain of trust has no "accept with warning" outcome. A key that does not match the anchor is not trusted for anything.',
+          why: `A chain of trust has no "accept with a warning" outcome. A key that doesn't match the anchor isn't trusted for anything.`,
         },
       ],
     },
@@ -1217,19 +1238,19 @@ Ask the same questions: what is immutable, where is the anchor, who verifies eac
         {
           t: 'It uses RSA-PSS with RSA-3072 keys and is available from chip revision v3.0 onwards',
           ok: true,
-          why: 'Both facts are stated in the ESP-IDF Secure Boot V2 guide. Earlier revisions of the original ESP32 use the AES-based V1 scheme.',
+          why: `The ESP-IDF Secure Boot V2 guide states both facts. Earlier revisions of the original ESP32 use the AES-based V1 scheme.`,
         },
         {
           t: 'It uses ECDSA P-256 keys and works on every revision of the ESP32',
-          why: 'The guide restricts V2 on the original ESP32 to later chip revisions, and the scheme it gives for that chip is not an elliptic-curve one.',
+          why: `The guide restricts V2 on the original ESP32 to later chip revisions, and the scheme it gives for that chip isn't an elliptic-curve one.`,
         },
         {
           t: 'It stores the RSA private key in eFuse',
-          why: 'A private signing key is never placed on the device. The eFuse holds a digest of the public key.',
+          why: `A private signing key is never placed on the device. What the eFuse holds is a digest of the public key.`,
         },
         {
           t: 'The ROM verifies the application directly, with no bootloader check',
-          why: 'The ROM verifies the second-stage bootloader; the bootloader is the stage that verifies the application.',
+          why: `There are two links here. The ROM verifies the second-stage bootloader, and the bootloader is the stage that verifies the application.`,
         },
       ],
     },
@@ -1240,15 +1261,15 @@ Ask the same questions: what is immutable, where is the anchor, who verifies eac
         {
           t: 'An integrity check against accidental corruption',
           ok: true,
-          why: 'Anyone can compute a CRC. It is useful after a power-fail during programming, and it says nothing about who made the image.',
+          why: `Anyone can compute a CRC. It's useful after a power failure during programming, and it tells you nothing about who made the image.`,
         },
         {
           t: 'Secure boot',
-          why: 'Secure boot requires that only a key holder can produce an acceptable image. A CRC involves no key.',
+          why: `Secure boot requires that only a key holder can produce an image the device accepts. A CRC involves no key.`,
         },
         {
           t: 'A weak digital signature: authentication with only a 32-bit key',
-          why: 'A CRC is a fixed public function of the data. There is no key of any size.',
+          why: `A CRC is a fixed, public function of the data. There's no key in it of any size.`,
         },
       ],
     },
@@ -1259,15 +1280,15 @@ Ask the same questions: what is immutable, where is the anchor, who verifies eac
         {
           t: 'A run-time exploit of a memory bug in the correctly signed application',
           ok: true,
-          why: 'Secure boot checks what is loaded, once, before it runs. What the code does afterwards with hostile input is outside its scope.',
+          why: `Secure boot checks what is loaded, once, before it runs. What the code then does with hostile input is outside its scope.`,
         },
         {
           t: 'An unsigned application written to the flash chip with an external programmer',
-          why: 'This is the central case secure boot handles: the image fails verification at the next reset.',
+          why: `This is the central case that secure boot handles: the image fails verification at the next reset.`,
         },
         {
           t: 'A modified second-stage bootloader',
-          why: 'The ROM verifies the second-stage bootloader, so a modified one is refused.',
+          why: `The ROM verifies the second-stage bootloader, so it refuses a modified one.`,
         },
       ],
     },
@@ -1278,15 +1299,15 @@ Ask the same questions: what is immutable, where is the anchor, who verifies eac
         {
           t: 'Rehearse with a throwaway key on development boards, script it, then run the script with the production key',
           ok: true,
-          why: 'Irreversible steps should be performed by a script that has already succeeded many times, with read-back checks before each burn.',
+          why: `Irreversible steps should be performed by a script that has already succeeded many times, with read-back checks before each burn.`,
         },
         {
           t: 'Burn the production key digest on the first prototypes so that all testing uses the real key',
-          why: 'This exposes the production key to the development environment and risks permanently mis-provisioned prototypes before the flow is understood.',
+          why: `This exposes the production key to the development environment. It also risks permanently mis-provisioned prototypes before anyone understands the flow.`,
         },
         {
           t: 'Enable it by hand on the first production batch and write the script afterwards',
-          why: 'Manual one-way operations on shippable units are how batches get scrapped. The script must exist and be proven first.',
+          why: `Manual one-way operations on shippable units are how batches get scrapped. The script has to exist and be proven first.`,
         },
       ],
     },
@@ -1297,18 +1318,20 @@ const keyManagement: Lesson = {
   id: 'sec-a-key-management',
   title: 'Key management and secure key storage',
   minutes: 50,
-  summary: 'Which keys exist, where each one lives, how devices get them, and what you do when one leaks.',
+  summary: `Which keys exist in a product, where each one lives, how devices get them, and what you do when one leaks.`,
   skills: ['sec-a-keys'],
   blocks: [
     `## Why key handling decides the outcome
 
-The cryptography in the previous lessons is only as good as the answers to four questions about every key: **Who has it? Where is it stored? How did it get there? What happens when it leaks?** Key management is the engineering of those answers. NIST SP 800-57 is the standard reference; this lesson applies its ideas to small devices.
+Take a fleet of 40,000 gateways that authenticate to the cloud with one key. Every gateway has the same key, compiled into the firmware as a byte array, and the firmware image can be downloaded from the support site.
 
-When the answers are poor, the cipher does not have to be attacked. For example, take a fleet of 40,000 gateways that authenticate to the cloud with one key. Every gateway has the same key, compiled into the firmware as a byte array, and the firmware image is downloadable from the support site. The key is in a file anyone can fetch, and once it is known it is known for every device, with no way to replace it short of touching each unit.`,
+Nobody has to attack the cipher here. The key is in a file anyone can fetch. Once it's known, it's known for every device, and there's no way to replace it short of touching each unit.
 
-    `## A key inventory
+That's the general point of this lesson. The cryptography in the previous lessons is only as good as the answers to four questions about every key: **Who has it? Where is it stored? How did it get there? What happens when it leaks?** **Key management** is the engineering of those answers. NIST SP 800-57 is the standard reference, and this lesson applies its ideas to small devices.`,
 
-List every key before choosing where any of them lives. For a typical connected product:
+    `## Start with a key inventory
+
+Before you choose where any key lives, list every key you have. For a typical connected product, the list looks like this:
 
 | Key | Type | Who holds the secret part | On the device | If it leaks |
 |---|---|---|---|---|
@@ -1318,22 +1341,24 @@ List every key before choosing where any of them lives. For a typical connected 
 | Session keys | Symmetric, short-lived | Device and peer | In RAM only | One session |
 | Provisioning or factory key | Either | Factory system | Ideally nothing after provisioning | Depends entirely on what it can still do in the field |
 
-Two columns drive the design. "Who holds the secret part" should be as few places as possible. "If it leaks" should be as small as possible for the keys that are easiest to reach.`,
+Two of those columns drive the design. "Who holds the secret part" should be as few places as possible. "If it leaks" should be as small as possible for the keys that are easiest to reach.`,
 
     `## Hierarchy: protect a few keys well, replace the rest cheaply
 
-A [[Key hierarchy]] arranges keys so that the most valuable ones are used least.
+Look at the "If it leaks" column again. The damage runs from "the whole fleet" down to "one session". You can't make every key equally safe, so the question is how to arrange them so that the dangerous ones are rarely touched.
+
+That arrangement is a [[Key hierarchy]]: keys are layered so that the most valuable ones are used least.
 
 - A **root key** is kept offline and used rarely, only to authorise the next level.
-- **Intermediate or release keys** sign day-to-day artefacts. If one leaks, the root authorises a replacement and devices are told to stop accepting the old one.
-- **Device keys** live in devices and are unique to each.
+- **Intermediate or release keys** sign day-to-day artefacts. If one leaks, the root authorises a replacement, and devices are told to stop accepting the old one.
+- **Device keys** live in devices, and each device has its own.
 - **Session keys** are derived per connection and thrown away.
 
-The property you are buying is that the keys most exposed to compromise (in devices, in CI systems) are the ones whose loss is smallest and whose replacement is cheapest.`,
+Here's what you get for the effort. The keys most exposed to compromise (the ones in devices and in CI systems) are the ones whose loss is smallest and whose replacement is cheapest.`,
 
     {
       t: 'ascii',
-      caption: 'A small hierarchy. Arrows mean "authorises" or "is derived into".',
+      caption: `A small hierarchy. Read it from the top down: each arrow means "authorises" or "is derived into".`,
       text: `  ROOT signing key  (offline, in an HSM, used a few times a year)
         |
         | signs
@@ -1356,15 +1381,19 @@ The property you are buying is that the keys most exposed to compromise (in devi
 
     `## Per-device keys and derivation
 
-Give each device its own secrets. Then extracting everything from one unit yields that unit and nothing else. There are two ways to get per-device keys.
+The gateway fleet failed because every unit held the same secret. The fix is to give each device its own secrets. Then extracting everything from one unit yields that unit and nothing else.
 
-**Generate on the device.** At first boot in the factory, the device uses its [[TRNG]] to create a key pair. The private key never exists anywhere else. The device exports the public key, and the factory system records it or issues a certificate. This is the strongest option when the chip has protected storage and a good random source.
+There are two ways to get per-device keys.
 
-**Derive from a master secret.** The back end holds a master secret in an HSM and computes \`device_key = KDF(master, device_id)\` with a standard key-derivation function such as HKDF. The factory installs the result. The back end need not store 40,000 keys; it can recompute any of them. The weakness is concentration: the master secret can produce every device key, so it must be guarded like a root key and must never be present on a device or a factory PC.
+**Generate on the device.** At first boot in the factory, the device uses its [[TRNG]] to create a key pair. The private key never exists anywhere else. The device exports the public key, and the factory system records it or issues a certificate. When the chip has protected storage and a good random source, this is the strongest option.
 
-Derivation is also used *inside* the device, to turn one stored key into separate keys per purpose (\`KDF(device_key, "log-encryption")\`, \`KDF(device_key, "pairing")\`), so that a weakness in one use does not expose the others.
+**Derive from a master secret.** The back end holds a master secret in an HSM (a hardware security module, which keeps keys and uses them under access control). It computes \`device_key = KDF(master, device_id)\` with a standard **key-derivation function**, or KDF, such as HKDF. A KDF computes one key from another key plus some context. The factory installs the result.
 
-Do not invent the KDF. \`key XOR device_id\` and \`SHA-256(master)\` truncated are not key-derivation functions in any analysed sense. Use the HKDF or CMAC-based KDF in your crypto library.`,
+The advantage is that the back end doesn't need to store 40,000 keys, because it can recompute any of them. The weakness is concentration. The master secret can produce every device key, so it must be guarded like a root key, and it must never be present on a device or a factory PC.
+
+Derivation is also used *inside* the device. There it turns one stored key into separate keys per purpose (\`KDF(device_key, "log-encryption")\`, \`KDF(device_key, "pairing")\`), so that a weakness in one use doesn't expose the others.
+
+Don't invent the KDF. \`key XOR device_id\` and \`SHA-256(master)\` truncated are not key-derivation functions in any analysed sense. Use the HKDF or the CMAC-based KDF in your crypto library.`,
 
     {
       t: 'predict',
@@ -1373,22 +1402,23 @@ Do not invent the KDF. \`key XOR device_id\` and \`SHA-256(master)\` truncated a
         {
           t: 'The master secret, and so the key of every device whose serial they can guess',
           ok: true,
-          why: 'Derivation only isolates devices if the master stays off them. With the master in the image, per-device keys give no more protection than one shared key.',
+          why: `Derivation only isolates devices from each other if the master stays off them. With the master in the image, per-device keys give you no more protection than one shared key would.`,
         },
         {
           t: "Only that one device's key: every unit derives a different key, so the others are unaffected",
-          why: 'The keys differ per device, but the input that generates all of them is in the image. Uniqueness of the output does not help when the generator is exposed.',
+          why: `The keys do differ per device, but the input that generates all of them is sitting in the image. Unique outputs don't help when the generator is exposed.`,
         },
         {
           t: 'Nothing useful, because a KDF cannot be reversed',
-          why: 'No reversal is needed. The adversary has the master and runs the KDF forwards with any serial number.',
+          why: `Nobody needs to reverse anything. The adversary has the master and runs the KDF forwards with any serial number they like.`,
         },
       ],
-      reveal:
-        'Ask of every design: "what is the most valuable thing present on a single device?" If the answer is a fleet-wide secret, the hierarchy is upside down.',
+      reveal: `Ask this of every design: "what is the most valuable thing present on a single device?" If the answer is a fleet-wide secret, the hierarchy is upside down.`,
     },
 
     `## Where keys can live on a device
+
+You know which keys exist and how each device gets its own. The next question is where on the device a key physically sits, because that decides who can read it. The options run from no protection at all to a separate tamper-resistant chip.
 
 | Location | What protects it | Suitable for | Watch for |
 |---|---|---|---|
@@ -1400,35 +1430,47 @@ Do not invent the KDF. \`key XOR device_id\` and \`SHA-256(master)\` truncated a
 | [[Secure element]] (separate chip) | Tamper-resistant package; private keys never exported | Device identity, high-value keys | The bus to it can be probed; pair the MCU and the element and authenticate the link |
 | RAM only | Lost at power-off | Session keys, derived keys | Clear after use; do not log |
 
-Hardware you will meet in this course: the ESP32 family holds flash-encryption keys in eFuse blocks. The MAX78000's header shows an AES engine with dedicated AES key registers, and the MSDK driver accepts 128-, 192- and 256-bit keys. The MSPM0L2228's peripheral list includes a \`KEYSTORECTL\` module alongside its AES engine, and TI's Customer Secure Code sets up the keystore during boot. TI's datasheet (SLASF94A, sections 8.20 and 8.21) says the AES engine takes 128-bit or 256-bit keys (not 192) and supports GCM, CCM, CBC and CTR, and that the keystore holds up to four AES keys, intended to be loaded during customer secure code so that the AES engine can use them without exposing them to later software. For how keys are loaded and locked on the MSPM0L2228, read the keystore chapter of its technical reference manual. For the MAX78000, what its key registers protect against is a datasheet question this course has not verified.`,
+Here's how that table maps onto the hardware you'll meet in this course.
+
+- **ESP32 family.** It holds flash-encryption keys in eFuse blocks.
+- **MAX78000.** Its header shows an AES engine with dedicated AES key registers, and the MSDK driver accepts 128-, 192- and 256-bit keys. What those key registers protect against is a datasheet question this course has not verified.
+- **MSPM0L2228.** Its peripheral list includes a \`KEYSTORECTL\` module alongside its AES engine, and TI's Customer Secure Code sets up the keystore during boot. TI's datasheet (SLASF94A, sections 8.20 and 8.21) says the AES engine takes 128-bit or 256-bit keys (not 192) and supports GCM, CCM, CBC and CTR. It also says the keystore holds up to four AES keys, which are intended to be loaded during customer secure code so that the AES engine can use them without exposing them to later software. For how keys are loaded and locked on the MSPM0L2228, read the keystore chapter of its technical reference manual.`,
 
     {
       t: 'callout',
       kind: 'decision',
       title: "Design decision: where the lock's pairing key lives",
-      md: "**Chosen:** a per-device key generated at provisioning, stored in the chip's hardware-protected key storage if it has one, otherwise in an encrypted partition whose key is in read-protected OTP. **Not a constant in the image:** fleet-wide exposure from one download. **Not plain external flash:** a clip-on programmer reads it in minutes. **A secure element?** It raises the bar against invasive attack and costs a part, a bus and factory pairing. The threat model decides: for an adversary with a week and one unit, the on-chip option with debug locked and per-device keys already limits the damage to that unit; if the stated adversary has a fault-injection or decapsulation capability and the asset justifies it, add the element.",
+      md: `**Chosen:** a per-device key generated at provisioning. It's stored in the chip's hardware-protected key storage if the chip has one, and otherwise in an encrypted partition whose key is in read-protected OTP.
+
+**Not a constant in the image:** that gives fleet-wide exposure from one download.
+
+**Not plain external flash:** a clip-on programmer reads it in minutes.
+
+**A secure element?** It raises the bar against invasive attack, and it costs a part, a bus and factory pairing. The threat model decides. For an adversary with a week and one unit, the on-chip option with debug locked and per-device keys already limits the damage to that unit. If the stated adversary has a fault-injection or decapsulation capability and the asset justifies it, add the element.`,
     },
 
     `## Provisioning at manufacture
 
-Provisioning is the moment keys enter devices, and it is done by a contract manufacturer on equipment you do not operate. Design it as a hostile-ish environment.
+**Provisioning** is the moment keys enter devices. It's done by a contract manufacturer, on equipment you don't operate. So design it as you would for a hostile-ish environment.
 
-1. **The factory gets as little as possible.** Signed firmware, public keys and digests. Not the signing key, not a master derivation secret.
+1. **The factory gets as little as possible.** It gets signed firmware, public keys and digests. It does not get the signing key or a master derivation secret.
 2. **Secrets are generated on the device where the chip allows**, and only the public half leaves.
-3. **Where secrets must be injected**, they come from an [[HSM]] or a provisioning service that issues one device's worth at a time, logs every issue against a serial number, and can be rate-limited and audited.
-4. **Irreversible steps come last and are scripted**: write keys, read back or verify by use, then burn read/write-protect bits, then lock debug.
+3. **Where secrets must be injected**, they come from an [[HSM]] or a provisioning service. That service issues one device's worth at a time, logs every issue against a serial number, and can be rate-limited and audited.
+4. **Irreversible steps come last and are scripted.** The order is: write keys, read back or verify by use, then burn read/write-protect bits, then lock debug.
 5. **Every unit's final state is read back and recorded.** A unit that fails any check is quarantined, not reworked by hand.
-6. **Factory test firmware and test keys do not ship.** The last station confirms the production image and production lifecycle state.`,
+6. **Factory test firmware and test keys do not ship.** The last station confirms the production image and the production lifecycle state.`,
 
-    `## Rotation and revocation
+    `## Rotation and revocation: planning for the day a key leaks
 
-Assume a key will leak or an algorithm will weaken during the product's life, and decide now what you would do.
+Assume that during the product's life a key will leak or an algorithm will weaken, and decide now what you would do about it.
 
-- **Rotation** is planned replacement. Session keys rotate every connection. Device identity certificates can be reissued over an authenticated channel. A storage key is hard to rotate because data must be re-encrypted, so keep its scope small.
-- **Revocation** makes a key permanently unacceptable. For firmware signing this needs hardware support planned from day one: several key-digest slots in OTP with a revoke bit per slot, so a signed update can retire a compromised key and move the fleet to the next. A device with a single digest slot and no revocation has exactly one signing key for life. Both kinds exist in one product family: per the ESP-IDF Secure Boot V2 guide, the ESP32 at chip revision v3.0 holds one key digest with no revocation, while chips such as the ESP32-S3 and ESP32-C3 hold up to three with a revoke eFuse each, and their unused slots must be revoked before the device leaves the factory so that nobody can add a key later.
-- **Anti-rollback** (lesson 6) is part of revocation: after moving to a new key, old images signed by the old key must not be reinstallable.
+- **Rotation** is planned replacement. Session keys rotate on every connection. Device identity certificates can be reissued over an authenticated channel. A storage key is hard to rotate, because the data has to be re-encrypted, so keep its scope small.
+- **Revocation** makes a key permanently unacceptable. For firmware signing, this needs hardware support that you plan from day one: several key-digest slots in OTP with a revoke bit per slot. With those, a signed update can retire a compromised key and move the fleet to the next one. A device with a single digest slot and no revocation has exactly one signing key for life.
+- **Anti-rollback** (lesson 6) is part of revocation. After you move to a new key, old images signed by the old key must not be reinstallable.
 
-Write the procedure down before you need it: who decides, how the new key is authorised, how devices learn of it, and what happens to devices that are offline for a year.`,
+You can find both kinds of hardware in one product family. According to the ESP-IDF Secure Boot V2 guide, the ESP32 at chip revision v3.0 holds one key digest with no revocation. Chips such as the ESP32-S3 and ESP32-C3 hold up to three, with a revoke eFuse each, and their unused slots must be revoked before the device leaves the factory so that nobody can add a key later.
+
+Write the procedure down before you need it. It should say who decides, how the new key is authorised, how devices learn of it, and what happens to devices that are offline for a year.`,
 
     `## What must never be in source control or a firmware image
 
@@ -1438,24 +1480,26 @@ Write the procedure down before you need it: who decides, how the new key is aut
 - A per-device secret pasted into a header "temporarily".
 - Debug or factory unlock passwords.
 
-A secret that has been committed is compromised, even if a later commit deletes it, because history keeps it and clones exist. The response is to rotate the key, not to rewrite history and hope.
+Once a secret has been committed, it's compromised, even if a later commit deletes it. History keeps it, and clones exist. The response is to rotate the key. Rewriting history and hoping is not a response.
 
-In course and competition work the same rule applies in miniature. The eCTF reference designs generate deployment secrets with a host tool at build time and inject them into the build (the 2026 flow runs a script that turns a secrets file into a C header before \`make\`). That is acceptable there because the "factory" is the build. Keep the generated secrets file out of the repository.`,
+The same rule applies in miniature to course and competition work. The eCTF reference designs generate deployment secrets with a host tool at build time and inject them into the build (the 2026 flow runs a script that turns a secrets file into a C header before \`make\`). That's acceptable there, because the "factory" is the build. Keep the generated secrets file out of the repository.`,
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: one signing key for development and production',
-      md: 'Developers need to sign builds dozens of times a day, so the key ends up on laptops, in CI variables and in chat messages. If production devices accept that key, the production trust anchor is effectively public. Use separate keys: a development key that only development-provisioned boards trust, and a production key that exists only in the release signing system. Add a test that a production unit refuses a development-signed image.',
+      md: `Developers need to sign builds dozens of times a day, so the key ends up on laptops, in CI variables and in chat messages. If production devices accept that key, the production trust anchor is effectively public. Use separate keys: a development key that only development-provisioned boards trust, and a production key that exists only in the release signing system. Then add a test that a production unit refuses a development-signed image.`,
     },
 
     `## How you detect key-handling problems
 
-- **Scan the repository and its history** for key material: PEM headers, long hex or base64 constants, files named like keys. Run a secret scanner in CI so new ones are caught at commit time.
+Each of these checks is something you can run on your own repository, your own release, and development units you own.
+
+- **Scan the repository and its history** for key material: PEM headers, long hex or base64 constants, files named like keys. Run a secret scanner in CI so that new ones are caught at commit time.
 - **Scan the release binary.** Search for the byte patterns of known test keys, for PEM strings, and for high-entropy blocks of key-like length in data sections. Any private key or symmetric key in the image is a finding.
-- **Compare two devices.** Dump the non-code storage of two units (development units you own). Per-device secrets should differ; identical secret-looking blocks suggest a shared key.
+- **Compare two devices.** Dump the non-code storage of two units (development units you own). Per-device secrets should differ, so identical secret-looking blocks suggest a shared key.
 - **Trace each key in the inventory** to its storage location and its protection bits, and read those bits back on a production-configured unit.
-- **Review the factory flow** for what the line PC holds, and what a person with access to it could copy.`,
+- **Review the factory flow.** Ask what the line PC holds, and what a person with access to it could copy.`,
 
     {
       t: 'exercise',
@@ -1463,10 +1507,10 @@ In course and competition work the same rule applies in miniature. The eCTF refe
 
 Produce the key inventory: for each key give its type, where the secret part lives, how it gets there, and the plan if it leaks. Then name the single most damaging thing a compromised factory PC could do in your design.`,
       hints: [
-        'There are at least three keys: one for firmware, one for identity, one for storage.',
-        'For identity, can the private key be created where it will be used?',
-        'For firmware signing, plan for the day the key leaks: what must already be in the hardware?',
-        'For the factory question, list what the PC holds and what it can ask other systems to do.',
+        `You need at least three keys: one for firmware, one for identity, one for storage.`,
+        `For identity, could the private key be created in the place where it will be used?`,
+        `For firmware signing, plan for the day the key leaks. What must already be in the hardware for you to recover?`,
+        `For the factory question, list what the PC holds and what it can ask other systems to do.`,
       ],
       solution: `**Inventory**
 
@@ -1478,18 +1522,35 @@ Produce the key inventory: for each key give its type, where the secret part liv
 | Storage key | Symmetric, per device | On the device, read-protected OTP or key store | Generated on the device from its TRNG | That device's stored credentials are exposed; customer changes Wi-Fi password |
 | Session keys | Symmetric | RAM | Key agreement per connection | One session |
 
-**Factory PC compromise.** In this design the PC holds no private or master keys. The worst it can do is get certificates issued for public keys that did not come from real devices (creating fake identities), or provision units with the wrong digests. Mitigations: the certificate service rate-limits and logs issuance per serial number, and digest values are checked by read-back against a signed manifest. Compare with the original design, where the factory image contained the fleet key.`,
+**Factory PC compromise.** In this design the PC holds no private keys and no master keys. So what is the worst it can do? It can get certificates issued for public keys that didn't come from real devices, which creates fake identities. Or it can provision units with the wrong digests.
+
+Both have mitigations. The certificate service rate-limits issuance and logs it per serial number, and the digest values are checked by read-back against a signed manifest. Compare that with the original design, where the factory image contained the fleet key.`,
     },
 
-    `## Harder application: a key ceremony on paper
+    `## A harder case: a key ceremony on paper
 
-Write a one-page procedure for generating the production release signing key for a five-person company. It must answer: where the key is generated; how many people must be present; where backups are and who can reach them; how a build gets signed (who requests, who approves, what is logged); how you would prove afterwards that no unsigned-off image was ever signed; and what happens when the person who set it up leaves. There is no single right answer. A good one has no step where one person alone, or one stolen laptop, is enough to sign firmware.`,
+A **key ceremony** is the written procedure for creating an important key. Write a one-page one for generating the production release signing key at a five-person company. It must answer these questions:
+
+- Where is the key generated?
+- How many people must be present?
+- Where are the backups, and who can reach them?
+- How does a build get signed: who requests, who approves, and what is logged?
+- How would you prove afterwards that no unsigned-off image was ever signed?
+- What happens when the person who set it up leaves?
+
+There's no single right answer. A good one has no step where one person alone, or one stolen laptop, is enough to sign firmware.`,
 
     {
       t: 'callout',
       kind: 'security',
       title: 'Verification for key management',
-      md: "1. A production unit refuses an image signed with the development key. 2. Two units' device secrets differ. 3. The release binary and the repository contain no secret key material (automated scan in CI and at release). 4. Read-protect and write-protect bits for key storage read back as set on every unit. 5. A dry run of the revocation procedure has been performed on development units: revoke slot 0, confirm images signed with key 0 are refused and images signed with key 1 boot.",
+      md: `These five checks tell you whether the plan in this lesson is what the product really does.
+
+1. A production unit refuses an image signed with the development key.
+2. The device secrets of two units differ.
+3. The release binary and the repository contain no secret key material (an automated scan runs in CI and at release).
+4. The read-protect and write-protect bits for key storage read back as set on every unit.
+5. A dry run of the revocation procedure has been performed on development units: revoke slot 0, then confirm that images signed with key 0 are refused and images signed with key 1 boot.`,
     },
   ],
   quiz: [
@@ -1500,15 +1561,15 @@ Write a one-page procedure for generating the production release signing key for
         {
           t: 'Extracting the secrets of one device then compromises only that device',
           ok: true,
-          why: 'It caps the damage of a successful physical attack at one unit, which changes the economics for an adversary who can buy one.',
+          why: `It caps the damage of a successful physical attack at one unit. That changes the economics for an adversary who can buy one.`,
         },
         {
           t: 'Per-device keys can be longer than a shared key, so each is stronger',
-          why: 'Key length is independent of whether keys are shared. The benefit is isolation, not strength.',
+          why: `Key length has nothing to do with whether keys are shared. What you gain from per-device keys is isolation, and strength stays the same.`,
         },
         {
           t: 'It removes the need to protect the key in storage',
-          why: "A per-device key still needs protection: it is that device's whole identity or data confidentiality.",
+          why: `A per-device key still needs protecting. It is that device's whole identity, or the confidentiality of all its data.`,
         },
       ],
     },
@@ -1519,15 +1580,15 @@ Write a one-page procedure for generating the production release signing key for
         {
           t: 'Only in a protected back-end system such as an HSM',
           ok: true,
-          why: 'The master can generate every device key. Its presence on any single device would undo the isolation that derivation is meant to give.',
+          why: `The master can generate every device key. If it were present on any single device, it would undo the isolation that derivation is meant to give.`,
         },
         {
           t: "In each device's OTP, so the device can re-derive its key after a factory reset",
-          why: 'OTP on a device the adversary owns is reachable with enough effort, and what they would find is the fleet secret.',
+          why: `OTP on a device the adversary owns can be reached with enough effort, and what they would find there is the fleet secret.`,
         },
         {
           t: 'In the firmware image, obfuscated with XOR',
-          why: 'Obfuscation delays a reader by minutes. The image is available to anyone with a device or a download link.',
+          why: `Obfuscation delays a reader by minutes. And the image is available to anyone with a device or a download link.`,
         },
       ],
     },
@@ -1538,15 +1599,15 @@ Write a one-page procedure for generating the production release signing key for
         {
           t: 'The product has one firmware signing key for life, so custody of that key matters even more',
           ok: true,
-          why: 'With no second slot, a leaked signing key cannot be retired on fielded units. The risk has to be managed by custody of the key rather than by rotation.',
+          why: `With no second slot, you can't retire a leaked signing key on units in the field. You have to manage the risk through custody of the key, because rotation isn't available.`,
         },
         {
           t: 'The key can still be rotated: a signed firmware update can carry the new public key to each device',
-          why: 'An update can change code and data in flash, but the anchor that the ROM checks the bootloader against is in OTP and cannot be rewritten.',
+          why: `An update can change code and data in flash. But the anchor that the ROM checks the bootloader against is in OTP, and that can't be rewritten.`,
         },
         {
           t: 'The device cannot use secure boot',
-          why: 'One slot is enough to run secure boot. What is missing is the ability to change keys later.',
+          why: `One slot is enough to run secure boot. What's missing is the ability to change keys later.`,
         },
       ],
     },
@@ -1557,15 +1618,15 @@ Write a one-page procedure for generating the production release signing key for
         {
           t: 'No. It is still in history and in every clone',
           ok: true,
-          why: 'Version control keeps every past state. Deleting a file changes only the latest tree.',
+          why: `Version control keeps every past state. Deleting a file changes only the latest tree.`,
         },
         {
           t: 'Yes, because the current tree no longer contains it and builds never read old commits',
-          why: 'Anyone with a clone or access to history can still retrieve it. The latest tree is not the only thing that exists.',
+          why: `Anyone with a clone, or with access to history, can still retrieve it. The latest tree isn't the only thing that exists.`,
         },
         {
           t: 'Yes, if the repository is private',
-          why: 'Private repositories are read by contractors, CI systems and laptops that get lost. A signing key should never depend on repository access control.',
+          why: `Private repositories are read by contractors, by CI systems and on laptops that get lost. A signing key should never depend on repository access control.`,
         },
       ],
     },
@@ -1576,15 +1637,15 @@ Write a one-page procedure for generating the production release signing key for
         {
           t: 'Signed firmware images and the public-key digests to burn, since both are public material',
           ok: true,
-          why: 'These are public material. Their disclosure gives no ability to sign or to derive device secrets.',
+          why: `These are public material. If they're disclosed, nobody gains the ability to sign or to derive device secrets.`,
         },
         {
           t: 'The release signing private key, so the factory can sign the final image',
-          why: 'Signing belongs in the release pipeline. A key on a factory PC is a key in an environment you do not control.',
+          why: `Signing belongs in the release pipeline. A key on a factory PC is a key in an environment you don't control.`,
         },
         {
           t: 'The master derivation secret, so the station can compute each device key',
-          why: "The station would then hold the ability to compute every device's key. Issue per-device values from a service instead.",
+          why: `The station would then be able to compute every device's key. Issue per-device values from a service instead.`,
         },
       ],
     },
@@ -1595,15 +1656,15 @@ Write a one-page procedure for generating the production release signing key for
         {
           t: 'Each use is an exposure; rare use keeps the frequently used keys replaceable',
           ok: true,
-          why: "The root's only job is to authorise the next level. Day-to-day signing by lower keys means a compromise there is recoverable.",
+          why: `The root's only job is to authorise the next level. Lower keys do the day-to-day signing, so a compromise there can be recovered from.`,
         },
         {
           t: 'Asymmetric keys wear out after a number of signatures',
-          why: 'Keys do not wear out with use. The concern is exposure of the environment in which the key is used.',
+          why: `Keys don't wear out with use. The concern is the exposure of the environment where the key gets used.`,
         },
         {
           t: 'Root signatures use larger keys and take much longer to verify on the device',
-          why: "Verification time depends on the algorithm and key size, not on the key's position in the hierarchy.",
+          why: `Verification time depends on the algorithm and the key size. Where the key sits in the hierarchy doesn't affect it.`,
         },
       ],
     },

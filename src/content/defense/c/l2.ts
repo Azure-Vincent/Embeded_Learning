@@ -25,24 +25,34 @@ export default {
   title: 'Secure channels for constrained devices',
   minutes: 55,
   summary:
-    'What TLS and DTLS actually guarantee, how a device checks who it is talking to, and the handful of configuration failures that turn an encrypted link into an open one.',
+    "We look at what TLS and DTLS guarantee, how a device checks who it's talking to, and the handful of configuration failures that turn an encrypted link into an open one.",
   skills: ['def-c-channel-requirements', 'def-c-tls-review', 'def-c-device-identity'],
   blocks: [
     `## Why encryption alone does not make a channel secure
 
-A secure channel lets a device and a server exchange data across a network that neither controls, such as a Wi-Fi access point, an internet path or a DNS resolver run by someone else. TLS and DTLS are the standard protocols for it, and most connected embedded products use one of them for telemetry, configuration and firmware download. The protocols are sound. The failures that reach the field come from how the device is configured, and the most common one is that the device encrypts its traffic without checking who is at the other end.
+A device and its server usually talk across a network that neither of them controls: a Wi-Fi access point, an internet path, a DNS resolver run by someone else. A **secure channel** is what lets them exchange data across that network safely.
 
-For example, a fleet of 20 000 environmental sensors posts readings to a server over TLS and fetches configuration from it. The boards have no battery-backed clock and start with the year set to 1970, so during bring-up the handshake fails with "certificate not yet valid". Setting the TLS library's verification mode to "none" makes the handshake succeed, and a capture then shows encrypted records. If that setting ships, a party that controls a Wi-Fi access point or a DNS answer between a sensor and the server can read and change everything the sensor sends and receives, although the traffic is encrypted. The next section explains why.`,
+TLS and DTLS are the standard protocols for it. Most connected embedded products use one of them for telemetry, configuration and firmware download.
+
+The protocols are sound. The failures that reach the field come from how the device is configured. The most common one is that the device encrypts its traffic without checking who is at the other end.
+
+Let's see how that happens. A fleet of 20 000 environmental sensors posts readings to a server over TLS and fetches configuration from it. The boards have no battery-backed clock and start with the year set to 1970. So during bring-up, the handshake fails with "certificate not yet valid".
+
+Setting the TLS library's verification mode to "none" makes the handshake succeed, and a capture then shows encrypted records. It looks fixed.
+
+Now suppose that setting ships. A party that controls a Wi-Fi access point, or a DNS answer, between a sensor and the server can read and change everything the sensor sends and receives, even though the traffic is encrypted. How can that be? The next section explains it.`,
     {
       t: 'callout',
       kind: 'sim',
       md:
         SCOPE +
-        ` Library calls shown here are written against the libraries' documentation and were not run on a board.`,
+        ` The library calls shown here are written against the libraries' documentation and were not run on a board.`,
     },
     `## What a secure channel must provide
 
-A secure channel is a connection over an untrusted network that behaves, for the two endpoints, as if nobody else were on the wire. It is made of the building blocks from the cryptographic building blocks lesson in Embedded Security. Each property answers one thing a party on the path could otherwise do.
+A secure channel is a connection over an untrusted network that behaves, for the two endpoints, as if nobody else were on the wire. It's made of the pieces you met in the cryptographic building blocks lesson in Embedded Security.
+
+It has several properties, and each one answers one thing a party on the path could otherwise do. Read the table row by row with that in mind.
 
 | Property | Without it, a party on the path can | Typical mechanism |
 |---|---|---|
@@ -52,23 +62,29 @@ A secure channel is a connection over an untrusted network that behaves, for the
 | **Freshness** | replay old records or a whole old session | per-record sequence numbers; fresh random values from both sides mixed into the session keys |
 | **Forward secrecy** (optional) | record traffic now, obtain a long-term key later, and decrypt the recording | ephemeral key agreement, with the ephemeral secrets erased after use |
 
-Peer authentication is the property the sensor fleet in the example gave up by disabling verification, and it is the one the others depend on. Encryption protects data between the device and *whoever completed the handshake*. If the device does not check who that is, the party on the path completes one handshake with the device and a second with the real server, and reads and rewrites everything in between while both captures show encrypted records. "The traffic is encrypted" is therefore not an answer to the question of what a party on the path can do.
+**Peer authentication** is the property the sensor fleet gave up when it disabled verification, and it's the one the others depend on. Here's why.
 
-[[Forward secrecy]] deserves a sentence of its own for embedded devices, because the physical tampering lesson showed that a device's long-term key may eventually be extracted. With forward secrecy, extracting it does not open previously recorded sessions.
+Encryption protects data between the device and *whoever completed the handshake*. If the device doesn't check who that is, the party on the path completes one handshake with the device and a second one with the real server. It then reads and rewrites everything in between, while both captures show encrypted records.
 
-## TLS and DTLS at concept level
+So "the traffic is encrypted" doesn't answer the question of what a party on the path can do.
 
-TLS (Transport Layer Security) provides this channel over a reliable byte stream such as TCP. It has two parts, and keeping them apart makes every later failure easier to place.
+[[Forward secrecy]] deserves a sentence of its own for embedded devices. The physical tampering lesson showed that a device's long-term key may eventually be extracted. With forward secrecy, extracting it doesn't open previously recorded sessions.
 
-**The handshake authenticates and agrees keys.** In TLS 1.3 (RFC 8446):
+## How TLS and DTLS work, at concept level
+
+TLS (Transport Layer Security) provides this channel over a reliable byte stream such as TCP. It has two parts. Keep them apart in your head, because that makes every later failure easier to place.
+
+**The first part is the handshake, which authenticates the peer and agrees keys.** In TLS 1.3 (RFC 8446) it goes like this:
 
 1. The client sends a random value, the algorithms it supports and an ephemeral ECDH public share.
-2. The server replies with its own random value and share. Both sides now derive the same secret, which nobody watching can compute. From here on the handshake is encrypted.
+2. The server replies with its own random value and share. Both sides can now derive the same secret, which nobody watching can compute. From here on the handshake is encrypted.
 3. The server sends its certificate chain and a **signature over the transcript** of everything exchanged so far, made with the private key that belongs to the certificate. This is the proof of identity: only the holder of that key can sign *this* handshake, with these fresh random values.
 4. If the server asked for it, the client sends its own certificate and transcript signature. This is mutual authentication.
-5. Both sides send a "Finished" MAC over the whole transcript. If anyone altered a handshake message, for example to remove strong algorithms from the client's list, the transcripts differ and the handshake fails. That is the defence against the downgrade attack of the Replay lesson.
+5. Both sides send a "Finished" MAC over the whole transcript. Suppose someone altered a handshake message, for example to remove strong algorithms from the client's list. Then the two transcripts differ and the handshake fails. That's the defence against the downgrade attack from the Replay lesson.
 
-**The record layer protects data.** After the handshake, application data is cut into records. Each is encrypted and authenticated with an AEAD cipher under keys derived from the handshake, with a nonce built from a per-direction sequence number. A dropped, repeated, reordered or modified record fails authentication and the connection is closed.`,
+**The second part is the record layer, which protects the data.** After the handshake, application data is cut into records. Each record is encrypted and authenticated with an AEAD cipher, under keys derived from the handshake, with a nonce built from a per-direction sequence number. A dropped, repeated, reordered or modified record fails authentication, and the connection is closed.
+
+The diagram shows the same sequence as messages between the two ends.`,
     {
       t: 'ascii',
       text: String.raw`  Device (client)                                          Server
@@ -84,54 +100,70 @@ TLS (Transport Layer Security) provides this channel over a reliable byte stream
      |-- Finished ---------------------------------------------->|
      |<======= application data in AEAD-protected records ======>|`,
       caption:
-        'TLS 1.3 handshake with certificate authentication, simplified. Message details and optional extensions are in RFC 8446.',
+        'The TLS 1.3 handshake with certificate authentication, simplified. For the message details and the optional extensions, see RFC 8446.',
     },
-    `[[DTLS]] (Datagram TLS, RFC 9147 for version 1.3 and RFC 6347 for 1.2) gives the same guarantees over UDP, which constrained devices often use with CoAP. Datagrams can be lost, duplicated and reordered, so DTLS changes what TLS could leave to TCP:
+    `What about devices that use UDP? [[DTLS]] (Datagram TLS, RFC 9147 for version 1.3 and RFC 6347 for 1.2) gives the same guarantees over UDP, which constrained devices often use with CoAP.
 
-- records carry an explicit sequence number, and the receiver keeps a sliding **replay window** so that a late record is accepted once and a duplicate is dropped, without tearing down the connection;
+Datagrams can be lost, duplicated and reordered. TLS could leave those problems to TCP, so DTLS has to handle them itself:
+
+- records carry an explicit sequence number, and the receiver keeps a sliding **replay window**, so that a late record is accepted once and a duplicate is dropped, without tearing down the connection;
 - handshake messages have their own retransmission timers;
-- the server can demand that the client echo a **cookie** before it commits memory or CPU, so that a forged source address cannot make it do expensive work or send a large reply to a victim.
+- the server can demand that the client echo a **cookie** before it commits memory or CPU, so that a forged source address can't make it do expensive work or send a large reply to a victim.
 
-The security reasoning in the rest of this lesson applies to both.
+The security reasoning in the rest of this lesson applies to both protocols.
 
 ## Certificates and the chain to a trust anchor
 
-A certificate (X.509, profiled for the Internet in RFC 5280) is a signed statement: "this public key belongs to this name, from this date to that date", signed by an issuer. The issuer's own key is certified by another certificate, and so on up to a **root** that is not verified by anything else. The verifier has to already hold the root. On a device that copy is the [[Trust anchor]] for the channel, exactly as the key digest in ROM or eFuse is the trust anchor for secure boot.
+Step 3 of the handshake had the server send a certificate chain. Let's look at what that is and what the device has to do with it.
 
-To accept a server, the device checks four things. Missing any one of them reopens the channel.
+A **certificate** (X.509, profiled for the Internet in RFC 5280) is a signed statement: "this public key belongs to this name, from this date to that date", signed by an issuer. The issuer's own key is certified by another certificate, and so on up to a **root** that isn't verified by anything else.
 
-1. **Chain.** Each certificate's signature verifies under the public key of the one above it, ending at an anchor in the device's store. Intermediates must be marked as allowed to issue certificates; libraries check this, provided you do not bypass them.
+Since nothing vouches for the root, the verifier has to hold it already. On a device, that stored copy is the [[Trust anchor]] for the channel, exactly as the key digest in ROM or eFuse is the trust anchor for secure boot.
+
+To accept a server, the device checks four things. If it misses any one of them, the channel is open again.
+
+1. **Chain.** Each certificate's signature verifies under the public key of the one above it, ending at an anchor in the device's store. Intermediates must be marked as allowed to issue certificates. Libraries check this, provided you don't bypass them.
 2. **Validity period.** The current time lies between \`notBefore\` and \`notAfter\`.
 3. **Name.** The name the device *intended* to reach appears in the certificate (RFC 9525 describes the matching rules). The chain only shows that *some* name was certified by the anchor.
-4. **Possession.** The transcript signature verifies under the certificate's public key. A certificate is public; only this step shows the peer holds the private key.
+4. **Possession.** The transcript signature verifies under the certificate's public key. A certificate is public, so only this step shows that the peer holds the private key.
 
 ### Which anchors to store
 
-A device that talks to one service operated by its maker does not need the hundred-odd public roots a browser carries. Storing only the private CA (or the one public root) that issues the service's certificates is smaller and removes every other CA from the set of parties that could issue a certificate the device accepts. The cost is operational: you must be able to replace the anchor before it expires or if it is compromised, through the signed update path, and the store itself must be integrity-protected (covered by secure boot, or in protected storage), because whoever can rewrite the anchor store chooses whom the device trusts.`,
+A device that talks to one service operated by its maker doesn't need the hundred-odd public roots a browser carries. You can store only the private CA (or the one public root) that issues the service's certificates.
+
+That's smaller. It also removes every other CA from the set of parties that could issue a certificate the device accepts.
+
+The cost is operational, and it has two parts. You must be able to replace the anchor before it expires, or if it's compromised, through the signed update path. And the store itself must be integrity-protected (covered by secure boot, or in protected storage), because whoever can rewrite the anchor store chooses whom the device trusts.`,
     {
       t: 'exercise',
       prompt: `A device stores one root certificate. A server presents a chain of two certificates: its own (the leaf) and one intermediate issued by that root. Counting only public-key signature verifications the device performs during a TLS 1.3 handshake with server authentication, **how many are there?**`,
       hints: [
-        'Which signature shows the leaf was issued by the intermediate, and which shows the intermediate was issued by the root?',
-        'The root is trusted because it is in the store, so its self-signature does not need checking.',
-        "A chain of valid certificates is public information. One more signature proves the peer holds the leaf's private key.",
+        'Walk up the chain. Which signature shows the leaf was issued by the intermediate, and which one shows the intermediate was issued by the root?',
+        "The root is trusted because it's in the store, so its self-signature doesn't need checking.",
+        "A chain of valid certificates is public information, so anyone could present it. One more signature proves the peer holds the leaf's private key.",
       ],
       answer: { type: 'number', value: 3, tol: 0 },
-      solution: `**Three.** (1) The intermediate's signature on the leaf, verified with the intermediate's public key. (2) The root's signature on the intermediate, verified with the stored root key. (3) The server's CertificateVerify signature over the handshake transcript, verified with the leaf's public key.
+      solution: `**Three.** Let's count them in order.
 
-This count is a design input: on a microcontroller without a public-key accelerator each verification takes noticeable time, which is one reason to keep chains short and to prefer elliptic-curve keys. Measure it on your target.`,
+1. The intermediate's signature on the leaf, verified with the intermediate's public key.
+2. The root's signature on the intermediate, verified with the stored root key.
+3. The server's CertificateVerify signature over the handshake transcript, verified with the leaf's public key.
+
+This count is a design input. On a microcontroller without a public-key accelerator, each verification takes noticeable time. That's one reason to keep chains short and to prefer elliptic-curve keys. Measure it on your target.`,
     },
     `## Mutual authentication with a per-device identity
 
-Server authentication tells the device it reached the right server. The server also needs to know *which device* connected, or anyone with the protocol documentation can post readings and fetch configuration as any sensor.
+Server authentication tells the device it reached the right server. That's half the job. The server also needs to know *which device* connected. Otherwise anyone with the protocol documentation can post readings and fetch configuration as any sensor.
 
-The strongest common form is a **client certificate**: each device has its own private key, generated on the device or inside a secure element so that it never exists anywhere else, and a certificate for the matching public key issued by the manufacturer's CA during provisioning (the key management lesson). The server verifies the chain and the transcript signature, then maps the certificate's subject to a device record. One extracted key is then worth one device, and that one certificate can be revoked on the server without touching the rest of the fleet.
+The strongest common form is a **client certificate**. Each device has its own private key, generated on the device or inside a secure element, so that it never exists anywhere else. During provisioning, the manufacturer's CA issues a certificate for the matching public key (the key management lesson).
 
-A weaker form sends a per-device token inside a server-authenticated TLS session. It is acceptable when the token is unique per device and stored as carefully as a key, and it fails completely if server verification is also broken, because the token is then handed to the wrong party.
+The server verifies the chain and the transcript signature, then maps the certificate's subject to a device record. Look at what that buys you: one extracted key is worth one device, and that one certificate can be revoked on the server without touching the rest of the fleet.
+
+A weaker form sends a per-device token inside a server-authenticated TLS session. It's acceptable when the token is unique per device and stored as carefully as a key. It fails completely if server verification is also broken, because the token is then handed to the wrong party.
 
 ## The failures that actually ship
 
-These are configuration and system-design errors. None of them requires a flaw in TLS.
+You now know what a correct channel checks. Here are the five ways products get it wrong. They are configuration and system-design errors, and none of them requires a flaw in TLS.
 
 | Failure | What the adversary on the path can do | How you detect it in review or test |
 |---|---|---|
@@ -143,34 +175,34 @@ These are configuration and system-design errors. None of them requires a flaw i
 
 ### Verification disabled, and no name check
 
-With Mbed TLS, the library used by ESP-IDF and many other embedded SDKs, the difference is a few lines:`,
+We'll start with the first two rows, because they sit next to each other in the code. With Mbed TLS, the library used by ESP-IDF and many other embedded SDKs, the difference between an open channel and a checked one is a few lines:`,
     code(MBEDTLS_CFG, 'reviewed', {
       caption:
-        'Mbed TLS client configuration fragment, written against the Mbed TLS API documentation; not compiled as a whole here. Context set-up, entropy seeding and error handling are omitted.',
+        'A fragment of Mbed TLS client configuration, written against the Mbed TLS API documentation. It was not compiled as a whole here. Context set-up, entropy seeding and error handling are left out.',
       explain: [
         {
           lines: '2',
-          md: 'With `MBEDTLS_SSL_VERIFY_NONE` the library does not validate the peer certificate. Key agreement and encryption still happen, with whoever answered.',
+          md: "With `MBEDTLS_SSL_VERIFY_NONE` the library doesn't validate the peer certificate. Key agreement and encryption still happen, with whoever answered.",
         },
         {
           lines: '5-6',
-          md: 'Verification is mandatory and is anchored in a store the firmware supplies. `trust_anchors` is a parsed certificate list held in flash covered by secure boot.',
+          md: 'Here verification is mandatory, and it is anchored in a store the firmware supplies. `trust_anchors` is a parsed certificate list held in flash that secure boot covers.',
         },
         {
           lines: '8-9',
-          md: "The device's own certificate and private key, sent if the server requests client authentication. If the key lives in a secure element, the library is given a handle that asks the element to sign instead of the key bytes.",
+          md: "This is the device's own certificate and private key, which are sent if the server requests client authentication. If the key lives in a secure element, the library gets a handle that asks the element to sign, and never sees the key bytes.",
         },
         {
           lines: '11-12',
-          md: 'Tells the library which name the certificate must contain. Historically, omitting this call left the name unchecked without any error. Check the behaviour of the version you ship.',
+          md: 'This call tells the library which name the certificate must contain. Historically, leaving it out left the name unchecked without any error. Check the behaviour of the version you ship.',
         },
         {
           lines: '14-15',
-          md: 'A failed handshake ends the connection attempt. Code that logs the error and proceeds to send data has reintroduced the first failure.',
+          md: 'A failed handshake ends the connection attempt. Code that logs the error and goes on to send data has brought the first failure back.',
         },
       ],
     }),
-    `ESP-IDF's \`esp_tls\` layer wraps the same checks; its configuration structure has explicit options to skip the common-name check and a Kconfig option that permits skipping server verification. Both are there for development. A release build should fail CI if either is set.`,
+    `ESP-IDF's \`esp_tls\` layer wraps the same checks. Its configuration structure has explicit options to skip the common-name check, and there's a Kconfig option that permits skipping server verification. Both are there for development. A release build should fail CI if either is set.`,
     {
       t: 'predict',
       q: "A device verifies the server's chain against a bundle of public root certificates and checks the validity period, but never tells the TLS library which hostname it expects. An adversary controls DNS on the local network and owns the domain `example.net`, for which a public CA has issued them a certificate. What happens when the device connects to `telemetry.vendor.example`?",
@@ -178,15 +210,15 @@ With Mbed TLS, the library used by ESP-IDF and many other embedded SDKs, the dif
         {
           t: "The adversary's certificate is accepted",
           ok: true,
-          why: 'The chain is genuine and ends at a root in the bundle, the dates are valid, and the adversary holds the private key. The only check that would notice the wrong name was not performed.',
+          why: 'Go through the checks that were made. The chain is genuine and ends at a root in the bundle, the dates are valid, and the adversary holds the private key. The one check that would notice the wrong name was never performed.',
         },
         {
           t: 'The handshake fails, because the certificate was issued for a different domain',
-          why: 'That failure is produced by the name comparison. If the library was never given a name, it has nothing to compare.',
+          why: 'That failure comes from the name comparison. If the library was never given a name, it has nothing to compare against.',
         },
         {
           t: 'The handshake fails, because public CAs do not issue certificates to attackers',
-          why: 'A CA certifies control of a domain. The adversary really does control their own domain, so issuance is legitimate.',
+          why: 'A CA certifies control of a domain. The adversary really does control their own domain, so the certificate was issued legitimately.',
         },
         {
           t: "The connection succeeds, but the adversary cannot read the data without the vendor's private key",
@@ -194,32 +226,32 @@ With Mbed TLS, the library used by ESP-IDF and many other embedded SDKs, the dif
         },
       ],
       reveal:
-        'A chain answers "is this certificate genuine?". Only the name check answers "is it the certificate of the party I meant to reach?". With a single private CA that issues only your server certificates, a missing name check is less immediately exploitable, and it is still a defect: any other certificate that CA ever issues becomes a valid server.',
+        'A chain answers the question "is this certificate genuine?". Only the name check answers "is it the certificate of the party I meant to reach?". What if you use a single private CA that issues only your server certificates? Then a missing name check is less immediately exploitable. It is still a defect, because any other certificate that CA ever issues becomes a valid server.',
     },
     `### No trusted time
 
-A microcontroller without a battery-backed clock starts at zero. The device needs the time to check certificates, and in many designs it gets the time from the network it has not yet authenticated. Options, from weakest to strongest:
+The third failure starts with a hardware fact: a microcontroller without a battery-backed clock starts at zero. The device needs the time to check certificates, and in many designs it gets the time from the network it hasn't yet authenticated. That's circular, so what are the options? Here they are, from weakest to strongest:
 
 - **Unauthenticated network time** (plain NTP or SNTP). Whoever is on the path chooses the device's clock, and can wind it back into the validity period of an old, compromised certificate.
 - **A time floor.** The device knows that real time is not earlier than its firmware build time, and not earlier than the last trusted time it saved to flash. A certificate that expired before the floor is certainly expired. This catches the worst case with no network at all.
 - **Authenticated time.** Take the time from a source that is itself authenticated: the server over the secure channel (accepting on the first connection only that the floor check passed), Network Time Security, or a battery-backed real-time clock set at manufacture.
 
-The function below implements the floor. Note the fourth outcome: it does not pretend an unchecked certificate is valid.`,
+The function below implements the floor. Notice that it has a fourth outcome: it doesn't pretend an unchecked certificate is valid.`,
     code(CERT_TIME, 'host-tested', {
       caption:
-        'Validity-period decision for a device that may not know the time. Compiled and run on the host with boundary tests.',
+        'The validity-period decision for a device that may not know the time. It was compiled and run on the host with boundary tests.',
       explain: [
         {
           lines: '20-24',
-          md: 'With a trusted clock this is the ordinary check. The boundaries are inclusive: a certificate is valid at exactly `notAfter`.',
+          md: 'With a trusted clock, this is the ordinary check. The boundaries are inclusive: a certificate is valid at exactly `notAfter`.',
         },
         {
           lines: '25-28',
-          md: 'Without a trusted clock the device still knows a lower bound on real time. If even the lower bound is past `notAfter`, the certificate has expired whatever the true time is.',
+          md: 'Without a trusted clock, the device still knows a lower bound on real time. If even that lower bound is past `notAfter`, the certificate has expired whatever the true time is.',
         },
         {
           lines: '29',
-          md: 'Otherwise the result is "unchecked", and policy decides. A reasonable policy: proceed far enough to obtain authenticated time from this server, then evaluate again before sending anything else. Never map this value to `CERT_TIME_VALID`.',
+          md: 'In every other case the result is "unchecked", and policy decides what happens. A reasonable policy is to proceed far enough to obtain authenticated time from this server, then evaluate again before sending anything else. Never map this value to `CERT_TIME_VALID`.',
         },
       ],
     }),
@@ -227,35 +259,51 @@ The function below implements the floor. Note the fourth outcome: it does not pr
       t: 'callout',
       kind: 'mistake',
       title: '"We will turn verification back on before release"',
-      md: `Verification is disabled during bring-up because something real is wrong: no clock, the wrong anchor in the image, a name mismatch with the staging server. Turning the check off hides that problem until the day it is turned back on, which is usually close to a deadline, at which point the fleet fails to connect and the check is disabled again. Fix the cause during bring-up: give staging a proper certificate from a test CA, put the test anchor in development builds only, implement the time floor. Add a release-build test that connects to a server with an untrusted certificate, an expired certificate and a wrong-name certificate and requires all three to fail.`,
+      md: `Verification gets disabled during bring-up because something real is wrong: no clock, the wrong anchor in the image, a name mismatch with the staging server.
+
+Turning the check off hides that problem until the day it's turned back on. That day is usually close to a deadline. The fleet then fails to connect, and the check is disabled again.
+
+Fix the cause during bring-up instead: give staging a proper certificate from a test CA, put the test anchor in development builds only, and implement the time floor.
+
+Then add a release-build test that connects to a server with an untrusted certificate, an expired certificate and a wrong-name certificate, and requires all three to fail.`,
     },
     `### One credential for the fleet, and weak entropy
 
-A key that is identical in every unit is a [[Hard-coded credential]]: extracting it from one device, which the debugging section showed is a matter of reading flash on an unprotected unit, yields the identity of all of them. Per-device keys are a manufacturing cost. They are the only arrangement in which a single compromised device can be revoked.
+The last two failures are about where keys and random numbers come from.
 
-Every random value in the handshake comes from the device's random number generator. If the generator is seeded from something predictable at first boot, such as a tick counter that has the same value on every unit a fixed time after reset, then ephemeral keys can be guessed and device keys generated at first power-up collide across the fleet. Seed the DRBG from the chip's hardware entropy source, and read the vendor's documentation for the conditions under which that source is valid. On ESP32 parts, for instance, Espressif documents that the hardware generator produces true random numbers only while the radio is enabled or a specific entropy source has been turned on. A check that is cheap to add: generate keys on a sample of units at end of line and confirm that no two public keys are equal.
+A key that is identical in every unit is a [[Hard-coded credential]]. The debugging section showed that extracting it from one device is a matter of reading flash on an unprotected unit, and that one extraction yields the identity of all of them. Per-device keys are a manufacturing cost. They're also the only arrangement in which a single compromised device can be revoked.
 
-## Pre-shared keys
+Now the random numbers. Every random value in the handshake comes from the device's random number generator. Suppose the generator is seeded from something predictable at first boot, such as a tick counter that has the same value on every unit a fixed time after reset. Then ephemeral keys can be guessed, and device keys generated at first power-up collide across the fleet.
 
-TLS and DTLS can authenticate with a symmetric [[Pre-shared key (PSK)]] in place of certificates (RFC 4279 for TLS 1.2; built into TLS 1.3). The client names an identity, and both sides prove knowledge of the key for it. There is no chain to parse and no public-key signature, which removes most of the code and time cost.`,
+So seed the DRBG from the chip's hardware entropy source, and read the vendor's documentation for the conditions under which that source is valid. On ESP32 parts, for instance, Espressif documents that the hardware generator produces true random numbers only while the radio is enabled or a specific entropy source has been turned on.
+
+There's a check that is cheap to add: generate keys on a sample of units at end of line and confirm that no two public keys are equal.
+
+## Pre-shared keys: authentication without certificates
+
+Certificates cost code and time. Is there a lighter way to authenticate? TLS and DTLS can authenticate with a symmetric [[Pre-shared key (PSK)]] in place of certificates (RFC 4279 for TLS 1.2; built into TLS 1.3).
+
+The client names an identity, and both sides prove they know the key for it. There's no chain to parse and no public-key signature, which removes most of the code and time cost.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Certificates or pre-shared keys?',
-      md: `PSK is reasonable when **all** of these hold: every device has its own key; the key is full-strength random (128 bits or more from a real entropy source, never a passphrase); it is provisioned at manufacture and stored like any other device key; and the server side is one party that you operate.
+      md: `PSK is reasonable when **all** of these hold: every device has its own key; the key is full-strength random (128 bits or more from a real entropy source, never a passphrase); it's provisioned at manufacture and stored like any other device key; and the server side is one party that you operate.
 
 Know what you accept in exchange:
 
-- The server must store every device's key, so the server database is as sensitive as all the devices together. With certificates the server stores only public information.
+- The server must store every device's key, so the server database is as sensitive as all the devices together. With certificates, the server stores only public information.
 - A PSK shared by the fleet is the fleet-wide credential failure in its purest form.
 - A human-chosen PSK can be guessed offline from one recorded handshake.
-- A PSK mode *without* ephemeral key agreement has no forward secrecy: extract the key from the device later and recorded sessions open. Both TLS 1.2 and 1.3 offer PSK combined with ECDHE, which restores it at the cost of the key-agreement computation.
+- A PSK mode *without* ephemeral key agreement has no forward secrecy: extract the key from the device later, and recorded sessions open. Both TLS 1.2 and 1.3 offer PSK combined with ECDHE, which restores forward secrecy at the cost of the key-agreement computation.
 
-Choose certificates when third parties must verify devices, when you need revocation without touching a secret database, or when the device already has the flash and time budget. Choose per-device PSK with ECDHE for the smallest devices talking to your own back end. RFC 7925 gives TLS and DTLS profiles for constrained devices covering both.`,
+So which should you pick? Choose certificates when third parties must verify devices, when you need revocation without touching a secret database, or when the device already has the flash and time budget. Choose per-device PSK with ECDHE for the smallest devices talking to your own back end. RFC 7925 gives TLS and DTLS profiles for constrained devices that cover both.`,
     },
-    `## Cost on a small microcontroller
+    `## What a secure channel costs on a small microcontroller
 
-A secure channel competes for the same RAM, flash and energy as the product's function, and designs that ignore the cost end up with the shortcuts above. Budget for four things and **measure each on your target**; the figures vary by an order of magnitude with library configuration, key type and whether the chip has cryptographic accelerators.
+A secure channel competes for the same RAM, flash and energy as the product's function. Designs that ignore the cost end up with the shortcuts above.
+
+Budget for four things and **measure each on your target**. The figures vary by an order of magnitude with library configuration, key type and whether the chip has cryptographic accelerators. For each cost, the table shows where it comes from and which levers you have.
 
 | Cost | Where it comes from | Levers |
 |---|---|---|
@@ -264,24 +312,29 @@ A secure channel competes for the same RAM, flash and energy as the product's fu
 | **Flash** | The library, enabled algorithms, the trust-anchor store | Enable only the protocol versions and cipher suites the server uses; one anchor instead of a public bundle |
 | **Handshake time and energy** | Public-key operations, and radio-on time while waiting | Hardware acceleration; session resumption so that a reconnect skips the certificate exchange; keeping a connection open versus reconnecting, compared for your duty cycle |
 
-A device that wakes once an hour on a battery pays the handshake every time unless it resumes a session. A resumed session reuses keys derived from the earlier one, so decide how long tickets live and where they are stored with the same care as any key.
+Take the last row and a battery device as an example. A device that wakes once an hour on a battery pays for the handshake every time, unless it resumes a session. A resumed session reuses keys derived from the earlier one. So decide how long tickets live and where they're stored with the same care as any key.
 
-If the budget truly cannot hold TLS or DTLS, the alternative is an application-layer design built from an AEAD, a per-device key and a counter, as in the Replay lesson. That is a real engineering option, and it means you now own every property in the table at the top of this lesson, including the ones a standard protocol had already solved.
+What if the budget truly can't hold TLS or DTLS? The alternative is an application-layer design built from an AEAD, a per-device key and a counter, as in the Replay lesson. That's a real engineering option. It also means you now own every property in the table at the top of this lesson, including the ones a standard protocol had already solved.
 
 ## Verifying the channel
 
-On your own device and test network:
+A channel that connects proves very little, because the broken configurations connect too. The useful tests are the ones where connecting is the failure. On your own device and test network, check these:
 
 - **Negative tests in CI**: untrusted issuer, expired certificate, not-yet-valid certificate, wrong name, and a server that offers only an old protocol version. Each must fail to connect.
 - **Fleet uniqueness**: two units have different keys and certificates.
 - **Capture**: a packet capture of a session shows no application data in the clear, and shows the protocol version and cipher suite you intended.
 - **Server side**: a client without a certificate, or with a certificate from another CA, is refused.
 
-## Harder application
+## A harder case: an offline controller and a commissioning tool
 
-Given: a handheld commissioning tool connects to installed controllers over the building's Ethernet. The controllers have no internet access, no real-time clock, and are installed for fifteen years. The proposed design is TLS with a server certificate on each controller, issued by the manufacturer's CA with a two-year validity, and the tool verifying it.
+Here's a design to work through yourself. A handheld commissioning tool connects to installed controllers over the building's Ethernet. The controllers have no internet access and no real-time clock, and they're installed for fifteen years. The proposed design is TLS with a server certificate on each controller, issued by the manufacturer's CA with a two-year validity, and the tool verifying it.
 
-Work through the design: (a) which side is the TLS server and what name does the tool check, given that controllers are addressed by IP; (b) what happens in year three, and three ways to handle certificate lifetime on a device that is offline for its whole life; (c) how the *controller* authenticates the *tool*, and what limits the damage if one tool is stolen; (d) which of the five shipping failures this design is most likely to fall into under schedule pressure, and the test that would catch it.`,
+Work through the design in four parts:
+
+- (a) Which side is the TLS server, and what name does the tool check, given that controllers are addressed by IP?
+- (b) What happens in year three? Give three ways to handle certificate lifetime on a device that is offline for its whole life.
+- (c) How does the *controller* authenticate the *tool*, and what limits the damage if one tool is stolen?
+- (d) Which of the five shipping failures is this design most likely to fall into under schedule pressure, and what test would catch it?`,
     {
       t: 'refs',
       items: [
@@ -333,19 +386,19 @@ Work through the design: (a) which side is the TLS server and what name does the
         {
           t: 'Any assurance about who holds the other end of the session keys',
           ok: true,
-          why: 'Encryption and integrity are real, but they bind the device to whoever answered, which may be a relay on the path.',
+          why: 'The encryption and integrity are real. But they bind the device to whoever answered, and that may be a relay sitting on the path.',
         },
         {
           t: 'Confidentiality, because without verification the records are sent unencrypted',
-          why: 'Key agreement and record encryption still run. The capture really does show ciphertext; the question is who can decrypt it.',
+          why: 'Key agreement and record encryption still run, and the capture really does show ciphertext. The open question is who is able to decrypt it.',
         },
         {
           t: 'Integrity, because the AEAD tag is only computed when a certificate is verified',
-          why: 'Record protection does not depend on the verification mode. Every record still carries a tag under the session key.',
+          why: "Record protection doesn't depend on the verification mode. Every record still carries a tag under the session key.",
         },
         {
           t: 'Freshness, because random values are only exchanged when certificates are checked',
-          why: 'Both sides contribute random values in every handshake regardless of how the certificate is treated.',
+          why: 'Both sides contribute random values in every handshake, however the certificate is treated.',
         },
       ],
     },
@@ -356,19 +409,19 @@ Work through the design: (a) which side is the TLS server and what name does the
         {
           t: 'A certificate is public; the signature proves possession of its private key in this session',
           ok: true,
-          why: "Anyone can copy a certificate from an earlier connection. Only the key holder can sign a transcript containing this session's fresh random values.",
+          why: "Anyone can copy a certificate from an earlier connection and send it again. Only the key holder can sign a transcript that contains this session's fresh random values.",
         },
         {
           t: 'The signature encrypts the certificate so that observers cannot see which server it is',
-          why: 'A signature provides authenticity, not secrecy. Hiding the certificate from observers is done by the handshake encryption.',
+          why: 'A signature gives you authenticity and no secrecy. The handshake encryption is what hides the certificate from observers.',
         },
         {
           t: 'The signature replaces the chain check, so that the client needs no trust anchor',
-          why: "The signature is verified with the certificate's key, and the chain is what links that key to a name the client trusts. Both are needed.",
+          why: "The signature is verified with the certificate's key, and the chain is what links that key to a name the client trusts. The client needs both.",
         },
         {
           t: 'The signature is how the two sides derive the shared session key from the certificate',
-          why: 'In TLS 1.3 the session secret comes from the ephemeral key exchange. The signature authenticates that exchange.',
+          why: "In TLS 1.3 the session secret comes from the ephemeral key exchange. The signature's job is to authenticate that exchange.",
         },
       ],
     },
@@ -385,19 +438,19 @@ if (ret != 0) { goto fail; }`,
         {
           t: "No expected name is given, so any certificate from the bundle's CAs can pass",
           ok: true,
-          why: 'The chain check succeeds for every certificate those CAs have issued, including one for a domain an adversary owns. Recent library versions may reject this configuration; older ones did not.',
+          why: 'The chain check succeeds for every certificate those CAs have issued, and that includes one for a domain an adversary owns. Recent library versions may reject this configuration; older ones did not.',
         },
         {
           t: 'The verification mode should be OPTIONAL, so that the handshake result can be inspected afterwards',
-          why: 'Optional verification lets the handshake complete with a bad certificate and relies on later code to notice, which is how checks get lost.',
+          why: 'Optional verification lets the handshake complete with a bad certificate and relies on later code to notice. That is how checks get lost.',
         },
         {
           t: 'A public root bundle cannot be used with `VERIFY_REQUIRED` on a microcontroller',
-          why: 'A bundle costs flash and widens the set of trusted issuers, but it is a valid anchor store for required verification.',
+          why: "A bundle costs flash and widens the set of trusted issuers, but it's a valid anchor store for required verification.",
         },
         {
           t: 'The handshake result is checked too strictly; transient errors should be logged and ignored',
-          why: 'Continuing after a failed handshake means sending data over a channel that was never authenticated.',
+          why: 'If the code carries on after a failed handshake, it sends data over a channel that was never authenticated.',
         },
       ],
     },
@@ -408,19 +461,19 @@ if (ret != 0) { goto fail; }`,
         {
           t: 'Set the clock back so an expired certificate with a leaked key appears valid',
           ok: true,
-          why: 'The validity check compares against whatever time the device believes, and that time came from the adversary.',
+          why: 'The validity check compares the certificate dates against whatever time the device believes. Here that time came from the adversary.',
         },
         {
           t: 'Read the session keys, because they are derived from the current time',
-          why: 'Session keys come from the key exchange and random values. Time is not an input to them.',
+          why: "Session keys come from the key exchange and the random values. Time isn't an input to them.",
         },
         {
           t: 'Forge a certificate chain, because signatures include a timestamp',
-          why: "Chain signatures are over certificate contents and need the issuer's private key. Controlling the clock does not provide one.",
+          why: "Chain signatures are made over certificate contents and need the issuer's private key. Controlling the clock doesn't provide one.",
         },
         {
           t: 'Nothing useful, because certificates are also protected by the name check',
-          why: 'A leaked key for the correct name passes the name check. Expiry exists precisely to bound how long such a key stays useful.',
+          why: 'A leaked key for the correct name passes the name check. Expiry exists to bound how long such a key stays useful.',
         },
       ],
     },
@@ -431,19 +484,19 @@ if (ret != 0) { goto fail; }`,
         {
           t: 'A random 128-bit key per device, provisioned at manufacture, used with ECDHE',
           ok: true,
-          why: 'Unique full-strength keys limit a compromise to one device, and the ephemeral exchange keeps recorded sessions closed if the key is extracted later.',
+          why: 'Unique full-strength keys limit a compromise to one device. The ephemeral exchange keeps recorded sessions closed if the key is extracted later.',
         },
         {
           t: 'One random 256-bit key compiled into the firmware image for all devices, because it is long',
-          why: 'Length does not help when every unit carries the same key: reading it from one device yields the identity of all.',
+          why: "Length doesn't help when every unit carries the same key. Reading it from one device yields the identity of all of them.",
         },
         {
           t: 'A per-device key derived as a hash of the serial number printed on the label',
-          why: 'Anyone who can read the label and knows the derivation can compute the key. The input must be secret, not just unique.',
+          why: 'Anyone who can read the label and knows the derivation can compute the key. Being unique is not enough for the input; it has to be secret as well.',
         },
         {
           t: 'A per-site passphrase typed by the installer, so that keys differ between customers',
-          why: 'Human-chosen secrets have low entropy and can be guessed offline from one recorded handshake.',
+          why: 'Secrets chosen by a person have low entropy, and they can be guessed offline from one recorded handshake.',
         },
       ],
     },
@@ -454,19 +507,19 @@ if (ret != 0) { goto fail; }`,
         {
           t: "Decryption of recorded sessions after the device's long-term key is later extracted",
           ok: true,
-          why: 'Session keys came from ephemeral secrets that were erased, so the long-term key alone does not reproduce them.',
+          why: "The session keys came from ephemeral secrets that were erased afterwards, so the long-term key alone doesn't reproduce them.",
         },
         {
           t: 'Impersonation of the device in future sessions after its long-term key is extracted',
-          why: 'Once the long-term key is known, future handshakes can be made with it. That is handled by revocation, not by forward secrecy.',
+          why: 'Once the long-term key is known, future handshakes can be made with it. Revocation is what deals with that; forward secrecy does not.',
         },
         {
           t: 'Replay of records within a session, by numbering each record forwards',
-          why: 'Record numbering provides in-session replay protection. Forward secrecy concerns what a key compromise reveals about the past.',
+          why: 'Record numbering does give replay protection within a session. Forward secrecy is about something else: what a key compromise reveals about the past.',
         },
         {
           t: 'Use of an older protocol version, by always moving forward to the newest',
-          why: 'Downgrade protection comes from authenticating the handshake transcript. The term refers to past traffic, not version numbers.',
+          why: 'Downgrade protection comes from authenticating the handshake transcript. The term refers to past traffic and has nothing to do with version numbers.',
         },
       ],
     },
@@ -477,19 +530,19 @@ if (ret != 0) { goto fail; }`,
         {
           t: 'Resume the earlier session so the certificate exchange is skipped',
           ok: true,
-          why: 'Resumption proves knowledge of keys from an authenticated session, avoiding the chain transfer and signature operations. Ticket lifetime and storage then need the same care as a key.',
+          why: 'Resumption proves knowledge of keys from an authenticated session, so the node avoids the chain transfer and the signature operations. Ticket lifetime and storage then need the same care as a key.',
         },
         {
           t: 'Disable certificate verification on reconnects, since the first connection already checked it',
-          why: 'Each connection is a new opportunity for a party on the path. Nothing ties an unverified reconnect to the earlier server.',
+          why: 'Each connection is a new opportunity for a party on the path. Nothing ties an unverified reconnect to the server from the earlier connection.',
         },
         {
           t: 'Switch to a 512-bit RSA server key so that signature verification is faster',
-          why: 'Keys of that size can be factored with modest resources, which removes authentication entirely.',
+          why: 'Keys of that size can be factored with modest resources, and that removes authentication entirely.',
         },
         {
           t: 'Send readings unencrypted but append a CRC-32, since readings are not confidential',
-          why: 'A CRC gives no protection against deliberate modification, and the configuration the node fetches would be unauthenticated too.',
+          why: 'A CRC gives no protection against deliberate modification. The configuration the node fetches would be unauthenticated too.',
         },
       ],
     },

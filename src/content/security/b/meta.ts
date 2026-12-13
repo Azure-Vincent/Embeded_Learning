@@ -78,172 +78,175 @@ export const skills: Skill[] = [
 export const glossary: GlossaryTerm[] = [
   {
     term: 'Buffer overflow',
-    def: 'A write or read past the end of the memory an object owns. In C nothing checks the bound, so the neighbouring object is overwritten or disclosed. CWE-120, CWE-787, CWE-125.',
+    def: 'A write or read that goes past the end of the memory an object owns. In C nothing checks the bound for you, so the neighbouring object gets overwritten or disclosed. Catalogued as CWE-120, CWE-787 and CWE-125.',
   },
   {
     term: 'Undefined behaviour',
-    def: 'A program action for which the C standard imposes no requirements (out-of-bounds access, signed overflow, use after free). The compiler may assume it never happens, so checks that only matter after it has happened can be optimised away.',
+    def: 'Something a program does for which the C standard imposes no requirements, such as an out-of-bounds access, a signed overflow or a use after free. The compiler is allowed to assume it never happens. That means a check which only matters after it has happened can be optimised away.',
   },
   {
     term: 'Stack canary',
-    def: "A guard value the compiler places between a function's local arrays and its saved registers, checked before return (`-fstack-protector-*`). It detects a linear overflow after the fact; it does not prevent the write.",
+    def: "A guard value that the compiler places between a function's local arrays and its saved registers, and checks before the function returns (`-fstack-protector-*`). It detects a linear overflow after the fact. It doesn't prevent the write.",
   },
   {
     term: 'AddressSanitizer',
-    def: 'A compiler instrumentation (`-fsanitize=address`, "ASan") that surrounds objects with poisoned red zones and stops at the first out-of-bounds or use-after-free access. Used on host builds of firmware logic. It does not see overflows between fields of one struct.',
+    def: 'A compiler instrumentation (`-fsanitize=address`, "ASan" for short) that surrounds objects with poisoned red zones and stops at the first out-of-bounds or use-after-free access. You use it on host builds of your firmware logic. It can\'t see an overflow between the fields of one struct.',
   },
   {
     term: 'UndefinedBehaviorSanitizer',
-    def: 'Compiler instrumentation (`-fsanitize=undefined`, "UBSan") that reports undefined behaviour at run time: signed overflow, invalid shifts, out-of-range array indices, misaligned access. Unsigned wraparound is defined behaviour and is not reported by default.',
+    def: 'A compiler instrumentation (`-fsanitize=undefined`, "UBSan" for short) that reports undefined behaviour at run time: signed overflow, invalid shifts, out-of-range array indices, misaligned access. Unsigned wraparound is defined behaviour, so it isn\'t reported by default.',
   },
   {
     term: 'Red zone',
-    def: 'Poisoned memory that a sanitizer places around an object. Any access to it is reported as an error.',
+    def: 'Poisoned memory that a sanitizer places around an object. If the program touches it at all, the sanitizer reports an error.',
   },
   {
     term: 'MPU',
-    def: 'Memory protection unit. Hardware in Cortex-M cores that enforces access permissions (read, write, execute, privileged-only) on a small number of address regions. It does nothing until firmware configures it.',
+    def: 'Memory protection unit. This is hardware in Cortex-M cores that enforces access permissions (read, write, execute, privileged-only) on a small number of address regions. It does nothing until your firmware configures it.',
   },
   {
     term: 'Off-by-one',
-    def: 'A bound that is wrong by exactly one element, typically `<=` where `<` was needed or a forgotten string terminator. The most common form of buffer overflow.',
+    def: 'A bound that is wrong by exactly one element. Typically someone wrote `<=` where `<` was needed, or forgot the string terminator. It is the most common form of buffer overflow.',
   },
   {
     term: 'Integer promotion',
-    def: 'The C rule that operands narrower than `int` are converted to `int` before arithmetic. It means 8- and 16-bit additions do not wrap until the result is stored back into a narrow type.',
+    def: 'The C rule that operands narrower than `int` are converted to `int` before any arithmetic. Because of it, 8-bit and 16-bit additions don\'t wrap until the result is stored back into a narrow type.',
   },
   {
     term: 'Wraparound',
-    def: 'The result of unsigned arithmetic that does not fit its type: the value is reduced modulo 2ⁿ. Defined behaviour, and a defect when the wrapped value is used as a length or size. CWE-190.',
+    def: 'What you get when the result of unsigned arithmetic doesn\'t fit its type: the value is reduced modulo 2ⁿ. This is defined behaviour. It becomes a defect when the wrapped value is used as a length or a size. CWE-190.',
   },
   {
     term: 'Integer underflow',
-    def: "Subtraction whose true result is below the type's minimum. For unsigned types, `small - large` wraps to a very large value. CWE-191.",
+    def: "A subtraction whose true result is below the type's minimum. For unsigned types, `small - large` wraps round to a very large value. CWE-191.",
   },
   {
     term: 'Checked arithmetic',
-    def: "Arithmetic that reports when the exact result does not fit, such as `__builtin_add_overflow` in GCC and Clang or `ckd_add` from C23's `<stdckdint.h>`.",
+    def: "Arithmetic that tells you when the exact result doesn't fit. Examples are `__builtin_add_overflow` in GCC and Clang, and `ckd_add` from C23's `<stdckdint.h>`.",
   },
   {
     term: 'Authentication',
-    def: 'Establishing who or what is on the other end of an interface, before deciding what it is allowed to do (authorisation).',
+    def: 'Establishing who or what is on the other end of an interface. It comes before deciding what that party is allowed to do, which is called authorisation.',
   },
   {
     term: 'Hard-coded credential',
-    def: 'A password, PIN or key embedded in the firmware image, and therefore identical on every unit and readable by anyone who obtains the image. CWE-798.',
+    def: 'A password, PIN or key embedded in the firmware image. Because it is in the image, it is identical on every unit, and anyone who obtains the image can read it. CWE-798.',
   },
   {
     term: 'Back door',
-    def: 'A path that reaches protected functionality without the normal check. In embedded products it is most often a factory or debug feature that was left in the release build. CWE-489, CWE-912.',
+    def: 'A path that reaches protected functionality without going through the normal check. In embedded products it is most often a factory or debug feature that was left in the release build. CWE-489, CWE-912.',
   },
   {
     term: 'Rate limiting',
-    def: 'Bounding the number of authentication attempts per unit time, by delay or lockout. It must persist across resets, and the attempt must be recorded before the comparison. CWE-307.',
+    def: 'Putting a bound on the number of authentication attempts per unit time, by a delay or a lockout. For it to work, it must persist across resets, and the attempt must be recorded before the comparison runs. CWE-307.',
   },
   {
     term: 'Fail closed',
-    def: 'Designing a check so that every error, unexpected value or skipped step ends in the denied or safe state. The opposite, fail open, grants access when something goes wrong.',
+    def: 'Designing a check so that every error, unexpected value or skipped step ends in the denied or safe state. The opposite is fail open, where access is granted when something goes wrong.',
   },
   {
     term: 'Constant-time code',
-    def: 'Code whose sequence of instructions and memory accesses does not depend on secret values, so its duration carries no information about them. It does not mean "fast" or "always exactly the same number of nanoseconds".',
+    def: 'Code whose sequence of instructions and memory accesses doesn\'t depend on secret values, so how long it takes tells an observer nothing about them. The name is a little misleading: it doesn\'t mean "fast" or "always exactly the same number of nanoseconds".',
   },
   {
     term: 'Message authentication code',
-    def: 'A short tag computed from a message and a secret key (HMAC, CMAC). A valid tag shows that a key holder produced exactly these bytes. It does not show when.',
+    def: 'A short tag computed from a message and a secret key (HMAC and CMAC are examples). A valid tag shows that someone holding the key produced exactly these bytes. It doesn\'t show when they did.',
   },
   {
     term: 'Freshness',
-    def: 'The property that a message was generated for the current exchange and has not been accepted before. Provided by a counter, a nonce or a trusted timestamp, authenticated together with the message.',
+    def: 'The property that a message was generated for the current exchange and has not been accepted before. You get it from a counter, a nonce or a trusted timestamp, and that value has to be authenticated together with the message.',
   },
   {
     term: 'Replay attack',
-    def: 'Re-sending a previously recorded genuine message so that the receiver acts on it again. CWE-294.',
+    def: 'Sending a previously recorded genuine message again, so that the receiver acts on it a second time. CWE-294.',
   },
   {
     term: 'Nonce',
-    def: 'A number used once. In challenge–response the verifier chooses it; the response is only valid for that nonce. It must not repeat for the life of the key.',
+    def: 'A number used once. In challenge-response the verifier chooses it, and the response is only valid for that nonce. It must not repeat for the life of the key.',
   },
   {
     term: 'Challenge–response',
-    def: 'An authentication exchange in which the verifier sends a fresh nonce and the prover returns a MAC or signature over it, proving possession of the key without sending anything reusable.',
+    def: 'An authentication exchange in which the verifier sends a fresh nonce and the prover returns a MAC or signature over it. That proves the prover holds the key, and nothing that was sent can be reused.',
   },
   {
     term: 'Downgrade attack',
-    def: 'Causing a device to use an older, weaker protocol version, algorithm or firmware that it still accepts. CWE-757 for protocols; for firmware, see Rollback.',
+    def: 'Causing a device to use an older, weaker protocol version, algorithm or firmware that it still accepts. For protocols this is CWE-757. For firmware, see Rollback.',
   },
   {
     term: 'Rollback',
-    def: 'Installing an older, genuinely signed firmware version in order to bring back a defect that a later version fixed. Prevented by a minimum-version value that only increases, held in storage an update cannot rewrite.',
+    def: 'Installing an older, genuinely signed firmware version in order to bring back a defect that a later version fixed. You prevent it with a minimum-version value that only ever increases, held in storage that an update cannot rewrite.',
   },
   {
     term: 'Anti-rollback counter',
-    def: 'A monotonic value, usually in one-time-programmable fuses or protected flash, that records the lowest firmware version the device will run.',
+    def: 'A monotonic value (one that only goes up) that records the lowest firmware version the device will run. It usually lives in one-time-programmable fuses or protected flash.',
   },
   {
     term: 'Readout protection',
-    def: 'A chip configuration that prevents the debug port or ROM bootloader from reading flash. Names and strength differ by vendor; some settings are reversible only with a mass erase and some are permanent.',
+    def: 'A chip configuration that stops the debug port or the ROM bootloader from reading flash. Its name and its strength differ from vendor to vendor. Some settings can only be reversed with a mass erase, and some are permanent.',
   },
   {
     term: 'Serial bootloader',
-    def: 'Code, often in ROM, that accepts firmware over UART, USB or another interface when the chip is reset with particular pins or settings. A production decision is needed for whether it stays enabled, is authenticated, or is disabled.',
+    def: 'Code, often in ROM, that accepts firmware over UART, USB or another interface when the chip is reset with particular pins or settings. For production you have to decide whether it stays enabled, is authenticated, or is disabled.',
   },
   {
     term: 'Side channel',
-    def: 'Information that leaks through how a computation is carried out — its duration, power consumption, electromagnetic emission — as opposed to through its inputs and outputs.',
+    def: 'Information that leaks through how a computation is carried out (how long it takes, how much power it draws, what it emits electromagnetically), as opposed to through its inputs and outputs.',
   },
   {
     term: 'Timing side channel',
-    def: 'A side channel in which execution time depends on a secret, for example a comparison that stops at the first wrong byte. CWE-208.',
+    def: 'A side channel in which the execution time depends on a secret. A comparison that stops at the first wrong byte is one example. CWE-208.',
   },
   {
     term: 'Power analysis',
-    def: "Inferring internal data from a device's supply current. Simple power analysis reads one trace by eye; differential and correlation analysis combine many traces statistically to recover key bytes.",
+    def: "Inferring a device's internal data from its supply current. Simple power analysis reads one trace by eye. Differential and correlation analysis combine many traces statistically to recover key bytes.",
   },
   {
     term: 'Hamming weight',
-    def: 'The number of 1 bits in a value. A common first-order model of how much power a register consumes when it is loaded, used to explain why power correlates with data.',
+    def: 'The number of 1 bits in a value. It is a common first-order model of how much power a register consumes when it is loaded, and it is used to explain why power correlates with data.',
   },
   {
     term: 'Masking',
-    def: 'A side-channel countermeasure that splits each secret value into random shares, so that no single intermediate value in the computation depends on the secret alone.',
+    def: 'A side-channel countermeasure that splits each secret value into random shares. As a result, no single intermediate value in the computation depends on the secret alone.',
   },
   {
     term: 'Fault injection',
-    def: 'Deliberately disturbing a device for a very short time — its supply voltage, clock, electromagnetic environment or, with a decapsulated chip, by light — so that an instruction or data value is corrupted. CWE-1247, CWE-1319.',
+    def: 'Deliberately disturbing a device for a very short time so that an instruction or a data value is corrupted. The disturbance can be to its supply voltage, its clock or its electromagnetic environment, or it can be light on a decapsulated chip. CWE-1247, CWE-1319.',
   },
-  { term: 'Glitch', def: 'A brief, intentional disturbance of supply voltage or clock used for fault injection.' },
+  {
+    term: 'Glitch',
+    def: 'A brief, intentional disturbance of the supply voltage or the clock, used for fault injection.',
+  },
   {
     term: 'EMFI',
-    def: 'Electromagnetic fault injection: inducing a fault with a short, localised electromagnetic pulse from a small coil near the chip, without electrical contact.',
+    def: 'Electromagnetic fault injection. A fault is induced with a short, localised electromagnetic pulse from a small coil near the chip, with no electrical contact.',
   },
   {
     term: 'Brown-out detector',
-    def: 'An on-chip circuit that resets the MCU when the supply falls below a threshold. Intended for power-down safety; it also catches slow or wide supply disturbances, but not necessarily very short ones.',
+    def: 'An on-chip circuit that resets the MCU when the supply falls below a threshold. It is intended for power-down safety. It also catches slow or wide supply disturbances, but not necessarily very short ones.',
   },
   {
     term: 'Tamper evidence',
-    def: 'Features that make physical interference visible afterwards (seals, labels, enclosure designs that break). They support detection and audit; they prevent nothing.',
+    def: 'Features that make physical interference visible afterwards, such as seals, labels and enclosure designs that break. They support detection and audit. They prevent nothing.',
   },
   {
     term: 'Tamper response',
-    def: 'Active reaction to detected interference, most often erasing keys held in battery-backed memory when a switch, mesh or sensor trips.',
+    def: 'An active reaction to detected interference. Most often the device erases keys held in battery-backed memory when a switch, mesh or sensor trips.',
   },
   {
     term: 'Secure element',
-    def: 'A separate chip designed to hold keys and perform cryptographic operations with countermeasures against side-channel, fault and invasive attacks. Keys are used inside it and are not exported.',
+    def: 'A separate chip designed to hold keys and perform cryptographic operations, with countermeasures against side-channel, fault and invasive attacks. The keys are used inside it and are never exported.',
   },
   {
     term: 'Zeroisation',
-    def: 'Deliberately overwriting key material when it is no longer needed or when tampering is detected, in a way the compiler cannot optimise away.',
+    def: 'Deliberately overwriting key material when it is no longer needed or when tampering is detected. It has to be done in a way the compiler cannot optimise away.',
   },
   {
     term: 'Chip-off',
-    def: 'Removing a memory chip from a board to read it in an external programmer. The reason data in external flash must be assumed readable unless it is encrypted with a key held elsewhere.',
+    def: 'Removing a memory chip from a board to read it in an external programmer. This is the reason you must assume data in external flash is readable unless it is encrypted with a key held elsewhere.',
   },
   {
     term: 'CWE',
-    def: "Common Weakness Enumeration: MITRE's catalogue of software and hardware weakness types, each with a number (for example CWE-120). Useful as a shared vocabulary in review findings.",
+    def: "Common Weakness Enumeration, MITRE's catalogue of software and hardware weakness types. Each type has a number (for example CWE-120), which gives you a shared vocabulary for review findings.",
   },
 ];
 

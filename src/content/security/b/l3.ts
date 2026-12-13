@@ -490,19 +490,19 @@ if (!pin_ok(input)) {
         {
           t: 'A negative test with an empty string and a one-character correct prefix',
           ok: true,
-          why: 'Both must be denied. The defect only appears for inputs shorter than the secret, which positive tests and full-length wrong PINs never exercise.',
+          why: 'Both inputs must be denied. The defect only shows up for inputs shorter than the secret, and positive tests and full-length wrong PINs never exercise those.',
         },
         {
           t: 'A positive test that submits the correct PIN',
-          why: 'The correct PIN is accepted by both the defective and the correct implementation, so it cannot tell them apart.',
+          why: 'Both the defective and the correct implementation accept the correct PIN, so this test can\'t tell them apart.',
         },
         {
           t: 'A negative test with a wrong PIN of the correct length',
-          why: 'A full-length wrong PIN is compared in full and rejected, so the defective code passes this test.',
+          why: 'A full-length wrong PIN is compared in full and rejected. The defective code passes this test.',
         },
         {
           t: 'Running the correct-PIN test under AddressSanitizer and UBSan in a host build',
-          why: 'No memory is accessed out of bounds here. The defect is in what the code decides, not where it reads or writes.',
+          why: 'No memory is accessed out of bounds here. The defect is in what the code decides, and the sanitizers only watch where it reads and writes.',
         },
       ],
     },

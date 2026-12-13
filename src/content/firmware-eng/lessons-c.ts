@@ -399,8 +399,7 @@ Here's the reasoning. The compiler assumes your program follows the language rul
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption:
-        'flag.c: it works at -O0 and hangs at -O2. A signal handler plays the part of an interrupt here.',
+      caption: 'flag.c: it works at -O0 and hangs at -O2. A signal handler plays the part of an interrupt here.',
       code: C`#define _POSIX_C_SOURCE 200809L
 #include <signal.h>
 #include <stdio.h>
@@ -1004,7 +1003,7 @@ TI's own linker uses **linker command files** (\`.cmd\`), which express the same
         },
         {
           t: '115200, because the compiler emits code that stores the initial value before `main`',
-          why: 'The compiler only records the initial value in the object file. Getting it into RAM at run time is the startup code\'s job, and the startup code needs a copy that the linker script has placed in flash.',
+          why: "The compiler only records the initial value in the object file. Getting it into RAM at run time is the startup code's job, and the startup code needs a copy that the linker script has placed in flash.",
         },
         {
           t: '0, because the hardware clears all RAM at reset',
@@ -1715,7 +1714,7 @@ Here's the reasoning behind the question in step 2. At boot \`hal_millis()\` is 
         },
         {
           t: 'The relock timeout fails when the millisecond counter wraps',
-          why: 'The fake has a clock that the test controls, so this is easy to test on the host.',
+          why: 'The fake has a clock that the test controls, so you can test this on the host without waiting.',
         },
       ],
     },

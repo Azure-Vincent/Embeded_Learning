@@ -1626,7 +1626,7 @@ bool parse_u8(const char *s, uint8_t *out)
   hints: [
     'Six tests fail, and there are two different causes. Start with `""`: how many times does the loop body run for it?',
     '`300` becomes 44 because the running value is kept in a `uint8_t`, and 300 mod 256 = 44. Accumulate in a wider type.',
-    'Compare against 255 after **every** digit, and don\'t leave it to one check at the end. Otherwise a long enough string wraps the wider type too, which is what the last two failing tests are for.',
+    "Compare against 255 after **every** digit, and don't leave it to one check at the end. Otherwise a long enough string wraps the wider type too, which is what the last two failing tests are for.",
   ],
   explain: `The tests that failed were all at **boundaries**: the empty input, the first value past the maximum, and a value far past it. The ones that passed were the "normal" inputs a developer tries by hand. So for each input, test the smallest value, the largest, one beyond each, and the malformed.
 

@@ -177,76 +177,82 @@ Then add a way to observe the system from outside. A UART console command or a p
     },
     {
       title: 'Milestone 6: fault behaviour',
-      md: `Implement what your fault requirement says: a sensor read that fails must produce a visible, defined state (for example "SENSOR?" on the display and the actuator off), not a stale number or a reset. Check every driver return value on the path.`,
+      md: `Implement what your fault requirement says. A sensor read that fails must produce a visible, defined state, for example "SENSOR?" on the display and the actuator off. It must not produce a stale number or a reset.
+
+To get there, check every driver return value on the path from the sensor to the display. A return value you ignore is a failure the device can't react to.`,
     },
     {
       title: 'Milestone 7: run the test plan and write up',
-      md: `Execute every test, record the result, and fix or explicitly document each failure. The report contains the requirements, diagrams, budgets, the decisions below with your reasoning, and the test table.`,
+      md: `Run every test and record the result. For each failure, either fix it or document it explicitly. Don't leave one out.
+
+Your report contains the requirements, the diagrams, the budgets, the decisions below with your reasoning, and the test table.`,
     },
   ],
   walkthrough: [
-    `You owe a written answer to each of these. There is no single correct choice; there is a justified one.
+    `You owe a written answer to each of these four questions. None of them has a single correct choice. What I'm looking for is a choice you can justify.
 
-- **Which bus for the display?** Sharing the sensor's I2C bus saves pins but couples the two: a long display update delays a sensor read. A separate SPI display is faster and costs four or more pins.
-- **Polling or interrupts for the buttons?** Interrupts respond sooner but bring debouncing and ISR rules; a 10 ms polling task is simpler and is often fast enough. Which requirement decides it?
-- **How do tasks share data?** Queues copy data and make ownership obvious. A mutex-protected struct is cheaper for large data but adds a lock every reader must respect.
-- **What happens at reset?** Between reset and your GPIO configuration running, pins are in their default state. Is the actuator off during that window? What decides it — a pull-down resistor, or luck?`,
+- **Which bus for the display?** Sharing the sensor's I2C bus saves pins, but it couples the two parts: a long display update delays a sensor read. A separate SPI display is faster, and it costs you four or more pins.
+- **Polling or interrupts for the buttons?** Interrupts respond sooner, but they bring debouncing and the ISR rules with them. A 10 ms polling task is simpler and is often fast enough. Which of your requirements decides it?
+- **How do tasks share data?** Queues copy data and make it obvious who owns what. A mutex-protected struct is cheaper for large data, but it adds a lock that every reader has to respect.
+- **What happens at reset?** Between reset and the moment your GPIO configuration runs, the pins are in their default state. Is the actuator off during that window? And what decides that: a pull-down resistor, or luck?`,
     {
       t: 'callout',
       kind: 'decision',
-      md: 'If two choices both satisfy the requirements, pick the one that is easier to test and say so. "Simpler to verify" is a legitimate engineering reason.',
+      md: `If two choices both satisfy the requirements, pick the one that's easier to test, and say that's why you picked it. "Simpler to verify" is a legitimate engineering reason.`,
     },
     {
       t: 'callout',
       kind: 'mistake',
-      md: 'Assigning the actuator or an LED to a strapping pin. The external circuit can then pull the pin to the wrong level at reset, and the board boots into the wrong mode or not at all, only when your hardware is attached.',
+      md: `A mistake to avoid: assigning the actuator or an LED to a strapping pin. The external circuit can then pull the pin to the wrong level at reset, and the board boots into the wrong mode or doesn't boot at all. What makes this one confusing is that it only happens when your hardware is attached.`,
     },
   ],
   testing: [
-    `Build a table with one row per requirement: ID, test procedure, expected observation, result, evidence (log excerpt, photo, capture). The rows below must appear in some form.
+    `Build a table with one row per requirement. Each row has the requirement's ID, the test procedure, the observation you expect, the result, and the evidence (a log excerpt, a photo, a capture). The rows below must appear in your table in some form.
 
 | Test | Procedure | You should see |
 |---|---|---|
-| Sensor accuracy | Compare against a reference (second sensor, thermometer, known voltage) | Agreement within the tolerance you derived from the datasheet |
-| Display staleness | Change the input abruptly, time the screen | Update within your stated limit |
-| Button response | Press, long-press, press rapidly 20 times, reading an event counter from the console | Exactly one event per press: the counter equals the number of presses |
-| Threshold and hysteresis | Move the input slowly up through the threshold, hold it just above, then bring it slowly down | One actuator change on the way up, none while held, one on the way down at the lower value you stated |
-| Sensor fault | Unplug the sensor while running | The defined fault state within your stated time; recovery when reconnected |
-| Soak | Run for at least one hour, logging uptime, free heap and stack high-water marks every minute | Uptime never restarts; minimum free heap and every high-water mark are the same at 60 minutes as at 10 minutes |
-| Reset safety | Hold reset, release, watch the actuator | The actuator never activates during boot |
+| Sensor accuracy | Compare your reading against a reference (a second sensor, a thermometer, a known voltage) | The two agree within the tolerance you derived from the datasheet |
+| Display staleness | Change the input abruptly and time how long the screen takes to follow | The screen updates within the limit you stated |
+| Button response | Press, long-press, then press rapidly 20 times, reading an event counter from the console | Exactly one event per press, so the counter equals the number of presses |
+| Threshold and hysteresis | Move the input slowly up through the threshold, hold it just above, then bring it slowly back down | One actuator change on the way up, none while you hold it, and one on the way down at the lower value you stated |
+| Sensor fault | Unplug the sensor while the device is running | The defined fault state appears within the time you stated, and the device recovers when you reconnect the sensor |
+| Soak | Run for at least one hour, logging uptime, free heap and stack high-water marks every minute | Uptime never restarts, and the minimum free heap and every high-water mark are the same at 60 minutes as at 10 minutes |
+| Reset safety | Hold reset, release it, and watch the actuator | The actuator never activates during boot |
 
-If you have no board yet, complete milestones 0, 1 and the design half of 4, and mark the remaining tests "not run" — do not describe expected results as observed ones.`,
+If you don't have a board yet, complete milestones 0 and 1 and the design half of milestone 4, and mark the remaining tests "not run". Do not describe expected results as if you had observed them.`,
   ],
   troubleshooting: [
     {
-      symptom: 'Board will not boot or enter flashing mode once your circuit is attached',
-      cause: 'Your circuit is driving a strapping pin at reset.',
-      fix: 'Disconnect signals one at a time to find it, then move that signal to a non-strapping pin and update the pin budget.',
+      symptom: `The board won't boot, or won't enter flashing mode, once your circuit is attached`,
+      cause: 'Your circuit is driving a strapping pin at reset, so the chip reads the wrong boot setting.',
+      fix: 'Disconnect your signals one at a time until the board boots, which tells you which one it is. Then move that signal to a non-strapping pin and update the pin budget.',
     },
     {
-      symptom: 'Sensor works alone, fails when the display is added to the same I2C bus',
+      symptom: 'The sensor works alone, but fails when you add the display to the same I2C bus',
       cause:
-        'Address clash, two sets of pull-ups making the pull-up too strong or none at all, or two drivers each creating the bus.',
-      fix: 'Scan the bus, measure the idle level of SDA/SCL, and create the bus once and add both devices to it.',
+        'There are three usual suspects: the two devices have the same address; the two sets of pull-ups together make the pull-up too strong, or there is no pull-up at all; or two drivers are each creating the bus.',
+      fix: 'Scan the bus and measure the idle level of SDA and SCL. In the firmware, create the bus once and add both devices to it.',
     },
     {
       symptom: 'ADC readings jump when Wi-Fi is enabled',
-      cause: 'The input is on an ADC2 pin (original ESP32) or is picking up supply noise.',
-      fix: 'Move it to ADC1, average several samples, and decouple the analogue source close to the pin.',
+      cause: 'Either the input is on an ADC2 pin (original ESP32), or it is picking up supply noise.',
+      fix: 'Move the input to ADC1, average several samples, and decouple the analogue source close to the pin.',
     },
     {
-      symptom: 'Occasional reset with a stack overflow or watchdog message in the log',
-      cause: 'A task stack sized by guesswork, or a task that never blocks.',
-      fix: 'Read the stack high-water marks and resize; make sure every task loop blocks on a queue or a delay.',
+      symptom: 'An occasional reset, with a stack overflow or watchdog message in the log',
+      cause: 'Either a task stack was sized by guesswork, or a task never blocks.',
+      fix: 'Read the stack high-water marks and resize the stacks from what they show. Also make sure every task loop blocks on a queue or a delay.',
     },
     {
-      symptom: 'Display shows the right value but lags by seconds',
+      symptom: 'The display shows the right value, but lags by seconds',
       cause:
-        'A full-screen redraw on every update, or the display task waiting behind a slow sensor read on a shared bus.',
-      fix: 'Redraw only what changed, and measure how long each bus transaction takes before choosing task periods.',
+        'Either you redraw the full screen on every update, or the display task is waiting behind a slow sensor read on a shared bus.',
+      fix: 'Redraw only what changed. And measure how long each bus transaction takes before you choose task periods.',
     },
   ],
-  challenge: `Add a low-power requirement and meet it: state an average-current target, choose a sleep strategy, and measure the result with a meter. Then explain which of your original requirements had to change to make it possible (wake latency, display behaviour, sampling rate) and why that trade is acceptable for your device.`,
+  challenge: `Add a low-power requirement and meet it. That means three things: state an average-current target, choose a sleep strategy, and measure the result with a meter.
+
+Then explain which of your original requirements had to change to make it possible (wake latency, display behaviour, sampling rate), and why that trade is acceptable for your device.`,
   quiz: [
     {
       q: 'On an original ESP32 you need a button input with the internal pull-up. Which assignment is a design error?',
@@ -255,15 +261,15 @@ If you have no board yet, complete milestones 0, 1 and the design half of 4, and
         {
           t: 'GPIO35 with the internal pull-up enabled',
           ok: true,
-          why: 'Correct: GPIO34–39 are input-only and have no software pull-ups, so the pin would float unless you add an external resistor.',
+          why: 'Correct. GPIO34 to GPIO39 are input-only and have no software pull-ups, so enabling one does nothing and the pin floats unless you add an external resistor.',
         },
         {
           t: 'GPIO27 with the internal pull-up enabled',
-          why: 'This is an ordinary GPIO with pull-up support and is not a strapping pin, so nothing is wrong with it.',
+          why: `This is an ordinary GPIO that supports a pull-up, and it isn't a strapping pin, so there's nothing wrong with it.`,
         },
         {
           t: 'GPIO35 with an external 10 kΩ resistor to 3.3 V',
-          why: 'An external pull-up is exactly how an input-only pin is given a defined level, so this works.',
+          why: 'An external pull-up is how you give an input-only pin a defined level, so this works.',
         },
       ],
     },
@@ -274,15 +280,15 @@ If you have no board yet, complete milestones 0, 1 and the design half of 4, and
         {
           t: `Time spent in an ISR delays every other interrupt and task, and an ISR must not block`,
           ok: true,
-          why: 'Correct: keeping the ISR to a few instructions bounds its effect on timing and moves the real work to a task where it can block.',
+          why: `Correct. If you keep the ISR to a few instructions, you put a bound on how much it can disturb everything else's timing, and the real work moves to a task, where it's allowed to block.`,
         },
         {
           t: `An ISR cannot read GPIO levels reliably, so the pin has to be sampled later by a task`,
-          why: 'An ISR can read a pin perfectly well; the constraint is on how long it runs and what it may call.',
+          why: `An ISR can read a pin perfectly well. What's restricted is how long it runs and what it's allowed to call.`,
         },
         {
           t: `Posting to a queue is what tells the scheduler that the ISR has finished`,
-          why: 'An ISR returns on its own; the queue is a way to hand data to a task, not a requirement for returning.',
+          why: `An ISR returns on its own. The queue is a way to hand data to a task, and returning doesn't depend on it.`,
         },
       ],
     },
@@ -293,15 +299,15 @@ If you have no board yet, complete milestones 0, 1 and the design half of 4, and
         {
           t: `A fault requirement stating the visible behaviour when a sensor read fails`,
           ok: true,
-          why: 'Correct: without a stated fault behaviour nobody decided what should happen, so the default — a stale value that looks valid — is what you got.',
+          why: `Correct. With no stated fault behaviour, nobody decided what should happen, so you got the default: a stale value that looks valid.`,
         },
         {
           t: `A timing requirement stating how quickly a button press must be handled`,
-          why: 'Button timing is unrelated to how sensor failures are presented.',
+          why: `Button timing has nothing to do with how the device presents a sensor failure.`,
         },
         {
           t: `A power budget showing the sensor's supply current against the regulator's limit`,
-          why: 'The power budget concerns supply current, not how a failed read is handled.',
+          why: `A power budget is about supply current. It says nothing about what the firmware does when a read fails.`,
         },
       ],
     },
@@ -312,28 +318,28 @@ If you have no board yet, complete milestones 0, 1 and the design half of 4, and
         {
           t: `Measure both transactions, then shorten the refresh or relax the sensor period`,
           ok: true,
-          why: 'Correct: this is a timing-budget problem, so it is solved with measurements and a budget that adds up.',
+          why: `Correct. This is a timing-budget problem, so you solve it with measurements and a budget that adds up.`,
         },
         {
           t: `Raise the sensor task to the highest priority so that its read pre-empts the display refresh`,
-          why: 'Priority does not let two transactions use one bus at once; the sensor read still waits for the bus to be free.',
+          why: `Priority doesn't let two transactions use one bus at the same time. The sensor read still has to wait until the bus is free.`,
         },
         {
           t: `Remove the bus mutex so that the sensor read no longer waits for the refresh`,
-          why: 'Interleaving two transactions on one bus corrupts both; the lock is what keeps the bus usable.',
+          why: `If two transactions interleave on one bus, both are corrupted. The lock is what keeps the bus usable.`,
         },
       ],
     },
   ],
   requirements: {
     functional: [
-      'FR-1: the device measures at least one quantity through a digital bus sensor and one through the ADC, each reported in engineering units.',
-      'FR-2: the display shows current readings and device state, and is never staler than a limit you state.',
-      'FR-3: two buttons let a user change at least one setting; each press produces exactly one event.',
-      'FR-4: an actuator responds to a configurable threshold with hysteresis.',
-      'FR-5: a failed sensor read produces a defined, visible fault state and recovers when the sensor returns.',
-      'FR-6: the actuator stays inactive from reset until the application has decided otherwise.',
-      'FR-7: the device runs for one hour without a reset or stack overflow, and its minimum free heap at 60 minutes equals the value at 10 minutes.',
+      'FR-1: your device measures at least one quantity through a digital bus sensor and at least one through the ADC, and reports each in engineering units.',
+      'FR-2: the display shows the current readings and the device state, and is never staler than a limit that you state.',
+      'FR-3: two buttons let a user change at least one setting, and each press produces exactly one event.',
+      'FR-4: an actuator responds to a configurable threshold, with hysteresis.',
+      'FR-5: a failed sensor read produces a defined, visible fault state, and the device recovers when the sensor returns.',
+      'FR-6: the actuator stays inactive from reset until your application has decided otherwise.',
+      'FR-7: the device runs for one hour without a reset or a stack overflow, and its minimum free heap at 60 minutes equals the value at 10 minutes.',
     ],
   },
   rubric: [
@@ -341,38 +347,40 @@ If you have no board yet, complete milestones 0, 1 and the design half of 4, and
       criterion: 'Requirements',
       points: 15,
       evidence:
-        'Numbered list written before the build (dated or committed first); every item has a number or yes/no observation and a named test, including one timing and one fault requirement.',
+        'A numbered list that you wrote before the build (dated or committed first). Every item has a number or a yes/no observation and a named test, and the list includes one timing requirement and one fault requirement.',
     },
     {
       criterion: 'Block diagram and pin budget',
       points: 15,
-      evidence: 'Diagram with real parts; pin table with each pin checked against chip and board documentation.',
+      evidence:
+        'A diagram that names your real parts, and a pin table in which you have checked each pin against the chip and board documentation.',
     },
     {
       criterion: 'Power and timing budgets',
       points: 10,
-      evidence: 'Current sum from datasheets vs regulator limit; task table with periods, priorities and deadlines.',
+      evidence:
+        'The sum of the currents from the datasheets, set against the regulator limit, and a task table with periods, priorities and deadlines.',
     },
     {
       criterion: 'Working integration',
       points: 25,
       evidence:
-        'For each of FR-1 to FR-7: a console log excerpt, photo or capture taken from the board that shows the requirement being met; rows not run on hardware are marked so and score nothing here.',
+        'For each of FR-1 to FR-7, a console log excerpt, photo or capture taken from the board that shows the requirement being met. Mark any row you did not run on hardware as not run. Those rows score nothing here.',
     },
     {
       criterion: 'Firmware structure',
       points: 10,
-      evidence: 'Source showing tasks, queues, checked return values and an explicit state machine.',
+      evidence: 'Your source, showing tasks, queues, checked return values and an explicit state machine.',
     },
     {
       criterion: 'Test results',
       points: 15,
-      evidence: 'Completed test table with evidence per row, including the fault and soak tests.',
+      evidence: 'Your completed test table, with evidence for every row, including the fault and soak tests.',
     },
     {
       criterion: 'Design reasoning',
       points: 10,
-      evidence: 'Written answers to the four design questions, with the requirement that decided each.',
+      evidence: 'Your written answers to the four design questions, each with the requirement that decided it.',
     },
   ],
 };

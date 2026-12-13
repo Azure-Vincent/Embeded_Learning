@@ -163,7 +163,7 @@ export default {
   kind: 'Lab',
   minutes: 120,
   summary:
-    'Work a complete incident on a fictional environmental-monitoring gateway from the evidence alone: compare a flash image with the release manifest, reconcile the device log with the server copy, build a timeline, judge the root of trust, and write the containment plan, the restoration plan and the incident report.',
+    `You work a complete incident on a fictional environmental-monitoring gateway, and all you have is the evidence. You'll compare a flash image with the release manifest, reconcile the device log with the server copy, build a timeline, judge the root of trust, and write the containment plan, the restoration plan and the incident report.`,
   skills: [
     'def-e-image-compare',
     'def-e-evidence',
@@ -173,12 +173,12 @@ export default {
     'def-e-fleet-signals',
   ],
   objectives: [
-    'Compare a device flash image with a release manifest region by region and state what each match or difference implies.',
-    "Reconcile a device log with the server's copy, find missing records, and date unsynchronised records from an external anchor.",
-    'Build a timeline that labels each entry as observed, derived or assumed.',
-    'Decide from evidence whether the root of trust can still be relied on, and choose the recovery path that follows.',
-    'Plan containment at device and fleet level and a restoration that replaces every exposed secret.',
-    'Write a short incident report that separates findings from unknowns and ends in tracked changes.',
+    `Compare a device flash image with a release manifest, one region at a time, and say what each match or difference implies.`,
+    `Reconcile a device log with the server's copy, find the missing records, and date records that had no synchronised clock from an external anchor.`,
+    `Build a timeline that labels each entry as observed, derived or assumed.`,
+    `Decide from the evidence whether you can still rely on the root of trust, and choose the recovery path that follows from that.`,
+    `Plan containment at device level and at fleet level, and plan a restoration that replaces every exposed secret.`,
+    `Write a short incident report that keeps findings apart from unknowns and ends in tracked changes.`,
   ],
   hardware: ['None. Every piece of evidence is given in the lab text.'],
   software: [
@@ -186,70 +186,78 @@ export default {
     'Optional, for step 3: a C compiler (GCC or Clang) to build a short log-consistency checker.',
   ],
   background: [
-    `Tarn Hydrometrics operates 410 RG-200 gateways at unattended river-gauge stations. Each gateway collects water-level and rainfall readings and sends them to the fleet server over a cellular link. The readings feed a regional flood-warning service.
+    `Here's the situation. Tarn Hydrometrics operates 410 RG-200 gateways at unattended river-gauge stations. Each gateway collects water-level and rainfall readings and sends them to the fleet server over a cellular link. The readings feed a regional flood-warning service.
 
-On 9 March 2027 the fleet server raised two alerts for unit 0417: first that it reported an application version outside the accepted set, then that it had gone silent. A technician was sent, switched the gateway off and brought it to the lab. You are the engineer assigned to the incident. Tarn Hydrometrics owns the gateway and your manager has authorised the examination in writing. A colleague has already imaged the flash and decoded the regions; their output, the release manifest and the records from the server and the station are in the **evidence pack** below.
+On 9 March 2027 the fleet server raised two alerts for unit 0417. The first said it reported an application version outside the accepted set. The second said it had gone silent. A technician was sent, switched the gateway off and brought it to the lab.
 
-You will not be told what happened. Work it out from the evidence, in the order of the incident-response lesson: preserve, compare, build the timeline, judge the root of trust, contain, restore, report. Write your own answers before opening the walkthrough.`,
+You are the engineer assigned to the incident. Tarn Hydrometrics owns the gateway, and your manager has authorised the examination in writing. A colleague has already imaged the flash and decoded the regions. Their output, the release manifest and the records from the server and the station are in the **evidence pack** below.
+
+Nobody is going to tell you what happened. You work it out from the evidence, in the order the incident-response lesson gave you: preserve, compare, build the timeline, judge the root of trust, contain, restore, report. Write your own answers before you open the walkthrough.`,
     { t: 'callout', kind: 'note', title: 'Fictional scenario', md: FICTIONAL },
     {
       t: 'callout',
       kind: 'security',
-      md: `The lab practises the defender's side of an incident on a device its operator owns. It describes what the intruder's actions looked like in the records, at the level needed to recognise them. It contains no procedure for gaining access to a device, and the practices in it apply only to equipment you own or are authorised in writing to examine.`,
+      md: `This lab practises the defender's side of an incident, on a device its operator owns. It describes what the intruder's actions looked like in the records, at the level you need to recognise them. It contains no procedure for gaining access to a device, and the practices in it apply only to equipment you own or are authorised in writing to examine.`,
     },
     `### What you need from earlier lessons
 
-- From the logging lesson: order by sequence number; uptime dates records within a boot; the server's receive time is the trustworthy calendar anchor; a chained integrity value shows where a log was altered, but code holding the key can forge new links.
-- From the integrity-monitoring lesson: a version outside the accepted set and silence are fleet signals; a genuine signed image is not necessarily an acceptable one.
-- From the incident-response lesson: a matching hash means "not modified", never "not read"; the root-of-trust table; containment at device and fleet level; restoration replaces secrets.
-- From Embedded Security: the secure update lesson's anti-rollback floor, and the key management lesson's warning about secrets shared across a fleet.`,
+You'll lean on four sets of ideas. If any of them feels unfamiliar, go back to the lesson before you start.
+
+- **From the logging lesson.** You order records by sequence number. Uptime dates records within a boot. The server's receive time is the calendar anchor you can trust. A chained integrity value shows where a log was altered, but code that holds the key can forge new links.
+- **From the integrity-monitoring lesson.** A version outside the accepted set is a fleet signal, and so is silence. A genuine signed image isn't necessarily an acceptable one.
+- **From the incident-response lesson.** A matching hash means "not modified", never "not read". You'll also need the root-of-trust table, containment at device and fleet level, and the rule that restoration replaces secrets.
+- **From Embedded Security.** The secure update lesson's anti-rollback floor, and the key management lesson's warning about secrets shared across a fleet.`,
   ],
   diagram: [
-    { t: 'ascii', text: ARCH, caption: "The station and the gateway's boot and update architecture (fictional)." },
+    { t: 'ascii', text: ARCH, caption: `The station, and how the gateway boots and updates (fictional).` },
     `### Evidence pack
 
-Four exhibits. Keep them open while you work.`,
+There are four exhibits. Keep them open while you work, because every step refers back to them.`,
     {
       t: 'ascii',
       text: MANIFEST,
       caption:
-        'Exhibit A: release manifest for 2.4.1, the release archive, and the per-unit records for unit 0417. Fictional values.',
+        'Exhibit A: the release manifest for 2.4.1, the release archive, and the per-unit records for unit 0417. The values are fictional.',
     },
     {
       t: 'ascii',
       text: READBACK,
-      caption: 'Exhibit B: what the image read from unit 0417 contains, region by region. Fictional values.',
+      caption: 'Exhibit B: what the image read from unit 0417 contains, one region at a time. The values are fictional.',
     },
-    { t: 'ascii', text: DEVLOG, caption: 'Exhibit C: the event log decoded from the device image. Fictional.' },
+    { t: 'ascii', text: DEVLOG, caption: 'Exhibit C: the event log, decoded from the device image. Fictional.' },
     {
       t: 'ascii',
       text: OTHER,
-      caption: 'Exhibit D: records that never were on the device, and product facts. Fictional.',
+      caption: 'Exhibit D: records that were never on the device, plus some product facts. Fictional.',
     },
   ],
   steps: [
     {
       title: 'Open the evidence record and check how the evidence was collected',
-      md: `Start an evidence record for the gateway using the form from the incident-response lesson. Fill in what Exhibits B and D give you: item, owner and authority, state found, actions on site with times, the image file name, size and SHA-256, and whether the second read matched.
+      md: `Before you analyse anything, write down what you have and how it was obtained. Start an evidence record for the gateway, using the form from the incident-response lesson. Fill in what Exhibits B and D give you: the item, owner and authority, the state it was found in, actions on site with times, the image file name, size and SHA-256, and whether the second read matched.
 
-Then review the collection critically and write down:
+Then review the collection with a critical eye. Write down:
 
 1. Two things that were done well for the integrity of the evidence.
-2. Which kinds of information were lost when the gateway was powered off at 16:05, and whether that was avoidable.
-3. One further source in Exhibit D that should be requested and preserved today because it may not be kept for long.`,
+2. Which kinds of information were lost when the gateway was powered off at 16:05, and whether that could have been avoided.
+3. One further source in Exhibit D that should be requested and preserved today, because it may not be kept for long.`,
     },
     {
       title: 'Compare the image with the manifest, region by region',
-      md: `Make a table with one row for each of the nine regions in Exhibit A. For each, write:
+      md: `This is the comparison method from the incident-response lesson, applied to a real-sized table. Make a table with one row for each of the nine regions in Exhibit A. For each region, write four things:
 
 - **Expected:** the manifest digest, the per-unit record, "all 0xFF", or "mutable".
-- **Found:** from Exhibit B.
+- **Found:** what Exhibit B shows.
 - **Verdict:** *matches current release*, *matches another release* (say which), *matches per-unit record*, *differs* (say how), or *mutable, examined*.
-- **Implication:** one sentence.
+- **Implication:** one sentence on what that means.
 
-Compare digests in full, character by character or by pasting both into an editor and searching; do not compare only the first few digits.
+Compare each digest in full. Go character by character, or paste both values into an editor and search. Don't compare only the first few digits, because two digests can share a beginning and still differ.
 
-For \`app_b\`, search the release archive for the digest you found. For \`boot_cfg\` and \`config\`, interpret each decoded field. For \`secrets\`, state precisely what the match does and does not show.`,
+Three regions need more than a hash comparison:
+
+- For \`app_b\`, search the release archive for the digest you found.
+- For \`boot_cfg\` and \`config\`, interpret each decoded field.
+- For \`secrets\`, state precisely what the match shows and what it doesn't.`,
       blocks: [
         {
           t: 'exercise',
@@ -257,7 +265,7 @@ For \`app_b\`, search the release archive for the digest you found. For \`boot_c
             'Which application version does the content of `app_b` in the image correspond to? Enter the version number.',
           hints: [
             'The digest in the image begins `58d14a9f`. Is that the value the manifest lists for `app_b`?',
-            'Look for the same 64 characters in the release archive table of Exhibit A.',
+            'The manifest row is only one place to look. Search the release archive table in Exhibit A for the same 64 characters.',
           ],
           answer: {
             type: 'text',
@@ -265,43 +273,45 @@ For \`app_b\`, search the release archive for the digest you found. For \`boot_c
             nudge: 'Search the release archive in Exhibit A for the full digest found in app_b.',
           },
           solution:
-            '**2.1.0.** The digest `58d14a9f…7f1f` is the archive entry for application 2.1.0: a genuine Tarn Hydrometrics release, validly signed, three versions old, and according to its release note the last one with the factory diagnostic shell on LAN-SVC.',
+            '**2.1.0.** The digest `58d14a9f…7f1f` is the archive entry for application 2.1.0. So this is a genuine Tarn Hydrometrics release, validly signed and three versions old. According to its release note, it is also the last one with the factory diagnostic shell on LAN-SVC.',
         },
       ],
     },
     {
       title: 'Check the device log for consistency (optional host program)',
-      md: `Before reading the log for meaning, check its structure: are sequence numbers consecutive, does the boot counter only increase, does uptime only increase within a boot, does each new boot start at uptime 0?
+      md: `Before you read the log for meaning, check its structure. There are four questions to ask. Are the sequence numbers consecutive? Does the boot counter only increase? Does uptime only increase within a boot? Does each new boot start at uptime 0?
 
-Do it by hand from Exhibit C, or build and run the checker below. The program contains a transcription of the device copy (sequence number, boot counter, uptime only) and first tests itself on a small log with known defects, so that a clean result is meaningful.
+You can do this by hand from Exhibit C, or you can build and run the checker below. The program contains a transcription of the device copy (sequence number, boot counter and uptime only). Before it looks at the device log, it tests itself on a small log with known defects. That's what makes a clean result mean something: you know the checker can find the defects it's looking for.
 
 \`\`\`
 gcc -Wall -Wextra -std=c11 -o logcheck logcheck.c
 ./logcheck
 \`\`\`
 
-You should see six self-test lines, then \`--- self-test passed; device log follows ---\`, then the findings for the device log and a count. Write down what it reports, and compare with the chain-verification note at the top of Exhibit C and with the "140 bytes of 0x00" note in Exhibit B. A record is 20 bytes. What do the three observations say together? On NOR flash, what is the difference between a region that reads \`0xFF\` and one that reads \`0x00\`?`,
+You should see six self-test lines, then \`--- self-test passed; device log follows ---\`, then the findings for the device log and a count.
+
+Write down what it reports. Then compare that with two other notes: the chain-verification note at the top of Exhibit C, and the "140 bytes of 0x00" note in Exhibit B. A record is 20 bytes. What do the three observations say when you put them together? And on NOR flash, what's the difference between a region that reads \`0xFF\` and one that reads \`0x00\`?`,
       code: LOGCHECK_C,
       lang: 'c',
       status: 'host-tested',
     },
     {
       title: 'Reconcile the device copy with the server copy and date the unsynchronised records',
-      md: `List the records the server holds that the device image does not, and the records neither holds.
+      md: `You have two copies of the log: the one on the device and the one the server received. Start by listing the records the server holds that the device image doesn't, and the records that neither holds.
 
-Boots 213 to 215 have no wall-clock time on the device. Use the server as the anchor: the export containing record 4423 (boot 213, uptime 44 s) arrived at 11:36:10. Treat the export as taking about a second.
+Next comes dating. Boots 213 to 215 have no wall-clock time on the device, so you use the server as the anchor, the way the logging lesson described. The export containing record 4423 (boot 213, uptime 44 s) arrived at 11:36:10. Treat the export as taking about a second.
 
-1. Estimate when boot 213 started. Check the estimate against the last record of boot 212.
+1. Estimate when boot 213 started. Check your estimate against the last record of boot 212.
 2. Estimate the wall-clock time of record 4430.
-3. Boot 215 cannot be dated directly. Use the station switch record to put an upper bound on when it started, and record 4430 to put a lower bound.`,
+3. Boot 215 can't be dated directly. Use the station switch record to put an upper bound on when it started, and use record 4430 to put a lower bound.`,
       blocks: [
         {
           t: 'exercise',
           prompt: 'Estimate the wall-clock time (UTC) of record 4430, in the form `hh:mm:ss`.',
           hints: [
             'Records 4423 and 4430 are in the same boot. How many seconds of uptime separate them?',
-            '1,912 − 44 = 1,868 seconds. Convert to minutes and seconds.',
-            '1,868 s = 31 min 8 s. Add that to the time the server received record 4423.',
+            'The difference is 1,912 − 44 = 1,868 seconds. Convert that to minutes and seconds.',
+            'You get 1,868 s = 31 min 8 s. Add that to the time the server received record 4423.',
           ],
           answer: {
             type: 'text',
@@ -309,45 +319,52 @@ Boots 213 to 215 have no wall-clock time on the device. Use the server as the an
             nudge: 'Add the uptime difference between records 4423 and 4430 to 11:36:10.',
           },
           solution:
-            '**About 12:07:18.** 1,912 − 44 = 1,868 s = 31 min 8 s; 11:36:10 + 31:08 = 12:07:18. It is a *derived* time, good to a few seconds: the export took some unknown short time to reach the server, and the device oscillator is not exact.',
+            `**About 12:07:18.** The two records are 1,912 − 44 = 1,868 s apart, which is 31 min 8 s. Add that to the anchor: 11:36:10 + 31:08 = 12:07:18. This is a *derived* time, good to a few seconds. The export took some unknown short time to reach the server, and the device oscillator isn't exact.`,
         },
       ],
     },
     {
       title: 'Build the timeline',
-      md: `Merge Exhibits C and D into one table, ordered by time:
+      md: `Now merge Exhibits C and D into one table, ordered by time:
 
 \`time (UTC) | source | observed / derived / assumed | event\`
 
-Use *observed* when a record states it, *derived* when you computed it (show the calculation once), *assumed* when you are filling a gap. Include your colleagues' actions on 9 and 10 March. Mark the interval for which no record exists anywhere.
+Label every row. Use *observed* when a record states it, *derived* when you computed it (show the calculation once), and *assumed* when you're filling a gap. Include your colleagues' actions on 9 and 10 March. Mark the interval for which no record exists anywhere.
 
 Then write three sentences: how access was obtained, what was changed, and what was done afterwards to reduce the evidence.`,
     },
     {
       title: 'Decide whether the root of trust can still be relied on',
-      md: `Using the root-of-trust table from the incident-response lesson, state which row the evidence supports and cite the specific observations: the bootloader digest, the signature status of what ran, \`boot_cfg\`, and how the image was read.
+      md: `Go to the root-of-trust table from the incident-response lesson. State which row the evidence supports, and cite the specific observations: the bootloader digest, the signature status of what ran, \`boot_cfg\`, and how the image was read.
 
-Then answer: if the boot chain worked as designed, why did the device end up running a release with a diagnostic shell? Name the two product decisions that made that possible without any cryptographic failure.`,
+Then answer this question. If the boot chain worked as designed, why did the device end up running a release with a diagnostic shell? Name the two product decisions that made that possible without any cryptographic failure.`,
     },
     {
       title: 'Plan containment',
-      md: `Write two lists, each item with a reason.
+      md: `Write two lists, and give a reason for each item.
 
 **Unit 0417:** what must be revoked or blocked on the server side, given what the 2.1.0 shell could read?
 
-**Fleet (410 units):** which indicators of compromise will you search for, and in which data? Which shared secret must be rotated? What prevents the same downgrade on another unit tonight, before a firmware fix exists? What do you ask the station owners to do about physical access and port 6?
+**Fleet (410 units):** answer four questions. Which indicators of compromise will you search for, and in which data? Which shared secret must be rotated? What prevents the same downgrade on another unit tonight, before a firmware fix exists? What do you ask the station owners to do about physical access and port 6?
 
-Mark each action *reversible* or *irreversible*, and say which you would do immediately and which need a decision by someone else.`,
+Mark each action *reversible* or *irreversible*. Say which you would do immediately, and which need a decision by someone else.`,
     },
     {
       title: 'Plan restoration',
-      md: `Write the restoration procedure for unit 0417 as numbered steps: the path used to write flash and why that path is acceptable here, where the image comes from and how it is checked, which regions are erased or rewritten, which secrets are replaced, what is verified afterwards and how, and what happens to the original image file and the evidence record.
+      md: `Write the restoration procedure for unit 0417 as numbered steps. It has to cover:
 
-State one check that must pass before the unit is reconnected to the fleet.`,
+- the path used to write flash, and why that path is acceptable here;
+- where the image comes from, and how it's checked;
+- which regions are erased or rewritten;
+- which secrets are replaced;
+- what is verified afterwards, and how;
+- what happens to the original image file and the evidence record.
+
+Finish by stating one check that must pass before the unit is reconnected to the fleet.`,
     },
     {
       title: 'Write the incident report',
-      md: `Write a report of at most one page using the template. A reader who has not seen the exhibits should understand what happened, how sure you are, what has been done and what will change.
+      md: `Write a report of at most one page, using the template. Picture a reader who hasn't seen the exhibits. They should come away understanding what happened, how sure you are, what has been done and what will change.
 
 Section 8, *Unknowns*, is not optional. List at least three things the evidence cannot tell you.`,
       code: REPORT,
@@ -356,17 +373,26 @@ Section 8, *Unknowns*, is not optional. List at least three things the evidence 
     },
   ],
   walkthrough: [
-    `This is the model answer. Compare it with your own after you have written yours; a different but well-argued reading of the uncertain points is acceptable, an unsupported certainty is not.
+    `This is the model answer. Compare it with your own after you've written yours. On the uncertain points, a different reading is acceptable if you've argued it well. A certainty the evidence doesn't support is not.
 
 ### Step 1: the evidence
 
-*Done well:* the technician photographed the gateway and noted the forced lock before touching it; the flash was read from outside the firmware, with the gateway unpowered, so the suspect code had no part in producing the image; it was read twice with identical SHA-256; the hash is recorded.
+*Done well.* There are four things to credit:
 
-*Lost at power-off:* RAM contents, including anything the intruder's session left in memory, the reset-cause register and live connection state. The gateway had already been unreachable from port 6 since 13:12 and silent to the fleet since 11:36, and unplugging the LAN cable first was the right order. Whether a RAM capture was possible depends on whether a production RG-200 allows an authenticated debug connection; the exhibits do not say. Powering off an unattended, already-isolated gateway was a reasonable decision. It should be recorded as a decision.
+- The technician photographed the gateway and noted the forced lock before touching it.
+- The flash was read from outside the firmware, with the gateway unpowered, so the suspect code had no part in producing the image.
+- It was read twice, and both reads gave an identical SHA-256.
+- The hash is recorded.
 
-*Request today:* the station switch and DHCP logs in full (including the MAC address seen on port 6), and any cellular-network or firewall records of traffic to 198.51.100.23. Network records are often kept for days only.
+*Lost at power-off.* RAM contents went, including anything the intruder's session left in memory. So did the reset-cause register and the live connection state.
+
+Was that avoidable? By then the gateway had been unreachable from port 6 since 13:12 and silent to the fleet since 11:36, and unplugging the LAN cable first was the right order. Whether a RAM capture was possible depends on whether a production RG-200 allows an authenticated debug connection, and the exhibits don't say. Powering off an unattended gateway that was already isolated was a reasonable decision. It should be recorded as a decision.
+
+*Request today.* Ask for the station switch and DHCP logs in full (including the MAC address seen on port 6), and for any cellular-network or firewall records of traffic to 198.51.100.23. Network records are often kept for days only.
 
 ### Step 2: region comparison
+
+Here is the finished table. Two rows are about code that isn't what the manifest expects (\`boot_cfg\` and \`app_b\`), and the \`secrets\` row is the one where "matches" needs the most care.
 
 | Region | Verdict | Implication |
 |---|---|---|

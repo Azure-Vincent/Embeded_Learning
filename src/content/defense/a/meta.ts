@@ -53,93 +53,88 @@ export const skills: Skill[] = [
 export const glossary: GlossaryTerm[] = [
   {
     term: 'TPM',
-    def: 'Trusted Platform Module. A security chip (or a firmware implementation inside a trusted execution environment) with the standard command set of the TCG TPM 2.0 specification: protected keys, platform configuration registers, sealing and signed quotes. A discrete TPM is reached over SPI or I2C; that bus and the reset line need protection.',
+    def: `Trusted Platform Module. It's a security chip, or a firmware implementation inside a trusted execution environment, that offers the standard command set of the TCG TPM 2.0 specification. That command set gives you protected keys, platform configuration registers, sealing and signed quotes. The host reaches a discrete TPM over SPI or I2C, so you need to protect that bus and the reset line.`,
   },
   {
     term: 'Platform configuration register',
-    def: 'PCR. A register in a TPM that cannot be written directly, only *extended*: the new value is the hash of the old value concatenated with a measurement. The final value depends on every measurement and their order, so it summarises what was loaded during boot.',
+    def: `PCR. A register in a TPM that you can't write directly. You can only *extend* it, which sets the new value to the hash of the old value concatenated with a measurement. The final value depends on every measurement and on the order they came in, so it summarises what was loaded during boot.`,
   },
   {
     term: 'Measured boot',
-    def: 'Each boot stage hashes the next and records the digest in a protected register before running it. Unlike verified (secure) boot it does not stop a bad image; it produces a record that sealing or a remote verifier can act on. Many products use both.',
+    def: `A boot process in which each stage hashes the next one and records the digest in a protected register before running it. Verified (secure) boot stops a bad image. Measured boot doesn't stop it. What it gives you is a record that sealing or a remote verifier can act on. Many products use both.`,
   },
   {
     term: 'Attestation',
-    def: "Evidence about a device's identity and software state, signed by a key that the measured software cannot use or forge, so that a remote verifier can decide whether to trust the device.",
+    def: `Evidence about a device's identity and software state. It's signed by a key that the measured software can't use or forge, and that's what lets a remote verifier decide whether to trust the device.`,
   },
   {
     term: 'Lifecycle state',
-    def: 'A fuse-backed value that tells the boot ROM and firmware which phase of life the device is in (for example manufacturing, secured, returned for analysis, decommissioned) and therefore which rules apply to debug access and device secrets. Transitions go forward only. State names and transitions are chip-specific.',
+    def: `A fuse-backed value that tells the boot ROM and the firmware which phase of life the device is in, for example manufacturing, secured, returned for analysis or decommissioned. The phase decides which rules apply to debug access and device secrets. Transitions go forward only. The state names and the transitions are chip-specific.`,
   },
   {
     term: 'Hardware unique key',
-    def: 'HUK. A secret that differs on every chip and that hardware lets software use (usually to derive other keys) but not read. It may be injected at the factory, generated on the chip, or reconstructed by a PUF.',
+    def: `HUK. A secret that is different on every chip. The hardware lets software use it, usually to derive other keys, but doesn't let software read it. It may be injected at the factory, generated on the chip, or reconstructed by a PUF.`,
   },
   {
     term: 'PUF',
-    def: 'Physically unclonable function. A circuit that derives a device-unique value from uncontrolled manufacturing variation, reconstructed at each power-up with the aid of stored helper data, so that no key is stored while the chip is unpowered.',
+    def: `Physically unclonable function. A circuit that derives a device-unique value from uncontrolled manufacturing variation. It reconstructs that value at each power-up with the aid of stored helper data, so no key is stored while the chip is unpowered.`,
   },
   {
     term: 'Trusted execution environment',
-    def: 'TEE. An execution context that hardware isolates from the main software stack, so that the code and data inside keep their confidentiality and integrity when the main operating system or RTOS is compromised. It defends against software adversaries; physical resistance is that of the host chip.',
+    def: `TEE. An execution context that the hardware isolates from the main software stack. The code and data inside it keep their confidentiality and integrity when the main operating system or RTOS is compromised. A TEE defends against software adversaries. Its physical resistance is that of the host chip.`,
   },
   {
     term: 'SAU',
-    def: "Security attribution unit. On Armv8-M processors with the Security Extension, the programmable unit with which secure boot code marks address regions as Secure, Non-secure callable or Non-secure. It is combined with the chip designer's fixed IDAU (implementation defined attribution unit), and the more secure result applies.",
+    def: `Security attribution unit. On Armv8-M processors with the Security Extension, this is the programmable unit that secure boot code uses to mark address regions as Secure, Non-secure callable or Non-secure. The processor combines its result with the chip designer's fixed IDAU (implementation defined attribution unit), and the more secure of the two results applies.`,
   },
   {
     term: 'Non-secure callable region',
-    def: 'NSC. On Armv8-M, secure memory that is additionally allowed to contain entry points for calls from the Non-secure state. A call from non-secure code must land on a secure gateway instruction in such a region; it should hold only the entry veneers generated by the toolchain.',
+    def: `NSC. On Armv8-M, this is secure memory that is additionally allowed to contain entry points for calls from the Non-secure state. A call from non-secure code must land on a secure gateway instruction in such a region. The region should hold only the entry veneers that the toolchain generates.`,
   },
   {
     term: 'PMP',
-    def: 'Physical memory protection. The RISC-V mechanism by which machine-mode software grants read, write and execute permission over address ranges to lower-privilege modes. A locked entry also binds machine mode and cannot be changed until reset.',
+    def: `Physical memory protection. It's the RISC-V mechanism that machine-mode software uses to grant read, write and execute permission over address ranges to the lower-privilege modes. A locked entry binds machine mode as well, and it can't be changed until reset.`,
   },
   {
     term: 'Double fetch',
-    def: 'Reading the same caller-controlled memory more than once across a privilege or isolation boundary, so that the value checked and the value used can differ. A form of time-of-check to time-of-use race (CWE-367). The fix is to copy once and use the copy.',
+    def: `Reading the same caller-controlled memory more than once across a privilege or isolation boundary. The caller can change it between the reads, so the value you checked and the value you use can differ. It's a form of time-of-check to time-of-use race (CWE-367). The fix is to copy once and use the copy.`,
   },
   {
     term: 'Interposer',
-    def: 'A device inserted into a connection between two components that passes traffic through while observing, altering or replacing selected parts of it. The hardware form of a man-in-the-middle.',
+    def: `A device inserted into a connection between two components. It passes traffic through, and while it does so it observes, alters or replaces selected parts of that traffic. It's the hardware form of a man-in-the-middle.`,
   },
 ];
 
 export const troubleshooting: TroubleshootingEntry[] = [
   {
-    symptom: 'A key written to fuses or a key store during provisioning can be read back by application code',
+    symptom: 'You wrote a key to fuses or a key store during provisioning, and application code can read it back',
     area: 'Roots of trust',
-    causes:
-      'The read-protect bit for that key block was not set, was set in the wrong order, or the key was written to a general-purpose block that has no hardware-only use mode.',
-    fix: "Check the chip's security manual for the read-protection mechanism of that block and add it to the provisioning script. Add a production-line test that attempts the read and expects failure. Units already provisioned with a readable key need that key treated as exposed.",
+    causes: `There are three likely causes. The read-protect bit for that key block wasn't set. Or it was set in the wrong order. Or the key was written to a general-purpose block that has no hardware-only use mode.`,
+    fix: `Look up the read-protection mechanism for that block in the chip's security manual, and add it to the provisioning script. Then add a production-line test that attempts the read and expects it to fail. For units that were already provisioned with a readable key, treat that key as exposed.`,
   },
   {
-    symptom: 'Keys generated on first boot look random but several units share values or patterns',
+    symptom: 'The keys generated on first boot look random, but several units share values or patterns',
     area: 'Roots of trust',
-    causes:
-      'The random number generator was read before its entropy source was running (a required clock or radio was off), or the health-test status was ignored.',
-    fix: "Read the generator's preconditions in the reference manual, enable what it needs before the first read, check the status flags, and make a health-test failure abort key generation. Draw keys from the vendor's DRBG API, not the raw register.",
+    causes: `The firmware read the random number generator before its entropy source was running, because a clock or radio it requires was off. Or the firmware ignored the health-test status.`,
+    fix: `Read the generator's preconditions in the reference manual, and enable what it needs before the first read. Check the status flags, and make a health-test failure abort key generation. Draw keys from the vendor's DRBG API and leave the raw register alone.`,
   },
   {
     symptom: 'The non-secure application takes a fault as soon as it calls a secure service',
     area: 'Isolation',
-    causes:
-      'The call did not land on a gateway veneer in non-secure callable memory: the non-secure image was linked against a stale import library, the NSC region is not attributed as callable, or the entry function lacks the entry attribute.',
-    fix: 'Rebuild the secure image, relink the non-secure image against the fresh import library, and compare the attribution configuration with the secure linker script. The fault status registers on the secure side identify the cause; see the Armv8-M Architecture Reference Manual.',
+    causes: `The call didn't land on a gateway veneer in non-secure callable memory. That happens for one of three reasons: the non-secure image was linked against a stale import library, the NSC region isn't attributed as callable, or the entry function lacks the entry attribute.`,
+    fix: `Rebuild the secure image, then relink the non-secure image against the fresh import library. Compare the attribution configuration with the secure linker script. The fault status registers on the secure side identify the cause. See the Armv8-M Architecture Reference Manual for those registers.`,
   },
   {
     symptom: 'A secure service returns an error for a buffer that the non-secure task owns',
     area: 'Isolation',
-    causes:
-      'The address-range check also consults the non-secure MPU, and the calling task is unprivileged without access to that buffer; or the buffer straddles the end of a region.',
-    fix: "Confirm which flags the range check uses and whether the caller's MPU configuration grants the access. Do not weaken the check; fix the buffer placement or the task's MPU regions.",
+    causes: `The address-range check also consults the non-secure MPU, and the calling task is unprivileged and has no access to that buffer. The other possibility is that the buffer straddles the end of a region.`,
+    fix: `Confirm which flags the range check uses, and whether the caller's MPU configuration grants the access. Do not weaken the check. Fix the buffer placement or the task's MPU regions.`,
   },
   {
     symptom: 'Stored parameters revert, or the device loads safe defaults after every power cut',
     area: 'Board surface',
-    causes:
-      'The authenticated parameter record and its version counter are updated in an order that is not safe against interruption, so a power loss leaves a record whose version or MAC does not match.',
-    fix: 'Write the new record to a second slot, verify it, then advance the counter, following the interruption-safe sequence from the Secure update lesson. Test by cutting power at each step on a development unit.',
+    causes: `The firmware updates the authenticated parameter record and its version counter in an order that isn't safe against interruption. So when power is lost partway through, it leaves a record whose version or MAC doesn't match.`,
+    fix: `Write the new record to a second slot, verify it, and only then advance the counter. That's the interruption-safe sequence from the Secure update lesson. To test it, cut power at each step on a development unit.`,
   },
 ];
 

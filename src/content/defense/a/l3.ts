@@ -447,7 +447,7 @@ Work through these steps:
           title:
             'SAE AS5553: Counterfeit Electrical, Electronic, and Electromechanical (EEE) Parts; Avoidance, Detection, Mitigation, and Disposition',
           url: 'https://www.sae.org/',
-          note: 'Standard title; search the SAE site for the current revision',
+          note: 'This is the title of the standard. Search the SAE site for the current revision',
         },
       ],
     },
@@ -460,19 +460,19 @@ Work through these steps:
         {
           t: 'Around each package that holds secrets or makes security decisions',
           ok: true,
-          why: 'Inside a package, signals are not practically reachable; between packages they are on copper. The boundary follows that physical fact.',
+          why: `Inside a package, signals aren't practically reachable. Between packages, they're on copper. The boundary follows that physical fact.`,
         },
         {
           t: 'Around the enclosure, because nothing inside can be reached without opening it',
-          why: 'Opening an enclosure takes minutes and changes nothing about what the wires carry. It is a delay and possibly a detector.',
+          why: `Opening an enclosure takes minutes, and it changes nothing about what the wires carry. An enclosure is a delay, and possibly a detector.`,
         },
         {
           t: 'Around the PCB edge, because all on-board nets belong to one design team',
-          why: 'Ownership of the design does not protect a trace. Any on-board net can be observed and driven by someone holding the board.',
+          why: `Owning the design doesn't protect a trace. Someone holding the board can observe and drive any net on it.`,
         },
         {
           t: 'Around the firmware image, because hardware carries no trust by itself',
-          why: 'Firmware runs on hardware and reads from it. The image boundary ignores the stored data, buses and pins that the code depends on.',
+          why: `Firmware runs on hardware and reads from it. A boundary around the image ignores the stored data, buses and pins that the code depends on.`,
         },
       ],
     },
@@ -483,19 +483,19 @@ Work through these steps:
         {
           t: 'The bytes executed later may differ from the bytes that were verified',
           ok: true,
-          why: 'Verification and use are separate reads of a device outside the boundary. The defence is to use the verified copy or to re-verify what is fetched.',
+          why: `Verifying and using are two separate reads of a device that sits outside the boundary. The defence is to use the copy you verified, or to verify again whatever you fetch.`,
         },
         {
           t: 'None, because a valid signature proves the flash chip is genuine and unmodified',
-          why: 'The signature covers the bytes returned during that read. It says nothing about what the same pins return on a later read.',
+          why: `The signature covers the bytes that came back during that one read. It tells you nothing about what the same pins return on a later read.`,
         },
         {
           t: 'Signature checks are too slow for SPI flash, so the boot time will exceed requirements',
-          why: 'That is a performance concern, and hashing a few megabytes is routine. The question is about what the check actually covers.',
+          why: `That's a performance concern, and hashing a few megabytes is routine. The question is about what the check actually covers.`,
         },
         {
           t: 'The public key in the image can be read from the flash by anyone with a clip',
-          why: 'Public keys are not secret; reading one enables nothing. The anchor that matters is the key digest held inside the MCU.',
+          why: `Public keys aren't secret, so reading one enables nothing. The anchor that matters is the key digest held inside the MCU.`,
         },
       ],
     },
@@ -506,19 +506,19 @@ Work through these steps:
         {
           t: 'The adversary can alter the physical quantity itself, before any chip sees it',
           ok: true,
-          why: 'A MAC proves which device produced a value. A sensor honestly reporting a manipulated environment produces a perfectly authentic wrong value.',
+          why: `A MAC proves which device produced a value. If a sensor honestly reports an environment that someone has manipulated, it produces a wrong value that is perfectly authentic.`,
         },
         {
           t: 'Sensors are too small to compute a MAC, since they have no processor',
-          why: 'Some sensors can authenticate their output, and that protects the wire. It still does not make the measured quantity truthful.',
+          why: `Some sensors can authenticate their output, and that protects the wire. It still doesn't make the measured quantity truthful.`,
         },
         {
           t: 'Sensor data changes too quickly for a MAC to be computed in time',
-          why: 'MACs are fast compared with sensor sample rates. Speed is not the obstacle.',
+          why: `A MAC is fast to compute compared with sensor sample rates, so speed isn't the obstacle.`,
         },
         {
           t: 'A MAC would add noise to the analogue measurement and reduce accuracy',
-          why: 'A MAC is computed over digital data and appended to it; it does not alter the value it covers.',
+          why: `A MAC is computed over digital data and appended to it. It doesn't alter the value it covers.`,
         },
       ],
     },
@@ -529,19 +529,19 @@ Work through these steps:
         {
           t: 'Open through the ROM loader, selected by driving the pad at reset',
           ok: true,
-          why: "Debug lock and download mode are separate controls on most chips. The strap chooses the loader, and the loader's permissions come from fuses that were left at default.",
+          why: `On most chips, the debug lock and the download mode are separate controls. The strap chooses the loader, and the loader's permissions come from fuses, which here were left at their defaults.`,
         },
         {
           t: 'Closed, because disabling debug also disables every ROM service on all chips',
-          why: 'On many parts these are independent settings. Assuming one implies the other is how devices ship with a loader that reads flash.',
+          why: `On many parts these are independent settings. When a team assumes that one implies the other, the device ships with a loader that reads flash.`,
         },
         {
           t: 'Closed, because strap pins are only sampled at the first power-up after manufacture',
-          why: 'Straps are sampled at every reset. Anyone who can drive the pad and cause a reset selects the mode.',
+          why: `Straps are sampled at every reset. Anyone who can drive the pad and cause a reset gets to select the mode.`,
         },
         {
           t: 'Open only to the manufacturer, because the loader protocol is confidential',
-          why: 'ROM loader protocols are documented or easily observed, and vendor tools implement them. Secrecy of a protocol is not a control.',
+          why: `ROM loader protocols are documented or easily observed, and vendor tools implement them. Keeping a protocol secret is not a control.`,
         },
       ],
     },
@@ -552,19 +552,19 @@ Work through these steps:
         {
           t: 'Writing back an older, valid encrypted copy of the parameters',
           ok: true,
-          why: 'Old ciphertext decrypts correctly under the same key. Without a MAC and a version counter inside the MCU, the device cannot tell stale from current.',
+          why: `Old ciphertext decrypts correctly under the same key. Without a MAC and a version counter inside the MCU, the device can't tell a stale copy from the current one.`,
         },
         {
           t: 'Reading the geofence coordinates directly with a flash programmer',
-          why: 'That is the one thing encryption does prevent: the reader obtains ciphertext without the key.',
+          why: `That's the one thing encryption does prevent. The reader gets ciphertext and doesn't have the key.`,
         },
         {
           t: 'Recovering the encryption key from the ciphertext by frequency analysis',
-          why: 'Modern ciphers in a proper mode do not yield keys to statistical analysis of ciphertext. The gap lies in integrity and freshness.',
+          why: `A modern cipher in a proper mode doesn't give up its key to statistical analysis of the ciphertext. Think about what encryption leaves unprotected: integrity and freshness.`,
         },
         {
           t: 'None; encrypted data cannot be changed without the device noticing',
-          why: 'Unauthenticated ciphertext can be altered or replaced and will decrypt to something. Detection needs an integrity check.',
+          why: `Unauthenticated ciphertext can be altered or replaced, and it will still decrypt to something. To detect that, the device needs an integrity check.`,
         },
       ],
     },
@@ -575,19 +575,19 @@ Work through these steps:
         {
           t: 'Motor lines can be driven externally; this needs hands on the airframe, which already gives control',
           ok: true,
-          why: 'It names the item, the consequence and the precondition that makes further control pointless. A reviewer can disagree with it, which is the purpose of writing it down.',
+          why: `It names the item, the consequence, and the precondition that makes further control pointless. A reviewer can disagree with it, and giving them that chance is the purpose of writing it down.`,
         },
         {
           t: 'Motor lines: not applicable, because the firmware never reads them back',
-          why: 'Whether firmware reads a net has no bearing on whether someone else can drive it. This dismisses the item without examining it.',
+          why: `Whether the firmware reads a net has no bearing on whether someone else can drive it. This entry dismisses the item without examining it.`,
         },
         {
           t: 'Motor lines: low risk, since no attack has been reported against this product so far',
-          why: 'Absence of reports about a new product is not evidence. The entry gives no reasoning about what the adversary needs.',
+          why: `When a product is new, the absence of reports isn't evidence of anything. This entry gives no reasoning about what the adversary needs.`,
         },
         {
           t: 'Motor lines: accepted for now, to be reviewed once more of the schedule becomes free',
-          why: 'That is a deferral with no stated consequence or owner. It will still read "accepted" when the product ships.',
+          why: `That's a deferral, with no stated consequence and no owner. It will still read "accepted" when the product ships.`,
         },
       ],
     },
@@ -598,19 +598,19 @@ Work through these steps:
         {
           t: 'That the fitted part reports the expected identity; not that it is genuine',
           ok: true,
-          why: 'It catches wrong-part and crude substitution errors cheaply. A clone or a purpose-built device can return any identifier it likes.',
+          why: `The check is cheap, and it catches a wrong part or a crude substitution. But a clone or a purpose-built device can return any identifier it likes.`,
         },
         {
           t: 'That the part is authentic, because JEDEC IDs are cryptographically signed by the maker',
-          why: 'The identifier is a few fixed bytes returned by a command. There is no signature or secret behind it.',
+          why: `The identifier is a few fixed bytes that the chip returns in response to a command. There's no signature or secret behind it.`,
         },
         {
           t: 'That the flash contents are intact, because the ID is computed from the stored data',
-          why: 'The ID identifies manufacturer and device type. It is unrelated to what has been programmed into the array.',
+          why: `The ID identifies the manufacturer and the device type. It has nothing to do with what has been programmed into the array.`,
         },
         {
           t: 'Nothing useful, because identifiers are easy to copy and so should not be read at all',
-          why: 'A check that can be defeated by a determined adversary still removes the common cases of error and low-effort substitution.',
+          why: `A determined adversary can defeat this check. It's still worth having, because it removes the common cases: errors and low-effort substitution.`,
         },
       ],
     },

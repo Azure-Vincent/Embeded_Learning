@@ -403,7 +403,7 @@ Write the plan. It should state:
         },
         {
           t: 'It takes longer than imaging, so it delays the return to service',
-          why: 'Re-flashing is usually the faster of the two. Speed is the temptation, not the objection.',
+          why: `Re-flashing is usually the faster of the two. Its speed is what makes it tempting, so speed can't be the objection.`,
         },
       ],
     },
@@ -414,19 +414,19 @@ Write the plan. It should state:
         {
           t: 'Whether the probe resets the target when it connects',
           ok: true,
-          why: 'Many debug tools connect under reset by default. A reset clears the volatile state you intend to capture, and may change the reset-cause register as well.',
+          why: `Many debug tools connect under reset by default. A reset clears the volatile state you came to capture, and it may change the reset-cause register as well.`,
         },
         {
           t: 'Whether the probe supports the highest SWD clock rate, because slow reads corrupt RAM',
-          why: 'A slower clock makes the dump take longer but reads the same values; speed is a convenience here.',
+          why: `A slower clock makes the dump take longer, but it reads the same values. Speed is only a convenience here.`,
         },
         {
           t: 'Whether the probe can also erase flash, because RAM cannot be read while flash is intact',
-          why: 'Reading RAM has no dependence on flash contents, and erasing flash would destroy the main evidence.',
+          why: `Reading RAM doesn't depend on what's in flash, and erasing flash would destroy the main evidence.`,
         },
         {
           t: 'Whether the probe powers the target, because the target must be power-cycled before a dump',
-          why: 'A power cycle clears RAM entirely. The dump must be taken from the state the device is already in.',
+          why: `A power cycle clears RAM entirely. You have to take the dump from the state the device is already in.`,
         },
       ],
     },
@@ -437,19 +437,19 @@ Write the plan. It should state:
         {
           t: 'The firmware under suspicion decides what bytes it reports',
           ok: true,
-          why: 'Code that has been altered can return the original contents for the regions it changed. Reading the chip directly, with that code not running, removes it from the path.',
+          why: `Code that has been altered can return the original contents for the regions it changed. If you read the chip directly while that code isn't running, it's no longer in the path.`,
         },
         {
           t: 'Firmware reads are always slower, and slow reads produce more bit errors',
-          why: 'Speed does not determine correctness, and either method can be repeated and compared to check stability.',
+          why: `Speed doesn't determine correctness, and you can repeat either method and compare the results to check that the read is stable.`,
         },
         {
           t: 'Firmware can only read the application region, never the bootloader or data',
-          why: 'What firmware can read depends on the product; many can read all of their own flash. The issue is whether the answer can be believed.',
+          why: `What firmware can read depends on the product, and many can read all of their own flash. The issue is whether you can believe the answer.`,
         },
         {
           t: 'An external programmer adds a cryptographic signature to the image it reads',
-          why: 'Programmers produce raw bytes. Integrity of the file afterwards comes from the hash you compute and record.',
+          why: `Programmers produce raw bytes and sign nothing. The file's integrity afterwards comes from the hash you compute and record.`,
         },
       ],
     },
@@ -460,19 +460,19 @@ Write the plan. It should state:
         {
           t: 'Anyone can later show the analysed file is the one that was read',
           ok: true,
-          why: 'Recomputing the digest and comparing it with the recorded one demonstrates that the image has not changed since acquisition, which is what makes later findings defensible.',
+          why: `Anyone can recompute the digest and compare it with the recorded one. A match demonstrates that the image hasn't changed since acquisition, and that's what makes later findings defensible.`,
         },
         {
           t: 'It proves the device was not compromised, because the hash would otherwise fail',
-          why: 'A digest of an image exists whatever the image contains. It says nothing about compromise until compared with a reference.',
+          why: `Every image has a digest, whatever it contains. The digest says nothing about compromise until you compare it with a reference.`,
         },
         {
           t: 'It encrypts the image so that only the investigator can open the file',
-          why: 'A hash is a one-way summary. The file is exactly as readable as before.',
+          why: `A hash is a one-way summary of the file. The file itself is as readable as it was before.`,
         },
         {
           t: 'It repairs read errors, because SHA-256 includes error correction',
-          why: 'A hash detects that something differs but cannot say what or restore it. Reading twice and comparing is what addresses unstable reads.',
+          why: `A hash detects that something differs, but it can't say what differs or restore it. Unstable reads are dealt with by reading twice and comparing.`,
         },
       ],
     },
@@ -483,19 +483,19 @@ Write the plan. It should state:
         {
           t: 'How 2.0.1 was installed, and what that release permitted',
           ok: true,
-          why: 'A genuine older image in place of the current one is a rollback. The update records and the known weaknesses of 2.0.1 explain why someone wanted it there.',
+          why: `A genuine older image sitting where the current one should be is a rollback. The update records and the known weaknesses of 2.0.1 explain why someone wanted it there.`,
         },
         {
           t: 'Nothing: 2.0.1 is a genuine signed release, so the device is in a trusted state',
-          why: 'Genuine and acceptable are different properties. An old release may contain exactly the defect an attacker needs.',
+          why: `Genuine and acceptable are different properties. An old release may contain the very defect an attacker needs.`,
         },
         {
           t: 'Whether the manifest for 2.6.0 is wrong, because archive hashes drift over time',
-          why: 'Digests of fixed files do not change with age. A match with a specific older release is precise information, not noise.',
+          why: `Digests of fixed files don't change with age. A match with one specific older release is precise information, and you shouldn't dismiss it as noise.`,
         },
         {
           t: 'Whether the signing key has leaked, because only a leaked key lets an old image boot',
-          why: 'Old releases were signed legitimately when they were made. Accepting one needs no key at all, only an absent or unenforced version floor.',
+          why: `Old releases were signed legitimately when they were made. A device will accept one without anyone needing a key. All it takes is a version floor that's absent or not enforced.`,
         },
       ],
     },
@@ -506,19 +506,19 @@ Write the plan. It should state:
         {
           t: 'Revoke them and provision new ones',
           ok: true,
-          why: 'An unchanged partition shows the keys were not modified. Software able to dump memory ran with access to them, so they must be treated as disclosed.',
+          why: `An unchanged partition shows the keys weren't modified. But software that could dump memory ran with access to them, so you have to treat them as disclosed.`,
         },
         {
           t: 'Keep them, because the matching digest proves they were not touched',
-          why: 'Reading leaves no mark on the stored bytes. The digest can only speak about writes.',
+          why: `Reading leaves no mark on the stored bytes. A digest can only tell you about writes.`,
         },
         {
           t: 'Keep them but lengthen them, because longer keys compensate for possible exposure',
-          why: 'A disclosed key is useless at any length, and key length cannot be changed without issuing a new key anyway.',
+          why: `A disclosed key is useless at any length. And you can't change a key's length without issuing a new key anyway.`,
         },
         {
           t: 'Re-encrypt the same keys under a new wrapping key',
-          why: "If the plaintext keys were exposed while in use, wrapping the same values differently leaves the attacker's copy fully valid.",
+          why: `If the plaintext keys were exposed while they were in use, wrapping the same values differently leaves the attacker's copy fully valid.`,
         },
       ],
     },
@@ -529,19 +529,19 @@ Write the plan. It should state:
         {
           t: 'Rotate the shared password across the fleet and search for the indicators',
           ok: true,
-          why: 'A secret shared by every unit is exposed for every unit. Until it is changed, each remaining device is open to the same entry, and some may already have been used.',
+          why: `A secret shared by every unit is exposed for every unit. Until it's changed, each remaining device is open to the same entry, and some may already have been used.`,
         },
         {
           t: 'Isolate the compromised unit; the others are unaffected because they have not alerted',
-          why: 'Absence of an alert is not evidence of absence, and the credential that opened one unit opens the rest.',
+          why: `A unit that hasn't alerted isn't shown to be clean by that, and the credential that opened one unit opens the rest.`,
         },
         {
           t: 'Re-flash the compromised unit, because removing the altered image removes the threat',
-          why: 'That treats one symptom on one device. The path in remains available everywhere.',
+          why: `That treats one symptom on one device. The way in is still available on every other unit.`,
         },
         {
           t: 'Wait for the full forensic report before changing anything, to avoid disturbing evidence',
-          why: 'Evidence on the imaged unit is already preserved. Leaving a known-exposed credential in service on the fleet extends the incident.',
+          why: `The evidence on the imaged unit is already preserved. Leaving a credential you know is exposed in service across the fleet extends the incident.`,
         },
       ],
     },
@@ -552,19 +552,19 @@ Write the plan. It should state:
         {
           t: 'Rewrite all flash from an external programmer, verify by read-back, then find why it booted',
           ok: true,
-          why: "A stage that should have been rejected ran, so the device's own verification and update mechanisms cannot be relied on. Restoring from outside and reading back avoids depending on them; the reason verification was bypassed must also be found.",
+          why: `A stage that should have been rejected ran, so you can't rely on the device's own verification and update mechanisms. Restoring from outside and reading back avoids depending on them. You also have to find out why verification was bypassed.`,
         },
         {
           t: 'Send the current release through the normal over-the-air update, because updates are signed',
-          why: 'The update would be received, checked and installed by the very components whose behaviour is in question.',
+          why: `The update would be received, checked and installed by the same components whose behaviour is in question.`,
         },
         {
           t: 'Reboot the device several times, because verified boot will eventually reject the bad stage',
-          why: 'Verification is deterministic. A stage accepted once under the same conditions will be accepted again.',
+          why: `Verification is deterministic. If a stage was accepted once, it will be accepted again under the same conditions.`,
         },
         {
           t: 'Restore only the configuration, because the bootloader cannot affect the application',
-          why: 'The second stage chooses and verifies the application. Whoever controls it controls what runs next.',
+          why: `The second stage chooses and verifies the application, so whoever controls it controls what runs next.`,
         },
       ],
     },

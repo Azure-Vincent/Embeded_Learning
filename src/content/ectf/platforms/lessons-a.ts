@@ -530,22 +530,30 @@ The choice here is to learn the *mechanisms* where they are cheapest to practise
       t: 'exercise',
       prompt: `An ESP32-based product stores a per-device secret in its application image. The team enables flash encryption but not secure boot, arguing "the attacker cannot read the flash, so they cannot learn the secret or do anything useful". Using only what this lesson has said about what each feature does, describe one concrete attack the team has not ruled out, and say which feature addresses it.`,
       hints: [
-        `Separate the two properties: who can *read* stored bytes, and who decides *what code runs*.`,
-        `Flash encryption as described here does not authenticate. What can someone with physical access to the flash chip still do to its contents, even without understanding them?`,
-        `If the device will execute whatever is in flash, think about what an attacker would want it to execute, and what the device would do with its own key on the attacker's behalf.`,
+        `Separate two properties that the team's argument runs together: who can *read* the stored bytes, and who decides *what code runs*.`,
+        `Flash encryption, as this lesson described it, doesn't authenticate. So what can someone with physical access to the flash chip still do to its contents, even without understanding them?`,
+        `Suppose the device will execute whatever is in flash. Think about what an attacker would want it to execute, and what the device would then do with its own key on the attacker's behalf.`,
       ],
-      solution: `Flash encryption gives confidentiality of the stored bytes; it does not decide what the CPU is allowed to execute. Without secure boot nothing verifies the bootloader or app before they run, so the remaining attack is on **authenticity**: an attacker with access to the flash chip (or to the download interface, if it has not been restricted) tries to get the device to run code of their choosing, and that code runs with the device's own decryption in effect, so it can simply output the secret. How much work that takes depends on details — whether the attacker can produce validly encrypted content, whether download mode has been locked down — which is exactly why "they cannot read it" is not an argument. Modifying ciphertext to corrupt or roll back code is also not prevented by encryption alone.
+      solution: `Flash encryption keeps the stored bytes confidential. It doesn't decide what the CPU is allowed to execute. Without secure boot, nothing verifies the bootloader or the app before they run, so the attack that remains is on **authenticity**.
 
-The feature that addresses it is **secure boot**: the ROM verifies the second-stage bootloader and the bootloader verifies the app, so unsigned code does not run. The general rule: confidentiality and authenticity are separate properties and each needs its own mechanism. To verify the defence on a board you own, enable both, then confirm that an unsigned image is refused at boot and that the eFuse summary shows the enable bits set.`,
+Here's how it goes. An attacker with access to the flash chip (or to the download interface, if it hasn't been restricted) tries to get the device to run code of their choosing. That code runs with the device's own decryption in effect, so it can output the secret directly.
+
+How much work that takes depends on details: whether the attacker can produce validly encrypted content, and whether download mode has been locked down. That dependence is exactly why "they cannot read it" isn't an argument. Encryption alone also doesn't prevent someone modifying ciphertext to corrupt code or roll it back.
+
+The feature that addresses this is **secure boot**. The ROM verifies the second-stage bootloader and the bootloader verifies the app, so unsigned code doesn't run.
+
+The general rule is that confidentiality and authenticity are separate properties, and each needs its own mechanism. To verify the defence on a board you own, enable both, then confirm that an unsigned image is refused at boot and that the eFuse summary shows the enable bits set.`,
     },
 
     `## Working on the board: pins, electrical limits and interfaces
 
-The rest of this lesson is the practical half: what you need to know to wire, build, flash and debug an original ESP32, with the same headings the next two lessons use for the eCTF parts.
+The rest of this lesson is the practical half: what you need to know to wire, build, flash and debug an original ESP32. It uses the same headings the next two lessons use for the eCTF parts, so you can compare them later.
 
-**Communication interfaces.** ESP-IDF's capability header for the ESP32 counts 3 UARTs, 2 I2C controllers, 3 SPI peripherals (one of them shares the bus of the module's flash), 1 TWAI (CAN) controller, 2 DAC channels and 40 GPIO numbers${src('soc_caps.h', S.idfCaps32h)}. Most peripheral signals can be routed to most pins, which is convenient and is also why the pin *restrictions* matter: the routing is flexible, the electrical and boot-time rules are not.
+**Communication interfaces.** ESP-IDF's capability header for the ESP32 counts 3 UARTs, 2 I2C controllers, 3 SPI peripherals (one of them shares the bus of the module's flash), 1 TWAI (CAN) controller, 2 DAC channels and 40 GPIO numbers${src('soc_caps.h', S.idfCaps32h)}.
 
-**Logic levels and drive.** From the DC characteristics table of the datasheet (Table 5-3, at 3.3 V and 25 °C)${src('ESP32 datasheet v5.3', S.esp32ds)}:
+Most peripheral signals can be routed to most pins. That's convenient, and it's also why the pin *restrictions* matter: the routing is flexible, but the electrical and boot-time rules are not.
+
+**Logic levels and drive.** These values are from the DC characteristics table of the datasheet (Table 5-3, at 3.3 V and 25 °C)${src('ESP32 datasheet v5.3', S.esp32ds)}:
 
 | Parameter | Value |
 |---|---|
@@ -558,16 +566,22 @@ The rest of this lesson is the practical half: what you need to know to wire, bu
 | Internal pull-up / pull-down | 45 kΩ typical |
 | Supply pins, absolute maximum (Table 5-1) | 3.6 V |
 
-Two things that table does **not** contain, although you will read both online: a 5 V-tolerance statement (the only input limit given is VDD + 0.3 V, so a 5 V signal needs a divider or level shifter), and a "recommended 12 mA per pin" figure. Designing for a few milliamps per pin is sound conservative practice — the 40 mA and 28 mA entries are *typical* values at maximum drive strength, not guaranteed minimums — but it is your design margin, not a datasheet number.
+There are two things that table does **not** contain, although you'll read both online.
 
-**ADC.** Two 12-bit SAR ADCs. The reference is 1100 mV by design and varies from chip to chip, which is why ESP-IDF has a calibration layer. The usable input range depends on the attenuation setting (datasheet Table 4-4): 100–950 mV, 100–1250 mV, 150–1750 mV and 150–2450 mV for attenuation 0 to 3${src('ESP32 datasheet v5.3', S.esp32ds, 'adc_calibration.rst', S.idfAdcCal)}. The ADC does not read down to 0 V or up to 3.3 V.`,
+The first is a 5 V-tolerance statement. The only input limit the table gives is VDD + 0.3 V, so a 5 V signal needs a divider or a level shifter.
+
+The second is a "recommended 12 mA per pin" figure. Designing for a few milliamps per pin is sound conservative practice, because the 40 mA and 28 mA entries are *typical* values at maximum drive strength and are not guaranteed minimums. But that margin is your own design choice. It isn't a datasheet number.
+
+**ADC.** The chip has two 12-bit SAR ADCs. The reference is 1100 mV by design and varies from chip to chip, which is why ESP-IDF has a calibration layer.
+
+The usable input range depends on the attenuation setting (datasheet Table 4-4). For attenuation 0 to 3 the ranges are 100 to 950 mV, 100 to 1250 mV, 150 to 1750 mV and 150 to 2450 mV${src('ESP32 datasheet v5.3', S.esp32ds, 'adc_calibration.rst', S.idfAdcCal)}. So the ADC doesn't read down to 0 V or up to 3.3 V.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-checked',
       caption:
-        'Configuring one output and one input with the ESP-IDF v6.1 GPIO driver. Each call and constant was checked against driver/gpio.h; the fragment was not compiled as a program or run on a board.',
+        'This configures one output and one input with the ESP-IDF v6.1 GPIO driver. Each call and constant was checked against driver/gpio.h. The fragment was not compiled as a program or run on a board.',
       code: String.raw`#include "driver/gpio.h"
 
 void pins_init(void)
@@ -597,62 +611,78 @@ void pins_init(void)
       explain: [
         {
           lines: '5-12',
-          md: '`pin_bit_mask` is a 64-bit mask, one bit per GPIO number, so one call can configure several pins. `gpio_config` routes the pad to the GPIO function and enables its output driver. GPIO4 is chosen because it is not a strapping pin, not a flash pin and not input-only.',
+          md: '`pin_bit_mask` is a 64-bit mask with one bit per GPIO number, so one call can configure several pins. `gpio_config` routes the pad to the GPIO function and enables its output driver. We chose GPIO4 because it avoids all three problems from earlier: it isn’t a strapping pin, it isn’t a flash pin and it isn’t input-only.',
         },
         {
           lines: '14-21',
-          md: 'An input with the internal pull-up (about 45 kΩ) enabled: the pin reads 1 when the button is open and 0 when the button connects it to ground. The same code on GPIO34–39 would leave the pin floating, because those pads have no internal pull resistors.',
+          md: 'This is an input with the internal pull-up (about 45 kΩ) enabled. The pin reads 1 when the button is open and 0 when the button connects it to ground. The same code on GPIO34 to 39 would leave the pin floating, because those pads have no internal pull resistors.',
         },
         {
           lines: '23-24',
-          md: '`gpio_set_level` writes the output register; `gpio_get_level` samples the pad. "Pressed" is level 0 because the button pulls the pin low.',
+          md: '`gpio_set_level` writes the output register, and `gpio_get_level` samples the pad. "Pressed" is level 0 because the button pulls the pin low.',
         },
       ],
     },
 
     `## Development environment, build and flash
 
-1. **Install.** Since ESP-IDF v6.0 the default on Linux is the ESP-IDF Installation Manager: add Espressif's APT repository, \`sudo apt install eim\`, then \`eim install\`${src('eim-install-idf.rst', S.idfEim, 'linux-setup.rst', S.idfLinux)}. The rendered "stable" documentation showed v6.1.1 when it was checked; this course's code is checked against v6.1.
-2. **Select the chip.** \`idf.py set-target esp32\` (or \`esp32s3\`, \`esp32c3\`, …). This is the step that picks the toolchain, the memory layout and the bootloader offset from the last section; it also clears any existing build and configuration in the project.
-3. **Build.** \`idf.py build\` compiles the second-stage bootloader, the partition table and your application.
-4. **Flash and watch.** \`idf.py -p PORT flash monitor\` writes all three at the offsets for the selected target using esptool through the ROM's serial download mode, then opens the serial console${src('start-project.rst', S.idfStart)}.
+Getting from nothing to a running program takes four steps.
 
-You should see the ROM's boot messages, then the second-stage bootloader's log, then your application's output. If nothing appears, the usual causes are the wrong serial port, or a strapping pin held at the wrong level by your circuit.
+1. **Install.** Since ESP-IDF v6.0 the default on Linux is the ESP-IDF Installation Manager: add Espressif's APT repository, run \`sudo apt install eim\`, then \`eim install\`${src('eim-install-idf.rst', S.idfEim, 'linux-setup.rst', S.idfLinux)}. The rendered "stable" documentation showed v6.1.1 when it was checked. This course's code is checked against v6.1.
+2. **Select the chip.** Run \`idf.py set-target esp32\` (or \`esp32s3\`, \`esp32c3\`, …). This is the step that picks the toolchain, the memory layout and the bootloader offset we met in the boot chain section. It also clears any existing build and configuration in the project.
+3. **Build.** \`idf.py build\` compiles the second-stage bootloader, the partition table and your application.
+4. **Flash and watch.** \`idf.py -p PORT flash monitor\` writes all three at the offsets for the selected target, using esptool through the ROM's serial download mode. Then it opens the serial console${src('start-project.rst', S.idfStart)}.
+
+You should see the ROM's boot messages, then the second-stage bootloader's log, then your application's output. If nothing appears, the usual causes are the wrong serial port, or a strapping pin that your circuit is holding at the wrong level.
 
 ## Debugging workflow
 
-- **Serial log first.** \`idf.py monitor\` shows the boot chain's own messages, so you can tell *which stage* failed — the single most useful fact in a boot problem.
-- **JTAG when you need to stop the CPU.** On the original ESP32, JTAG is on GPIO12–15 and needs an external probe or a board with one built in; \`idf.py openocd\` starts Espressif's OpenOCD and \`idf.py gdb\` connects GDB to it${src('using-debugger.rst', S.idfJtagUse, 'JTAG guide', S.idfJtag)}. The board configuration file depends on your hardware (the guide's example for the ESP-WROVER-KIT is \`board/esp32-wrover-kit-3.3v.cfg\`). The S3, C3 and C6 need no probe: their USB Serial/JTAG controller does it over the USB cable.
-- **JTAG is also an attack surface.** By default, enabling Secure Boot or flash encryption makes the bootloader disable JTAG permanently by eFuse on the first boot${src('secure-boot-v2.rst', S.idfSb2, 'flash-encryption.rst', S.idfFe)}; that is one of the irreversible steps to rehearse on a spare board.
+- **Serial log first.** \`idf.py monitor\` shows the boot chain's own messages, so you can tell *which stage* failed. In a boot problem, that's the most useful single fact you can have.
+- **JTAG when you need to stop the CPU.** On the original ESP32, JTAG is on GPIO12 to 15 and needs an external probe or a board with one built in. \`idf.py openocd\` starts Espressif's OpenOCD and \`idf.py gdb\` connects GDB to it${src('using-debugger.rst', S.idfJtagUse, 'JTAG guide', S.idfJtag)}. The board configuration file depends on your hardware (the guide's example for the ESP-WROVER-KIT is \`board/esp32-wrover-kit-3.3v.cfg\`). The S3, C3 and C6 need no probe, because their USB Serial/JTAG controller does the job over the USB cable.
+- **JTAG is also an attack surface.** By default, enabling Secure Boot or flash encryption makes the bootloader disable JTAG permanently by eFuse on the first boot${src('secure-boot-v2.rst', S.idfSb2, 'flash-encryption.rst', S.idfFe)}. That is one of the irreversible steps to rehearse on a spare board.
 
 ## Hardware limitations to design around
 
-- Program storage is outside the chip; anything not encrypted is readable with a flash clip.
-- Five strapping pins, six input-only pins without pull resistors, the flash pins, and ADC2 lost to Wi-Fi: pin choice is a design decision.
-- Inputs are limited to VDD + 0.3 V; the ADC covers roughly 0.1–2.45 V at most and needs calibration.
+To pull the lesson together, these are the limits you have to design around:
+
+- Program storage is outside the chip, so anything that isn't encrypted can be read with a flash clip.
+- Pin choice is a design decision. You have five strapping pins, six input-only pins without pull resistors, the flash pins, and ADC2 lost to Wi-Fi.
+- Inputs are limited to VDD + 0.3 V. The ADC covers roughly 0.1 to 2.45 V at most and needs calibration.
 - eFuse changes are permanent, and published fault-injection attacks exist for every revision of the original ESP32.`,
 
     {
       t: 'exercise',
       prompt: `A sensor board powered from 1.8 V drives a logic output straight into an ESP32 GPIO. The ESP32's VDD is 3.3 V. Using the datasheet thresholds in this lesson: (a) what is the lowest input voltage the ESP32 is guaranteed to read as a 1? Enter it in volts. (b) Will the sensor's "high" of at most 1.8 V be read reliably? (c) Is the ESP32's own output high safe for the sensor's 1.8 V input?`,
       hints: [
-        `Which row of the table tells you what the *input* needs, as opposed to what the output delivers?`,
-        `V_IH is at least 0.75 × VDD. The region between V_IL and V_IH is not guaranteed to read as either level.`,
+        `The table has rows for inputs and rows for outputs. Which row tells you what the *input* needs, as opposed to what the output delivers?`,
+        `V_IH is at least 0.75 × VDD. Between V_IL and V_IH there's a region where the pin isn't guaranteed to read as either level.`,
         `Multiply 0.75 by 3.3 V, and 0.25 by 3.3 V. Then place 1.8 V on that scale. For (c), compute the ESP32's minimum output high, 0.8 × VDD, and ask what the sensor's input limit would have to be.`,
       ],
-      solution: `(a) V_IH(min) = 0.75 × 3.3 V = **2.475 V**. V_IL(max) = 0.25 × 3.3 V = 0.825 V.
+      solution: `(a) The input-high threshold is a fraction of the supply, so V_IH(min) = 0.75 × 3.3 V = **2.475 V**. We'll need the low threshold for the next part too: V_IL(max) = 0.25 × 3.3 V = 0.825 V.
 
-(b) No. 1.8 V lies between 0.825 V and 2.475 V, where the datasheet guarantees nothing. It may read as 1 on your bench and as 0 on a colder day or another chip — the worst kind of fault, because it passes a first test.
+(b) No. 1.8 V lies between 0.825 V and 2.475 V, and in that region the datasheet guarantees nothing. The pin may read as 1 on your bench and as 0 on a colder day or on another chip. That's the worst kind of fault, because it passes a first test.
 
-(c) Not without checking the sensor's datasheet: the ESP32 drives at least 0.8 × 3.3 V = 2.64 V, well above a 1.8 V supply. Unless the sensor's inputs are specified to tolerate that, it needs level shifting in this direction too.
+(c) You can't say it's safe without checking the sensor's datasheet. The ESP32 drives at least 0.8 × 3.3 V = 2.64 V, which is well above a 1.8 V supply. Unless the sensor's inputs are specified to tolerate that, this direction needs level shifting too.
 
-The fix is a level shifter (or a sensor variant with 3.3 V I/O). The method transfers to any chip: find V_IH and V_IL as fractions of the supply in the DC characteristics table, compute them for *your* supply, and compare with the other device's guaranteed output levels — both directions.`,
+The fix is a level shifter (or a sensor variant with 3.3 V I/O).
+
+The method transfers to any chip. Find V_IH and V_IL as fractions of the supply in the DC characteristics table, compute them for *your* supply, and compare them with the other device's guaranteed output levels. Do that in both directions.`,
       answer: { type: 'number', value: 2.475, tol: 0.03, unit: 'V' },
     },
 
-    `## Harder application
+    `## Applying it: the same five questions for the ESP32-C3
 
-Take the table "why it is not a substitute" and turn each row into a question you could answer about *any* chip in ten minutes with its documentation: where is the program stored; what core; how is firmware installed; who is allowed to turn on which security feature; what software layer sits under the application. Then answer them for the ESP32-C3 using only the sources cited in this lesson, noting for each answer the file it came from. Lessons 3 and 4 answer the same questions for the two eCTF parts, and lesson 5 puts the three side by side.`,
+Go back to the table under "Why it is not a substitute for a competition board". Turn each row into a question you could answer about *any* chip in ten minutes with its documentation:
+
+- Where is the program stored?
+- What is the core?
+- How is firmware installed?
+- Who is allowed to turn on which security feature?
+- What software layer sits under the application?
+
+Then answer them for the ESP32-C3, using only the sources cited in this lesson, and note for each answer the file it came from.
+
+Lessons 3 and 4 answer the same questions for the two eCTF parts, and lesson 5 puts the three side by side.`,
 
     {
       t: 'refs',
@@ -681,19 +711,19 @@ Take the table "why it is not a substitute" and turn each row into a question yo
         {
           t: 'Reading the firmware, and any secrets in it, from the external flash chip',
           ok: true,
-          why: 'Secure boot checks signatures; it does not hide the stored bytes, and on this chip the program sits in a flash device outside the SoC.',
+          why: 'Secure boot checks signatures. It doesn’t hide the stored bytes, and on this chip the program sits in a flash device outside the SoC where it can be read.',
         },
         {
           t: 'Running an application image that has not been signed with the project’s key',
-          why: 'Refusing unsigned code is precisely what the verified boot chain provides.',
+          why: 'Refusing unsigned code is exactly what the verified boot chain gives you, so this threat is closed.',
         },
         {
           t: 'Replacing the second-stage bootloader with one that carries no valid signature',
-          why: 'The ROM verifies the second-stage bootloader under Secure Boot V2, so this is the case the feature covers.',
+          why: 'Under Secure Boot V2 the ROM verifies the second-stage bootloader, so this is a case the feature covers.',
         },
         {
           t: 'Clearing the secure-boot eFuses again so that the chip accepts any image',
-          why: 'eFuse bits are one-time programmable; they cannot be returned to the unprogrammed state.',
+          why: 'eFuse bits are one-time programmable. Once set, they can’t be returned to the unprogrammed state.',
         },
       ],
     },
@@ -704,19 +734,19 @@ Take the table "why it is not a substitute" and turn each row into a question yo
         {
           t: 'Which family member it is, and its chip revision',
           ok: true,
-          why: 'Availability depends on both: for example the original ESP32 needs revision v3.0 or later, and the C3 needs v0.3 or later.',
+          why: 'Whether V2 is available depends on both. For example, the original ESP32 needs revision v3.0 or later, and the C3 needs v0.3 or later.',
         },
         {
           t: 'How much flash the module carries: 4, 8 or 16 MB',
-          why: 'Flash size affects what fits, not whether the ROM contains the V2 verification scheme.',
+          why: 'Flash size affects what fits. It doesn’t affect whether the ROM contains the V2 verification scheme.',
         },
         {
           t: 'Whether the application is going to use Wi-Fi or Bluetooth',
-          why: 'Radio use constrains ADC2 pins on some chips; it has no bearing on the ROM’s boot verification.',
+          why: 'Radio use constrains the ADC2 pins on some chips. It has no bearing on the ROM’s boot verification.',
         },
         {
           t: 'Whether the board exposes a USB Serial/JTAG connector',
-          why: 'That affects how you debug and flash, not which secure boot scheme the silicon supports.',
+          why: 'That affects how you debug and flash. It doesn’t change which secure boot scheme the silicon supports.',
         },
       ],
     },
@@ -727,19 +757,19 @@ Take the table "why it is not a substitute" and turn each row into a question yo
         {
           t: 'The image can be read or rewritten at the flash chip’s pins, bypassing the CPU',
           ok: true,
-          why: 'An external memory device is a separate attack surface with its own accessible bus, so storage needs its own protection.',
+          why: 'An external memory device is a separate attack surface with its own bus that an attacker can reach, so the storage needs its own protection.',
         },
         {
           t: 'External flash is slower than internal flash, which makes timing attacks on the firmware easier',
-          why: 'Speed of storage is not what timing side channels on secret-dependent code depend on.',
+          why: 'Timing side channels come from code whose running time depends on a secret. How fast the storage is doesn’t create them.',
         },
         {
           t: 'External flash cannot hold signed images, so secure boot is unavailable on such chips',
-          why: 'Signature blocks are just data in the image; the storage location does not prevent signing.',
+          why: 'A signature block is ordinary data in the image. Where the image is stored doesn’t prevent signing it.',
         },
         {
           t: 'Internal flash can never be read by an attacker, whereas external flash always can',
-          why: 'Internal flash is harder to reach, not unreachable; debug ports and fault injection exist. The point is relative exposure.',
+          why: 'Internal flash is harder to reach, but it isn’t unreachable: debug ports and fault injection exist. The comparison is about how exposed each one is.',
         },
       ],
     },
@@ -750,19 +780,19 @@ Take the table "why it is not a substitute" and turn each row into a question yo
         {
           t: 'The original ESP32, which uses AES-256 with a per-block key tweak',
           ok: true,
-          why: 'The original chip’s scheme derives a per-block key from the main key and the flash offset; XTS-AES arrived with the newer chips.',
+          why: 'The original chip’s scheme derives a per-block key from the main key and the flash offset. XTS-AES arrived with the newer chips.',
         },
         {
           t: 'The ESP32-S3, which uses a 256-bit or 512-bit key held in eFuses',
-          why: 'The S3 is one of the chips documented as using XTS-AES, with a 256- or 512-bit key.',
+          why: 'The S3 is one of the chips the documentation describes as using XTS-AES, with a 256-bit or 512-bit key, so the description fits it.',
         },
         {
           t: 'The ESP32-C3, which supports only the 256-bit key option',
-          why: 'The C3 is documented as XTS-AES with the 256-bit key option only.',
+          why: 'The documentation describes the C3 as XTS-AES with the 256-bit key option only, so the description fits it.',
         },
         {
           t: 'None of them, because the whole family shares a single scheme',
-          why: 'The documentation describes two distinct schemes within the family, which is why chip-specific reading matters.',
+          why: 'The documentation describes two distinct schemes within the family. That is why you have to read about your specific chip.',
         },
       ],
     },
@@ -773,7 +803,7 @@ Take the table "why it is not a substitute" and turn each row into a question yo
         {
           t: 'V3’s ROM checks block the two 2019 attacks; AR2023-005 is a later attack on revisions v3.0/v3.1 themselves',
           ok: true,
-          why: 'CVE-2019-17391 and CVE-2019-15894 are addressed in the V3 ROM. CVE-2023-35818 then showed an EMFI bypass on v3.0 and v3.1 with no immediate mitigation, so physical access stays in the threat model.',
+          why: 'The V3 ROM addresses CVE-2019-17391 and CVE-2019-15894. CVE-2023-35818 then showed an EMFI bypass on v3.0 and v3.1 with no immediate mitigation, so physical access stays in your threat model.',
         },
         {
           t: 'Correct: revision 3 added ROM checks, and no fault-injection advisory applies to revision 3 parts',
@@ -781,11 +811,11 @@ Take the table "why it is not a substitute" and turn each row into a question yo
         },
         {
           t: 'Wrong, because V3 changed nothing: the 2019 eFuse read-out attack works unchanged on every revision',
-          why: 'The advisory for that attack states that the D0WD-V3 has checks in ROM which prevent it. The remaining exposure is a different, later attack.',
+          why: 'The advisory for that attack states that the D0WD-V3 has checks in ROM which prevent it. Check what the advisories say about each attack separately.',
         },
         {
           t: 'Correct, provided the device also runs the latest ESP-IDF release, which patches the remaining issue',
-          why: 'The 2023 advisory states there is no immediate mitigation; a fault injected into the boot ROM’s execution is not repaired by application software.',
+          why: 'The 2023 advisory states there is no immediate mitigation. A fault injected while the boot ROM is executing can’t be repaired by application software.',
         },
       ],
     },
@@ -796,19 +826,19 @@ Take the table "why it is not a substitute" and turn each row into a question yo
         {
           t: 'An input maximum of VDD + 0.3 V, which is 3.6 V here, and no 5 V-tolerance statement',
           ok: true,
-          why: 'With VDD at 3.3 V the stated limit is 3.6 V. A 5 V signal exceeds it, so it needs a divider or a level shifter whatever a forum reports.',
+          why: 'With VDD at 3.3 V, the stated limit works out to 3.6 V. A 5 V signal exceeds it, so it needs a divider or a level shifter, whatever a forum reports.',
         },
         {
           t: 'A statement that all digital inputs tolerate 5 V as long as the pin is configured as an input',
-          why: 'No such statement appears in the datasheet’s electrical characteristics; the only input limit given is tied to VDD.',
+          why: 'No such statement appears in the datasheet’s electrical characteristics. The only input limit it gives is tied to VDD.',
         },
         {
           t: 'A 12 mA recommended input current, which a series resistor can be sized to respect',
-          why: 'That figure is widely quoted but does not appear in the datasheet, and a current figure would not replace a voltage limit anyway.',
+          why: 'That figure is widely quoted, but it doesn’t appear in the datasheet. And a current figure wouldn’t replace a voltage limit anyway.',
         },
         {
           t: 'An absolute maximum of 3.6 V on the supply pins only, which places no limit on signal pins',
-          why: 'The supply limit is one row; the DC characteristics separately bound the input voltage relative to VDD.',
+          why: 'The supply limit is one row of the datasheet. The DC characteristics separately bound the input voltage relative to VDD.',
         },
       ],
     },
@@ -820,22 +850,26 @@ const max78000: Lesson = {
   title: 'Analog Devices MAX78000FTHR (eCTF 2024 and 2025)',
   minutes: 50,
   summary:
-    'A Cortex-M4F with a RISC-V coprocessor, flash at 0x10000000, an on-board DAPLink — and two years of quite different build tooling around it.',
+    'A Cortex-M4F with a RISC-V coprocessor, flash at 0x10000000 and an on-board DAPLink, with two years of quite different build tooling around it.',
   skills: ['ectf-plat-max78000-map'],
   blocks: [
     `## What you need to know about this platform, and why
 
-The MAX78000FTHR is the board of the eCTF 2024 and 2025 reference designs. Working on it requires three things: the chip's memory map, the layout the competition imposes on top of that map, and the route an image takes from your disk into flash. This lesson builds all three from the SDK headers and the reference repositories.
+The MAX78000FTHR is the board of the eCTF 2024 and 2025 reference designs. To work on it you need three things: the chip's memory map, the layout the competition imposes on top of that map, and the route an image takes from your disk into flash. In this lesson we'll build all three from the SDK headers and the reference repositories.
 
-Without them, a build can succeed and still not run. For example, with the eCTF 2024 kit, a "hello" example built straight from Analog Devices' SDK, converted to a \`.bin\` and sent to the board with the competition's update tool does not run, while the same C source built inside the reference design's project does. The section on the eCTF layout gives the reason.`,
+Why does it take all three? Because without them, a build can succeed and still not run.
+
+Here is an example with the eCTF 2024 kit. You build a "hello" example straight from Analog Devices' SDK, convert it to a \`.bin\` and send it to the board with the competition's update tool. It doesn't run. The same C source built inside the reference design's project does run. The section on the eCTF layout gives the reason.`,
 
     `## The chip
 
-Analog Devices describes the MAX78000 as an "Artificial Intelligence Microcontroller with Ultra-Low-Power Convolutional Neural Network Accelerator"; the supported boards include the MAX78000FTHR feather board${src('MSDK user guide', S.msdkGuide)}.
+Analog Devices describes the MAX78000 as an "Artificial Intelligence Microcontroller with Ultra-Low-Power Convolutional Neural Network Accelerator". The supported boards include the MAX78000FTHR feather board${src('MSDK user guide', S.msdkGuide)}.
 
-- **Cores.** An Arm Cortex-M4 with FPU and MPU (the device header sets \`__FPU_PRESENT 1\`, \`__MPU_PRESENT 1\`), plus a RISC-V core. The header has a separate RV32 interrupt map; the RISC-V core has to be set up and started by the Arm core, and is debugged over a separate JTAG port${src('max78000.h', S.maxHdr, 'MSDK user guide', S.msdkGuide)}. The Cortex-M4 implements the ARMv7-M architecture (Thumb-2 instructions), which is why the reference builds use \`arm-none-eabi-gcc\`.
-- **Clocks.** Internal oscillators, nominal: IPO 100 MHz, ISO 60 MHz, IBRO 7.3728 MHz, ERTCO 32.768 kHz, INRO about 30 kHz${src('system_max78000.h', S.maxSys)}. The header lists oscillators; the maximum CPU frequency as a specification is not verified here — check the MAX78000 datasheet's electrical characteristics.
-- **Memory.** Flash at **\`0x10000000\`**, size \`0x80000\` (512 KB), page size \`0x2000\` (8 KB). SRAM at **\`0x20000000\`**, size \`0x20000\` (128 KB). ROM at \`0x00000000\`${src('max78000.h', S.maxHdr, 'max78000.ld', S.maxLd)}.
+Here is what's inside, taken from the SDK's files:
+
+- **Cores.** There are two. The main one is an Arm Cortex-M4 with FPU and MPU (the device header sets \`__FPU_PRESENT 1\` and \`__MPU_PRESENT 1\`). The other is a RISC-V core. The header has a separate RV32 interrupt map for it. The RISC-V core doesn't start by itself: the Arm core has to set it up and start it, and it is debugged over a separate JTAG port${src('max78000.h', S.maxHdr, 'MSDK user guide', S.msdkGuide)}. The Cortex-M4 implements the ARMv7-M architecture (Thumb-2 instructions), which is why the reference builds use \`arm-none-eabi-gcc\`.
+- **Clocks.** The internal oscillators, at their nominal frequencies, are IPO 100 MHz, ISO 60 MHz, IBRO 7.3728 MHz, ERTCO 32.768 kHz and INRO about 30 kHz${src('system_max78000.h', S.maxSys)}. Be careful what you conclude from that. The header lists oscillators. The maximum CPU frequency as a specification is not verified here, so check the MAX78000 datasheet's electrical characteristics.
+- **Memory.** Flash is at **\`0x10000000\`**, with size \`0x80000\` (512 KB) and page size \`0x2000\` (8 KB). SRAM is at **\`0x20000000\`**, with size \`0x20000\` (128 KB). ROM is at \`0x00000000\`${src('max78000.h', S.maxHdr, 'max78000.ld', S.maxLd)}.
 - **Peripherals** (instance counts from the header): UART ×4 (UART3 is the low-power UART), I2C ×3, SPI ×2 on the Arm core, timers ×6 (two low-power), GPIO ports ×4, watchdog ×2, ADC, DMA, RTC, wake-up timer, 1-Wire master, I2S, a parallel camera interface, a low-power comparator, and 8 semaphores for communication between the two cores${src('max78000.h', S.maxHdr)}.
 - **Security-relevant peripherals:** an AES engine with separate AES key registers, a true random number generator (TRNG) and a CRC unit${src('max78000.h', S.maxHdr)}.`,
 
@@ -844,21 +878,21 @@ Analog Devices describes the MAX78000 as an "Artificial Intelligence Microcontro
       name: 'mcu-block-diagram',
       props: { platform: 'max78000' },
       caption:
-        'Locate the two cores, the flash, the SRAM and the security peripherals. Which blocks does the Cortex-M4 own at reset?',
+        'Find the two cores, the flash, the SRAM and the security peripherals. Then ask yourself: which blocks does the Cortex-M4 own at reset?',
     },
 
     {
       t: 'callout',
       kind: 'note',
-      title: 'Still not verified — look these up before you rely on them',
-      md: `The MAX78000 facts in this lesson come from Analog Devices' SDK on GitHub and from MITRE's rules pages. Analog Devices' own site returned an empty reply to every request when the fact sheet was checked, so **no MAX78000 datasheet or user guide was read**. The following are therefore not stated here:
+      title: 'Still not verified: look these up before you rely on them',
+      md: `You should know where this lesson's MAX78000 facts come from. They come from Analog Devices' SDK on GitHub and from MITRE's rules pages. Analog Devices' own site returned an empty reply to every request when the fact sheet was checked, so **no MAX78000 datasheet or user guide was read**. Because of that, this lesson does not state the following:
 
 | Item | Where to confirm |
 |---|---|
 | Maximum CPU frequency as a specification (only the 100 MHz and 60 MHz oscillator constants are verified) | MAX78000 datasheet, electrical characteristics |
 | Which RV32 variant the RISC-V core is | MAX78000 datasheet, features; user guide, RISC-V chapter |
 | Secure-boot and ROM bootloader variants (only the *existence* of a serial boot ROM interface is verified, through MITRE's procedure) | MAX78000 datasheet ordering information; user guide, bootloader chapter |
-| ADC resolution (the driver header shows inputs AIN0–AIN3 plus internal selections, not the resolution) | MAX78000 datasheet, ADC electrical characteristics |
+| ADC resolution (the driver header shows inputs AIN0 to AIN3 plus internal selections, and does not show the resolution) | MAX78000 datasheet, ADC electrical characteristics |
 | TRNG and CNN accelerator details | MAX78000 datasheet and user guide |
 | The feather board's microphone part number | MAX78000FTHR board data sheet and schematic |
 

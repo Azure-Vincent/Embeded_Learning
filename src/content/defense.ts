@@ -20,7 +20,8 @@ const section: Section = {
   title: 'Defense in Depth',
   track: 'security',
   requires: ['security', 'rtos'],
-  tagline: 'Roots of trust, operating systems, networks, the supply chain, and how you detect and respond to an attack.',
+  tagline:
+    'Roots of trust, operating systems, networks, the supply chain, and how you detect and respond to an attack.',
   intro: `In Embedded Security you learned the weaknesses and controls inside one firmware image. Here we widen the view to the whole device and its life in the field. That means the hardware it trusts, the operating system that keeps its parts separate, the links it talks over, the supply chain that produced it, and what you do when something goes wrong. I'll explain every attack technique far enough for you to recognise it and stop it, and you'll only ever practise against simulated devices or hardware you own.`,
   skills: cat('skills'),
   lessons: cat('lessons'),

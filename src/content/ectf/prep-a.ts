@@ -644,16 +644,24 @@ const blocks3: Lesson = {
   title: 'Defensive building blocks and how to verify them',
   minutes: 75,
   summary:
-    'Authentication, protected data, freshness, signed updates, access control and provisioning: the choice, the usual mistake, and the test that catches it.',
+    `Six building blocks: authentication, protected data, freshness, signed updates, access control and provisioning. For each one you'll see the design choice, the usual mistake, and the test that catches it.`,
   skills: ['ectf-prep-building-blocks', 'ectf-prep-negative-tests'],
   blocks: [
     `## Why each building block has to be matched to a requirement
 
-A defensive building block (a MAC, an AEAD, a counter, a signature) provides specific properties and no others. A design is weak when it uses a block that does not provide the property the requirement needs, even if the block itself is strong. For example, a door reader that opens on a correctly encrypted "open" message from a credential, with a strong cipher and a strong key, still opens for anyone who recorded one genuine message and sends it again. No cryptography was broken in that case: encryption does not provide freshness, and the design never asked for it.
+In the last lesson you decided where the boundaries are and what needs protecting. Now you need mechanisms to do the protecting. Each **defensive building block** (a MAC, an AEAD, a counter, a signature; we'll define each as we reach it) provides specific properties and no others.
 
-The work in this lesson is to match each block to a requirement, then to prove with a negative test that the property really holds in your implementation.`,
+That last part is where designs go wrong. A design is weak when it uses a block that doesn't provide the property the requirement needs, even if the block itself is strong.
+
+Here's an example. A door reader opens when it receives a correctly encrypted "open" message from a credential. The cipher is strong and so is the key. Now suppose someone records one genuine message and sends it again. The door opens for them too.
+
+No cryptography was broken there. Encryption doesn't provide freshness (the property that a message works only once), and the design never asked for it.
+
+So the work in this lesson has two halves. First you match each block to a requirement. Then you prove with a negative test that the property really holds in your implementation.`,
     FRAMING,
-    `## A map of properties
+    `## A map of which block gives which property
+
+Start from what you need, in the left column, and read across. The right column is as important as the middle one: it lists what the block leaves uncovered.
 
 | You need | Building block | It does **not** give you |
 |---|---|---|
@@ -667,86 +675,127 @@ The work in this lesson is to match each block to a requirement, then to prove w
       t: 'callout',
       kind: 'security',
       title: 'Use reviewed primitives; write the protocol',
-      md: `Do not implement a cipher or hash yourself in a design that matters. Use a maintained library (the 2024 and 2026 example repositories name wolfSSL as an optional choice; ESP-IDF ships mbedTLS) or the chip's hardware engine. Your design work is the protocol around the primitive: what is authenticated, with which key, and what makes a message fresh. That is also where most real weaknesses are.`,
+      md: `Do not implement a cipher or hash yourself in a design that matters. Use a maintained library or the chip's hardware engine. (The 2024 and 2026 example repositories name wolfSSL as an optional choice, and ESP-IDF ships mbedTLS.)
+
+That doesn't leave you without design work. Your part is the protocol around the primitive: what is authenticated, with which key, and what makes a message fresh. That's also where most real weaknesses are.`,
     },
     `## 1. Authentication and authorisation between devices
 
-**Authentication** answers "who sent this?". **Authorisation** answers "is that party allowed to do this?". They are separate checks, done in that order.
+When a message arrives from another device, there are two questions to ask about it. **Authentication** answers "who sent this?". **Authorisation** answers "is that party allowed to do this?". They are separate checks, and you do them in that order, because you can't decide what someone is allowed to do until you know who they are.
 
-*Design choices.* With a shared key, each side proves knowledge of it by computing a MAC over data the other side chose (challenge–response) or over a counter. With signatures, a device presents a certificate-like blob signed at provisioning and proves possession of the matching private key. Shared keys are cheaper on a small microcontroller; signatures avoid placing the same secret on both ends. A device that *creates* ECDSA signatures needs a secret per-signature value that is never repeated and never predictable: two signatures made with the same value reveal the private key. Use the library's signing function as provided (many derive that value deterministically from the key and the message) and never supply it yourself.
+*Design choices.* There are two families.
 
-*Bind everything that matters into the authenticated data:* both identities, the direction, the message type, the command and its parameters, and the freshness value. Anything outside the MAC can be changed by whoever relays the message.
+With a shared key, each side proves it knows the key by computing a **message authentication code (MAC)**: a short value calculated from a key and some data, which only a holder of the key can produce. The MAC is computed over data the other side chose (that's called challenge-response) or over a counter.
+
+With signatures, a device presents a certificate-like blob that was signed at provisioning, and proves it possesses the matching private key.
+
+Which should you pick? Shared keys are cheaper on a small microcontroller. Signatures avoid placing the same secret on both ends.
+
+One caution if you go the signature route. A device that *creates* ECDSA signatures needs a secret per-signature value that is never repeated and never predictable. Two signatures made with the same value reveal the private key. So use the library's signing function as provided (many derive that value deterministically from the key and the message), and never supply the value yourself.
+
+*Bind everything that matters into the authenticated data:* both identities, the direction, the message type, the command and its parameters, and the freshness value. The reason is that anything outside the MAC can be changed by whoever relays the message.
 
 *Common mistakes.*
 - Authenticating the session, then accepting unauthenticated commands inside it.
-- Comparing MACs with an early-exit comparison, so response time reveals how many leading bytes were right.
-- Sending permissions as a field the requester fills in ("role = admin") without anyone trusted having signed them.
-- Using one key in both directions with the same message layout, so a device's own message can be reflected back at it.
+- Comparing MACs with an early-exit comparison. The response time then reveals how many leading bytes were right.
+- Sending permissions as a field the requester fills in ("role = admin"), without anyone trusted having signed them.
+- Using one key in both directions with the same message layout. A device's own message can then be reflected back at it.
 
-*Negative tests.* A message with one bit flipped anywhere is refused. A valid message for device B is refused by device C. A valid message of type X is refused when replayed as type Y. A request for an operation outside the requester's permissions is refused even though the requester authenticated correctly.`,
+*Negative tests.* Each of these must be refused:
+- a message with one bit flipped anywhere;
+- a valid message for device B, presented to device C;
+- a valid message of type X, replayed as type Y;
+- a request for an operation outside the requester's permissions, even though the requester authenticated correctly.`,
     `## 2. Protecting data in transit and at rest
 
-*Design choice.* Use an AEAD. It takes a key, a nonce, the plaintext and optional **associated data** (header fields sent in clear but authenticated), and produces ciphertext and a tag. Decryption returns either the plaintext or a failure, never unauthenticated plaintext.
+*Design choice.* Use an **AEAD**, which stands for authenticated encryption with associated data. It takes four inputs: a key, a **nonce** (a number that must be different for every message), the plaintext, and optional **associated data** (header fields sent in clear but authenticated). It produces ciphertext and a **tag**, the value that lets the receiver detect any change.
 
-*The one rule of AEADs:* a (key, nonce) pair is used **once**. With AES-GCM, two messages under the same key and nonce reveal the XOR of their plaintexts and allow forgeries. NIST SP 800-38D states the uniqueness requirement and the limits on how many messages one key may protect.
+Decryption has only two outcomes. It returns the plaintext, or it returns a failure. It never hands you unauthenticated plaintext.
 
-*How to get unique nonces on a microcontroller.* A counter is the reliable way: per key, per direction, incremented for every message, never reset. If the counter lives in RAM it restarts after a reset, so either persist it, or derive a fresh session key at every start-up from a value that never repeats. Random nonces depend on the quality of the random number generator and on the number of messages: for AES-GCM with random 96-bit nonces, NIST SP 800-38D limits one key to 2^32 encryptions, which keeps the chance of any repeat negligible. A counter has no such limit until it runs out.
+*The one rule of AEADs:* a (key, nonce) pair is used **once**. Here's what breaking the rule costs with AES-GCM: two messages under the same key and nonce reveal the XOR of their plaintexts and allow forgeries. NIST SP 800-38D states the uniqueness requirement and the limits on how many messages one key may protect.
 
-*At rest.* The same AEAD protects stored data. Use the storage location (slot number, record index, version) as associated data, so that a valid ciphertext cannot be moved to another slot or replaced with an older copy of itself unnoticed.
+*How to get unique nonces on a microcontroller.* A counter is the reliable way: one per key, per direction, incremented for every message, never reset.
 
-*Common mistakes.* Encryption without authentication (CBC or CTR with no MAC). A fixed nonce. A nonce counter that resets on power-up under a long-lived key. Using decrypted data before checking the tag. Storing the key beside the ciphertext with no additional protection, which is obfuscation. Shortening the tag to save bytes without working out what forgery probability that leaves.
+The catch is where the counter lives. If it's in RAM it restarts after a reset, and then old nonces come round again. So you either persist it, or derive a fresh session key at every start-up from a value that never repeats.
 
-*Negative tests.* Flip one bit in the ciphertext, then in the tag, then in the associated data: each must fail, and no plaintext byte may be returned or acted on. Encrypt the same plaintext twice and require different outputs; do it again across a reset and compare the nonces. Move a stored record to another slot, and put an older copy back in its place: both must be rejected.`,
+What about random nonces? They depend on the quality of the random number generator and on the number of messages. For AES-GCM with random 96-bit nonces, NIST SP 800-38D limits one key to 2^32 encryptions, which keeps the chance of any repeat negligible. A counter has no such limit until it runs out.
+
+*At rest.* The same AEAD protects stored data. Use the storage location (slot number, record index, version) as associated data. Then a valid ciphertext can't be moved to another slot, or replaced with an older copy of itself, without the tag check noticing.
+
+*Common mistakes.*
+- Encryption without authentication (CBC or CTR with no MAC).
+- A fixed nonce.
+- A nonce counter that resets on power-up under a long-lived key.
+- Using decrypted data before checking the tag.
+- Storing the key beside the ciphertext with no additional protection. That's obfuscation.
+- Shortening the tag to save bytes without working out what forgery probability that leaves.
+
+*Negative tests.*
+- Flip one bit in the ciphertext, then in the tag, then in the associated data. Each must fail, and no plaintext byte may be returned or acted on.
+- Encrypt the same plaintext twice and require different outputs. Do it again across a reset and compare the nonces.
+- Move a stored record to another slot, and put an older copy back in its place. Both must be rejected.`,
     {
       t: 'widget',
       name: 'crypto-lab',
       props: { tab: 'aead' },
       title: 'AES-GCM: tamper, and reuse a nonce',
       caption:
-        'Encrypt, flip one ciphertext bit and watch decryption fail; then encrypt two messages with the same nonce and compare the ciphertexts. This runs real WebCrypto in your browser on data you type.',
+        'Try it yourself. Encrypt, flip one ciphertext bit and watch decryption fail. Then encrypt two messages with the same nonce and compare the ciphertexts. This runs real WebCrypto in your browser on data you type.',
     },
     `## 3. Freshness
 
-A recorded message is authentic forever. **Freshness** is what stops yesterday's authentic message from working today.
+Think back to the door reader at the start of this lesson. A recorded message is authentic forever, because its MAC or tag never stops being correct. **Freshness** is what stops yesterday's authentic message from working today. There are three ways to get it.
 
-*Counter.* The sender includes a counter that only increases; the receiver stores the highest value accepted and refuses anything not greater. One message, no round trip. It requires persistent state on both sides and a plan for the counter running out.
+*Counter.* The sender includes a counter that only increases. The receiver stores the highest value it has accepted and refuses anything not greater. This needs one message and no round trip. The price is persistent state on both sides, and a plan for the counter running out.
 
-*Challenge–response.* The receiver sends a random nonce; the sender returns a MAC over it. No persistent state, but two messages, and it depends on an unpredictable nonce: a predictable one lets a response be collected in advance.
+*Challenge-response.* The receiver sends a random nonce, and the sender returns a MAC over it. This needs no persistent state, but it takes two messages. It also depends on the nonce being unpredictable: if an attacker can predict it, they can collect a response in advance.
 
 *Timestamps* work only where the receiver has a trustworthy clock, which most small devices lack.
 
-*Common mistakes.* The counter is not covered by the MAC. The comparison is "greater than or equal". The receiver updates its stored counter before the MAC is verified, so a forged message with a huge counter locks out the genuine sender. The counter is kept in RAM and returns to zero after a reset.
+*Common mistakes.*
+- The counter is not covered by the MAC.
+- The comparison is "greater than or equal".
+- The receiver updates its stored counter before the MAC is verified. A forged message with a huge counter then locks out the genuine sender.
+- The counter is kept in RAM and returns to zero after a reset.
 
-*Negative tests.* Deliver a valid message twice: the second is refused. Deliver messages 5 then 4: 4 is refused. Send a forged message with a huge counter, then the next genuine one: the genuine one is still accepted. Reset the receiver and replay the last message it accepted before the reset: refused.
+*Negative tests.*
+- Deliver a valid message twice: the second is refused.
+- Deliver messages 5 then 4: 4 is refused.
+- Send a forged message with a huge counter, then the next genuine one: the genuine one is still accepted.
+- Reset the receiver and replay the last message it accepted before the reset: refused.
 
 ### Authentic is not the same as fresh
 
-These two properties are confused more often than any others in this lesson, so walk through one message, step by step. A controller sends \`open, counter = 41\` with a correct MAC, and an observer records the bytes.
+These two properties are confused more often than any others in this lesson, so let's walk through one message, step by step. A controller sends \`open, counter = 41\` with a correct MAC, and an observer records the bytes.
 
-1. The actuator verifies the MAC: correct. It now knows the controller produced these bytes **at some time**. That is authenticity (and integrity).
-2. The actuator compares 41 with its stored 40: greater. It now also knows it has **not acted on this message before**. That is freshness. It stores 41 and opens.
-3. An hour later the observer sends the recorded bytes. Step 1 gives the same answer as before: the MAC is still correct, and always will be. Only step 2 differs: 41 is not greater than 41.
+1. The actuator verifies the MAC, and it's correct. The actuator now knows the controller produced these bytes **at some time**. That is authenticity (and integrity).
+2. The actuator compares 41 with its stored 40, and 41 is greater. It now also knows it has **not acted on this message before**. That is freshness. It stores 41 and opens.
+3. An hour later the observer sends the recorded bytes. Step 1 gives the same answer as before: the MAC is still correct, and always will be. Only step 2 differs, because 41 is not greater than 41.
 
-Remove step 2 and the recording works for ever, although the cryptography is flawless. Remove step 1 and anyone can write \`counter = 42\` themselves. Encrypting the message changes neither outcome: the observer never needed to read it.`,
+Now try removing each check in turn. Remove step 2 and the recording works for ever, although the cryptography is flawless. Remove step 1 and anyone can write \`counter = 42\` themselves.
+
+Would encrypting the message help? It changes neither outcome, because the observer never needed to read the message in order to resend it.`,
     {
       t: 'predict',
       q: `A receiver keeps \`last_seen\` and accepts a message when \`counter >= last_seen\`, then sets \`last_seen = counter\`. An observer records the most recent genuine message. Can the recording be used?`,
       choices: [
         {
           t: 'No: the counter in the recording is not greater than last_seen.',
-          why: 'Correct that it is not greater, but look at the comparison the code actually performs when the two values are equal.',
+          why: `You're right that it isn't greater. But look at the comparison the code actually performs, and at what it does when the two values are equal.`,
         },
         {
           t: 'Yes: its counter equals last_seen, and equality is accepted.',
           ok: true,
-          why: 'The most recent message can be repeated indefinitely until a newer genuine one arrives. The comparison must be strictly greater.',
+          why: `The most recent message can be repeated as often as the observer likes, until a newer genuine one arrives. The comparison has to be strictly greater.`,
         },
         {
           t: 'Only if the observer also knows the MAC key.',
-          why: 'A replay reuses a message whose MAC is already valid; no key is needed to resend bytes.',
+          why: `A replay reuses a message whose MAC is already valid. Resending bytes you recorded doesn't need a key.`,
         },
       ],
-      reveal: `One character decides this. An off-by-one in a freshness check is among the most common findings in a protocol review, and the test that catches it is trivial: send the same valid message twice and require the second to be refused.`,
+      reveal: `One character decides this: the code says "greater than or equal" where it should say "greater than". An off-by-one in a freshness check is among the most common findings in a protocol review.
+
+The test that catches it is trivial. Send the same valid message twice, and require the second to be refused.`,
     },
     {
       t: 'widget',
@@ -769,7 +818,7 @@ Fix \`accept()\`. Do not change \`main\`.`,
         ],
         explain: `Three rules are now in the code: verify before believing any field, require a strictly greater counter, and move stored state only on full acceptance. The last test value shows the end of the counter's life: after 0xFFFFFFFF nothing is greater, so the device refuses everything. That is the fail-closed outcome; a real design must say what happens then (a 64-bit counter, or re-keying). This program was also compiled and run with gcc on a host.`,
       },
-      caption: "Runs in the app's C interpreter on the simulated Bench-MCU.",
+      caption: "This runs in the app's C interpreter on the simulated Bench-MCU.",
     },
     {
       t: 'widget',
@@ -777,64 +826,106 @@ Fix \`accept()\`. Do not change \`main\`.`,
       props: { defence: 'counter' },
       title: 'See it between two devices',
       caption:
-        'Capture a message between the two simulated devices and send it again, with no defence, with a counter and with a verifier-chosen nonce. A simulation of the protocol logic only.',
+        'Capture a message between the two simulated devices and send it again. Try it three ways: with no defence, with a counter, and with a verifier-chosen nonce. This is a simulation of the protocol logic only.',
     },
     `## 4. Secure firmware update and preventing unauthorised modification
 
-Three properties, three mechanisms:
+An update mechanism is a way to replace the code on a device, so it's the most valuable thing an attacker could take over. A sound one has three properties, and each has its own mechanism:
 
-- **Only the vendor's images run**: a signature over the image *and* its header (version, length, target), verified with a public key stored where the update cannot overwrite it. Verified **at boot, every boot**, not only at install time, because flash can change between install and boot.
-- **Old images do not come back** (anti-rollback): the device stores a minimum version in a place that can only move forward, compares strictly, and raises it only after the new image has been verified (and, in careful designs, after it has booted successfully).
-- **An interrupted update does not brick the device**: write to a second slot or keep the loader able to receive again; switch over as the last, small, atomic step.
+- **Only the vendor's images run.** You get this from a signature over the image *and* its header (version, length, target), verified with a public key stored where the update can't overwrite it. The signature is verified **at boot, every boot**, and not only at install time, because flash can change between install and boot.
+- **Old images do not come back.** This is **anti-rollback**. The device stores a minimum version in a place that can only move forward, and compares strictly. It raises the minimum only after the new image has been verified (and, in careful designs, after it has booted successfully).
+- **An interrupted update does not brick the device.** Write to a second slot, or keep the loader able to receive again. Switch over as the last, small, atomic step.
 
-*Common mistakes.* A CRC or bare hash used as if it were authentication (anyone can compute either). Comparing only the first bytes of a hash, or accepting a signature "if the library did not return an error" without checking for the success value. The version field outside the signed data. Signature checked after the image has already been written over the running one. Length taken from the header and used for a copy before the signature check. A "force" or "factory" path that skips the checks. Verification at install time only.
+*Common mistakes.*
+- A CRC or bare hash used as if it were authentication. Anyone can compute either.
+- Comparing only the first bytes of a hash.
+- Accepting a signature "if the library did not return an error" without checking for the success value. (You saw this one in the architecture lesson.)
+- The version field outside the signed data.
+- The signature checked after the image has already been written over the running one.
+- The length taken from the header and used for a copy before the signature check.
+- A "force" or "factory" path that skips the checks.
+- Verification at install time only.
 
-*Negative tests.* An image with one byte changed is refused. An image signed with a different key is refused. A correctly signed older version is refused. A correctly signed image for a different device model or deployment is refused. An image whose header length is larger than the slot is refused before anything is written. Power removed mid-update leaves a device that still boots.`,
+*Negative tests.*
+- An image with one byte changed is refused.
+- An image signed with a different key is refused.
+- A correctly signed older version is refused.
+- A correctly signed image for a different device model or deployment is refused.
+- An image whose header length is larger than the slot is refused before anything is written.
+- Power removed mid-update leaves a device that still boots.`,
     {
       t: 'widget',
       name: 'secure-boot-chain',
       props: { platform: 'generic' },
       title: 'Tamper, swap a key, roll back',
       caption:
-        "Modify a stage, replace a key, or present an older version, and see at which stage boot stops and why. A model of the verification logic, not of any specific chip's boot ROM.",
+        "Modify a stage, replace a key, or present an older version, then see at which stage boot stops and why. This is a model of the verification logic, not of any specific chip's boot ROM.",
     },
     {
       t: 'callout',
       kind: 'hw',
       title: 'Who owns the first stage?',
-      md: `In the 2024, 2025 and 2026 example designs, team firmware is installed through a bootloader supplied by MITRE that occupies the start of flash; the team's code begins at a fixed address after it. So the first stage of the chain is not yours to change. According to the rules pages for 2024 to 2026, development boards are loaded with an *insecure* MITRE bootloader that the team installs itself, while the boards used in the attack phase carry a keyed secure bootloader (in 2026 it loads encrypted images; the 2025 page says it disables debug access). What that bootloader does and does not guarantee is defined by the year's rules, so read them before your security argument relies on it. The update mechanism you design in scenario 3 is a course exercise in the general technique.`,
+      md: `In the competition, part of the boot chain belongs to someone else. In the 2024, 2025 and 2026 example designs, team firmware is installed through a bootloader supplied by MITRE that occupies the start of flash. The team's code begins at a fixed address after it. So the first stage of the chain is not yours to change.
+
+According to the rules pages for 2024 to 2026, there are two bootloaders to know about. Development boards are loaded with an *insecure* MITRE bootloader that the team installs itself. The boards used in the attack phase carry a keyed secure bootloader (in 2026 it loads encrypted images; the 2025 page says it disables debug access).
+
+What that bootloader does and does not guarantee is defined by the year's rules, so read them before your security argument relies on it. The update mechanism you design in scenario 3 is a course exercise in the general technique.`,
     },
     `## 5. Access control
 
-Access control is a table (who may do what to which object) and a single function that consults it. Design choices: where the table lives (compiled in at build time, as the 2026 example does with per-group permissions; or carried in a signed credential), what the default is (deny), and where the check sits (in the handler, immediately before the operation, on the device that owns the object).
+Authentication told you who is asking. **Access control** decides what they may do. It comes down to a table (who may do what to which object) and a single function that consults it.
 
-*Common mistakes.* The check is in the host tool. The check is in some handlers and not others. An object index from the message is used before being range-checked. Permissions are checked for the operation named in the request, while a different field selects what is actually done.
+You have three design choices to make:
 
-*Negative tests.* For every operation and every role that should not have it: attempt it, and require a refusal and no change of state.`,
+- **Where the table lives.** It can be compiled in at build time, as the 2026 example does with per-group permissions, or carried in a signed credential.
+- **What the default is.** Deny.
+- **Where the check sits.** In the handler, immediately before the operation, on the device that owns the object.
+
+*Common mistakes.*
+- The check is in the host tool.
+- The check is in some handlers and not others.
+- An object index from the message is used before being range-checked.
+- Permissions are checked for the operation named in the request, while a different field selects what is actually done.
+
+*Negative tests.* Go through every operation and every role that shouldn't have it. Attempt the operation as that role, and require both a refusal and no change of state.`,
     `## 6. Secure provisioning with per-device keys
 
-Provisioning is the moment secrets enter a device. In the recent example designs it happens at build time: a deployment-wide secrets step, then a per-device build with that device's parameters.
+Every block so far has assumed the device already holds a key. **Provisioning** is the moment secrets enter a device. In the recent example designs it happens at build time: first a deployment-wide secrets step, then a per-device build with that device's parameters.
 
-*Design.* The build system holds a master secret that never appears in any image. For each device it **derives** what that device needs with a key derivation function, using the device ID and a purpose label as input, so that keys for different devices and different purposes are independent:
+*Design.* The build system holds a master secret that never appears in any image. For each device it **derives** what that device needs, using a **key derivation function (KDF)**: a function that turns one secret plus some context into a new, independent key. The inputs are the device ID and a purpose label, so keys for different devices and different purposes are independent of each other:
 
 \`device_key = KDF(master_secret, "node-auth" || device_id)\`
 
-A device that must talk to many peers either stores each peer's derived key or holds a key from which they can be derived; decide which device is allowed to hold that much, and record it in the threat model.
+Some devices must talk to many peers. Such a device either stores each peer's derived key, or holds a key from which they can be derived. Decide which device is allowed to hold that much, and record it in the threat model.
 
-*Common mistakes.* The master secret is compiled into the image "so the device can derive its own key". Secrets files are committed to the repository. Device IDs are used as keys. The same derived key is used for both encryption and authentication of different message types without separation. Secrets generated from a non-cryptographic random source or a timestamp.
+*Common mistakes.*
+- The master secret is compiled into the image "so the device can derive its own key".
+- Secrets files are committed to the repository.
+- Device IDs are used as keys.
+- The same derived key is used for both encryption and authentication of different message types without separation.
+- Secrets are generated from a non-cryptographic random source or a timestamp.
 
-*Negative tests.* Search a built image for the master secret (it must not be there). Build two devices and check that no key bytes are shared. Take a valid message for device 1 and present it to device 2.`,
+*Negative tests.*
+- Search a built image for the master secret. It must not be there.
+- Build two devices and check that no key bytes are shared.
+- Take a valid message for device 1 and present it to device 2.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: one negative test, hand-run once',
-      md: `A defence that was tested by hand in week three and never again is unverified by week six. Put each negative test in the automated suite beside the functional tests, and treat "the tampered image was accepted" as a build-breaking failure.`,
+      md: `Say you tested a defence by hand in week three and never again. The code has kept changing since, so by week six that defence is unverified.
+
+Put each negative test in the automated suite beside the functional tests. Then treat "the tampered image was accepted" as a failure that breaks the build.`,
     },
     {
       t: 'callout',
       kind: 'decision',
-      title: 'Counter or challenge–response?',
-      md: `Choose a **counter** when communication is one-way or must be a single message, and both sides can store state that survives a reset. Choose **challenge–response** when a round trip is available and the verifier has a trustworthy random number generator; it needs no stored state and cannot go out of step. Many designs use both: a challenge–response handshake that sets up a session key, then counters within the session. Write the choice, and the reason, into the design document against the freshness requirement.`,
+      title: 'Counter or challenge-response?',
+      md: `Choose a **counter** when communication is one-way or must be a single message, and both sides can store state that survives a reset.
+
+Choose **challenge-response** when a round trip is available and the verifier has a trustworthy random number generator. It needs no stored state and can't go out of step.
+
+Many designs use both: a challenge-response handshake that sets up a session key, then counters within the session. Whichever you choose, write the choice and the reason into the design document, against the freshness requirement.`,
     },
     {
       t: 'exercise',
@@ -842,21 +933,29 @@ A device that must talk to many peers either stores each peer's derived key or h
 
 List what S3 needs that the proposal does not provide, and specify a message that does provide it.`,
       hints: [
-        'Use the property table: what does encryption alone give you?',
-        '"For this actuator" and "issued by the controller" are identity claims. Where do they have to appear so that they cannot be altered?',
-        '"At most once" is freshness. What state does the actuator keep?',
+        `Go back to the property table at the top of the lesson. What does encryption alone give you, and what's in its right-hand column?`,
+        `"For this actuator" and "issued by the controller" are identity claims. Where in the message do they have to appear so that nobody can alter them?`,
+        `"At most once" is freshness. What state does the actuator have to keep, and what does it compare each incoming message against?`,
       ],
-      solution: `Missing: **integrity and origin** (counter-mode ciphertext can be altered bit for bit, and any holder of the shared key can produce it), **binding to the target** (nothing says which actuator), and **freshness**.
+      solution: `Three things are missing from the proposal:
 
-A message that satisfies S3: \`controller_id, actuator_id, counter, AEAD(key_ca, nonce, command)\`, with \`controller_id\`, \`actuator_id\` and \`counter\` as associated data, \`key_ca\` a key specific to this controller–actuator pair, and the nonce built from direction and counter. The actuator checks, in order: length and format; the tag; that \`actuator_id\` is its own; that \`counter\` is strictly greater than the stored value; then stores the counter and executes.
+- **Integrity and origin.** Counter-mode ciphertext can be altered bit for bit, and any holder of the shared key can produce it.
+- **Binding to the target.** Nothing says which actuator the command is for.
+- **Freshness.**
 
-Negative tests: flipped bit; message addressed to another actuator; same message twice; message produced with another pair's key.`,
+A message that satisfies S3: \`controller_id, actuator_id, counter, AEAD(key_ca, nonce, command)\`. Here \`controller_id\`, \`actuator_id\` and \`counter\` are the associated data, \`key_ca\` is a key specific to this controller and actuator pair, and the nonce is built from direction and counter.
+
+The actuator checks, in order: length and format; the tag; that \`actuator_id\` is its own; that \`counter\` is strictly greater than the stored value. Only then does it store the counter and execute.
+
+Negative tests: a flipped bit; a message addressed to another actuator; the same message twice; a message produced with another pair's key.`,
     },
-    `## Harder application: when the block cannot meet the requirement alone
+    `## A harder case: when the block can't meet the requirement alone
 
-A requirement says an attacker who extracts one device's flash must not be able to read data recorded from the bus earlier. Encrypting every message under the device's long-term key does not meet it, because that key is exactly what the extraction yields.
+Suppose a requirement says that an attacker who extracts one device's flash must not be able to read data recorded from the bus earlier. Your first thought might be to encrypt every message under the device's long-term key. That doesn't meet the requirement, because that key is exactly what the extraction yields.
 
-The property being asked for is **forward secrecy**, and it needs a mechanism in which the long-term key authenticates but does not encrypt: an ephemeral key agreement (for example ECDH with fresh key pairs each session, the shared secret passed through a KDF as NIST SP 800-56C describes), with session keys erased afterwards. On a small microcontroller this costs time and code size, so first confirm that the requirement really asks for it. If it does, the architecture changes; no parameter of the simpler design can supply it.`,
+The property being asked for has a name: **forward secrecy**. It needs a mechanism in which the long-term key authenticates but does not encrypt. That mechanism is an ephemeral key agreement, where the two sides agree a new key for each session. One example is ECDH with fresh key pairs each session, with the shared secret passed through a KDF as NIST SP 800-56C describes. The session keys are erased afterwards, so a later flash extraction finds nothing that decrypts the old traffic.
+
+On a small microcontroller this costs time and code size, so first confirm that the requirement really asks for it. If it does, the architecture changes. No parameter of the simpler design can supply forward secrecy.`,
     {
       t: 'refs',
       items: [
@@ -886,16 +985,16 @@ The property being asked for is **forward secrecy**, and it needs a mechanism in
       choices: [
         {
           t: 'Confidentiality: without a MAC an observer can recover the keystream from the ciphertext.',
-          why: 'With a unique nonce, counter mode does hide the plaintext. Think about what an attacker can do to the ciphertext without reading it.',
+          why: `With a unique nonce, counter mode does hide the plaintext. Think instead about what an attacker can do to the ciphertext without reading it.`,
         },
         {
           t: 'Integrity: a flipped ciphertext bit flips the same plaintext bit, unnoticed.',
           ok: true,
-          why: 'Counter mode is a keystream XOR, so changes pass straight through to the plaintext and nothing detects them.',
+          why: `Counter mode XORs the plaintext with a keystream. So a change to the ciphertext passes straight through to the plaintext, and nothing detects it.`,
         },
         {
           t: 'Nothing: altered ciphertext decrypts to garbage, which the receiver will notice and reject.',
-          why: 'Ciphers and integrity mechanisms are different primitives. Decryption of altered ciphertext simply produces altered plaintext.',
+          why: `Ciphers and integrity mechanisms are different primitives. When you decrypt altered ciphertext you get altered plaintext, and no error to tell you so.`,
         },
       ],
     },
@@ -905,16 +1004,16 @@ The property being asked for is **forward secrecy**, and it needs a mechanism in
       choices: [
         {
           t: 'Nothing harmful: GCM tolerates a repeated nonce as long as the plaintexts differ.',
-          why: 'Nonce uniqueness per key is the central requirement of GCM; a repeat reveals plaintext relationships and enables forgery.',
+          why: `Nonce uniqueness per key is the central requirement of GCM. A repeat reveals relationships between the plaintexts and enables forgery.`,
         },
         {
           t: 'The counter restarts, so old nonces recur under the same key.',
           ok: true,
-          why: 'RAM state is lost at reset. Either the counter must persist or the key must change at every start-up.',
+          why: `Anything held in RAM is lost at reset. So either the counter has to persist, or the key has to change at every start-up.`,
         },
         {
           t: 'The tag gets shorter with every restart, so forgeries become easier over time.',
-          why: 'Tag length is a fixed parameter of the configuration and is unaffected by resets.',
+          why: `Tag length is a fixed parameter of the configuration. A reset doesn't affect it.`,
         },
       ],
     },
@@ -924,16 +1023,16 @@ The property being asked for is **forward secrecy**, and it needs a mechanism in
       choices: [
         {
           t: 'An image whose signature has been corrupted in one byte is refused before installation.',
-          why: 'That demonstrates signature verification. A rollback uses an image whose signature is entirely valid.',
+          why: `That demonstrates signature verification, which is a different property. A rollback uses an image whose signature is entirely valid.`,
         },
         {
           t: 'A correctly signed image with a lower version is refused.',
           ok: true,
-          why: 'The image is authentic, so only the version comparison can refuse it. That isolates the property under test.',
+          why: `The image is authentic, so the only thing that can refuse it is the version comparison. That isolates the property you're testing.`,
         },
         {
           t: 'A correctly signed image with a higher version installs and boots.',
-          why: 'That is a functional test. It passes on a device with no rollback protection at all.',
+          why: `That's a functional test. It would pass on a device with no rollback protection at all.`,
         },
       ],
     },
@@ -943,16 +1042,16 @@ The property being asked for is **forward secrecy**, and it needs a mechanism in
       choices: [
         {
           t: 'In the file name of the update.',
-          why: 'The file name never reaches the device in any authenticated form; whoever sends the file chooses it.',
+          why: `The file name never reaches the device in any authenticated form. Whoever sends the file chooses it.`,
         },
         {
           t: 'Inside the data covered by the signature.',
           ok: true,
-          why: 'Then the version cannot be changed without invalidating the signature, so an old image cannot claim to be new.',
+          why: `Then nobody can change the version without invalidating the signature, so an old image can't claim to be new.`,
         },
         {
           t: 'In a header field before the signed region, so it can be read early.',
-          why: 'A field outside the signed region can be edited freely, letting an old image present a high version.',
+          why: `Anyone can edit a field that sits outside the signed region. That lets an old image present a high version.`,
         },
       ],
     },
@@ -962,12 +1061,12 @@ The property being asked for is **forward secrecy**, and it needs a mechanism in
       choices: [
         {
           t: 'To make the derived key longer than the master secret it comes from.',
-          why: 'The output length is chosen separately; the label does not add length or entropy.',
+          why: `You choose the output length separately. The label doesn't add length, and it doesn't add entropy either.`,
         },
         {
           t: 'So that keys for different uses on one device are independent.',
           ok: true,
-          why: 'Distinct inputs give unrelated outputs, so the authentication key and the storage key cannot be confused or substituted for each other.',
+          why: `Distinct inputs to the KDF give unrelated outputs. So the authentication key and the storage key can't be confused, or substituted for each other.`,
         },
         {
           t: 'So the device can recompute the master secret from its own key when it needs to.',

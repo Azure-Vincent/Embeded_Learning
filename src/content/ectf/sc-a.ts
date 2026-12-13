@@ -529,16 +529,16 @@ Write the two new security requirements this implies, their negative tests, and 
       choices: [
         {
           t: 'That the order of the operations in the decision logic is correct.',
-          why: 'That is exactly what the simulation does show.',
+          why: `That's exactly what the simulation does show. The question asks for what it leaves out.`,
         },
         {
           t: 'That a real chip completes the counter write before comparing.',
           ok: true,
-          why: 'A simulated variable is updated instantly; real flash programming takes time and can be interrupted, which needs hardware testing.',
+          why: `A simulated variable is updated instantly. Real flash programming takes time and can be interrupted part-way, and only a test on hardware can show how your device handles that.`,
         },
         {
           t: 'That an honest user who mistypes twice is not locked out of the device.',
-          why: 'The first output line of the test covers the honest sequence.',
+          why: `The first output line of the test covers the honest sequence, so the test does demonstrate this.`,
         },
       ],
     },
@@ -550,15 +550,14 @@ const gatekeeper: Lab = {
   title: 'Scenario 2: Gatekeeper, a credential and a reader',
   kind: 'Scenario',
   minutes: 300,
-  summary:
-    'Two devices: a credential that asks, a reader that decides. Authentication, authorisation and freshness between them.',
+  summary: `Now there are two devices: a credential that asks, and a reader that decides. You'll design the authentication, authorisation and freshness that have to hold between them.`,
   skills: ['ectf-sc-review-reference', 'ectf-sc-mutual-auth', 'ectf-sc-evidence'],
   requires: ['protocols', 'firmware-eng', 'security'],
   objectives: [
-    'Review a two-device protocol for replay, redirection, reflection and unauthenticated fields.',
-    'Design a challenge–response or counter-based protocol and justify the choice.',
-    'Bind identity, permission and freshness into the authenticated data.',
-    'Provision per-credential keys so that one lost credential exposes only itself.',
+    `Review a two-device protocol, looking for replay, redirection, reflection and fields that nobody authenticates.`,
+    `Design a challenge-response or counter-based protocol, and justify which one you chose.`,
+    `Bind identity, permission and freshness into the authenticated data.`,
+    `Provision a key per credential, so that one lost credential exposes only itself.`,
   ],
   hardware: [
     'None required: the protocol can be designed, simulated and tested in the app and in host C.',
@@ -591,12 +590,18 @@ const gatekeeper: Lab = {
     SCENARIO_NOTE,
     `## The system
 
-A credential (a fob or card) asks a reader to open. The reader decides. The adversary can record and inject everything on the link, owns a genuine credential for a *different* reader in the same deployment, and can open one credential and read its flash. They cannot read a reader's flash (state this assumption; the challenge removes it).
+A credential (a fob or card) asks a reader to open. The reader decides.
+
+The adversary has three capabilities. They can record and inject everything on the link. They own a genuine credential for a *different* reader in the same deployment. And they can open one credential and read its flash.
+
+There's one thing they can't do: read a reader's flash. State this as an assumption in your design. The challenge at the end removes it.
 
 ${METHOD}`,
     `## Interface specification
 
-The functional specification fixes what the two devices must do, not the bytes on the wire: **the message format is yours to design**, and writing it down precisely is step 5. What is fixed is the boundary the tests use, so that one harness can exercise the reference design and yours.
+The functional specification fixes what the two devices must do. It doesn't fix the bytes on the wire: **the message format is yours to design**, and writing it down precisely is step 5.
+
+What is fixed is the boundary the tests use. That's so one harness can exercise both the reference design and yours.
 
 | Function in the host build | Contract |
 |---|---|
@@ -606,10 +611,12 @@ The functional specification fixes what the two devices must do, not the bytes o
 | \`cred_rx(c, p, n)\`, \`reader_rx(r, p, n, now_ms)\` | Bytes arrived. They may arrive in pieces of any size. \`now_ms\` is the reader's clock, for F3 and F6. |
 | \`reader_take_decision(r)\` | \`GRANT\`, \`DENY\`, or \`NONE\` if nothing was decided since the last call. Only an explicit \`GRANT\` opens. |
 
-The harness function \`exchange()\` carries bytes back and forth until both sides are quiet, so it works for a one-message protocol and for a three-message one. It can also record what the credential sent, exactly as an observer of the link would.
+The harness function \`exchange()\` carries bytes back and forth until both sides are quiet. Because it doesn't count messages, it works for a one-message protocol and for a three-message one. It can also record what the credential sent, exactly as an observer of the link would.
 
-**Reference wire format** (to be replaced): one 48-byte \`OPEN\` message from credential to reader, \`code(16) || perm[8]\`, where \`code\` is a constant and each \`perm\` entry is a 32-bit little-endian reader ID (unused entries are 0). The reader grants if the code matches and its own ID appears in \`perm\`.`,
+**Reference wire format** (to be replaced). The reference uses one 48-byte \`OPEN\` message from credential to reader, laid out as \`code(16) || perm[8]\`. Here \`code\` is a constant, and each \`perm\` entry is a 32-bit little-endian reader ID (unused entries are 0). The reader grants if the code matches and its own ID appears in \`perm\`.`,
     `## The insecure reference design
+
+As in scenario 1, each row maps something the reference design does to the requirement it breaks. Each row becomes a finding.
 
 | Aspect of the reference design | Requirement it falls short of | Why, at design level |
 |---|---|---|
@@ -621,17 +628,28 @@ The harness function \`exchange()\` carries bytes back and forth until both side
 | The reader compares the code with \`memcmp\` | S1 (supporting) | Early-exit comparison leaks the position of the first mismatch through timing. |`,
     `## Design notes
 
-**Who holds what.** S4 means per-credential keys. F4 means the reader cannot store a key per credential at build time. A standard resolution: each reader holds a reader key; the provisioning tool derives \`k = KDF(reader_key, "cred" || credential_id)\` for every reader a credential may open and stores those derived keys in the credential. The reader recomputes \`k\` from the credential ID in the message. A credential then holds keys only for readers it is permitted to open, which makes the permission set a consequence of the keys it has (S3): there is no permission field to alter.
+These notes point you towards one workable design. They leave the decisions to you.
 
-**What a reader loses when opened.** In this design a reader key lets its holder derive every credential's key *for that reader*. That is why the assumption about reader flash is recorded, and why per-reader keys (not one deployment key) limit the damage to one door.
+### Who holds what
 
-**Freshness.** The reader has a round trip available and may or may not have a good random number generator. Decide between a reader-chosen nonce and a counter, and write the decision down against S2.`,
+Two requirements pull against each other here. S4 means each credential needs its own key. F4 means the reader can't store a key per credential at build time, because new credentials get issued after the reader is built.
+
+A standard way to resolve this is to derive the keys. Each reader holds one reader key. For every reader a credential may open, the provisioning tool derives \`k = KDF(reader_key, "cred" || credential_id)\` and stores those derived keys in the credential. When a message arrives, the reader recomputes \`k\` from the credential ID in the message.
+
+Look at what this does for S3. A credential holds keys only for the readers it's permitted to open, so its permission set is a consequence of the keys it has. There is no permission field to alter.
+
+### What a reader loses when it's opened
+
+In this design, a reader key lets its holder derive every credential's key *for that reader*. That's why you record the assumption about reader flash. It's also why you use per-reader keys and not one deployment key: they limit the damage to one door.
+
+### Freshness
+
+The reader has a round trip available, and it may or may not have a good random number generator. Decide between a reader-chosen nonce and a counter, and write the decision down against S2.`,
   ],
   diagram: [
     {
       t: 'ascii',
-      caption:
-        'A challenge–response exchange that binds both identities, the direction and the nonce. One possible design, not the only one.',
+      caption: `A challenge-response exchange that binds both identities, the direction and the nonce. This is one possible design, and there are others.`,
       text: `  CREDENTIAL (id C, holds k = KDF(reader_key_R, "cred" || C))        READER (id R, holds reader_key_R)
 
       ── HELLO  { C } ──────────────────────────────────────────────▶
@@ -649,8 +667,7 @@ The harness function \`exchange()\` carries bytes back and forth until both side
     },
     {
       t: 'ascii',
-      caption:
-        "Optional wiring between two ESP32 boards you own. Both are 3.3 V devices. Choose UART pins that are free on your boards and are not strapping pins; check your board's pinout.",
+      caption: `Optional wiring between two ESP32 boards you own. Both are 3.3 V devices. Choose UART pins that are free on your boards and aren't strapping pins. Check your board's pinout before you connect anything.`,
       text: `Credential board            Reader board
   UART TX  ───────────────▶  UART RX
   UART RX  ◀───────────────  UART TX
@@ -661,15 +678,19 @@ The harness function \`exchange()\` carries bytes back and forth until both side
   steps: [
     {
       title: 'Requirements, assumptions and threat model',
-      md: `Tabulate F1–F5 and S1–S6 with a verification method each. Record the adversary's capabilities from the background section as assumptions. Fill in a threat model: assets (reader key, credential keys, the grant decision), entry points (the UART link in both directions, the button, each device's flash).`,
+      md: `Put F1 to F5 and S1 to S6 in a table, with a verification method for each. Then record the adversary's capabilities from the background section as assumptions.
+
+Next, fill in a threat model. It needs two lists:
+
+- **Assets**: the reader key, the credential keys, and the grant decision.
+- **Entry points**: the UART link in both directions, the button, and each device's flash.`,
       blocks: [
         {
           t: 'widget',
           name: 'threat-model',
           props: { template: 'smart-lock' },
           title: 'Threat model worksheet',
-          caption:
-            'Start from the smart-lock template and adapt it to the credential and reader. Export it to your notebook.',
+          caption: `Start from the smart-lock template and adapt it to the credential and the reader. When you're done, export it to your notebook.`,
         },
       ],
     },
@@ -677,78 +698,103 @@ The harness function \`exchange()\` carries bytes back and forth until both side
       'gatekeeper_ref',
       GATEKEEPER_REF,
       GATEKEEPER_REF_OUT,
-      `The reference credential and reader together are 50 lines of C. Two tests are marked *format-specific*: they reach into the reference message layout or the credential structure, and you rewrite them for your own format. All the others are black-box and must not change.`,
+      `The reference credential and reader together are 50 lines of C.
+
+Two tests are marked *format-specific*. They reach into the reference message layout or the credential structure, so you rewrite them for your own format. All the other tests are black-box, and they must not change.`,
     ),
     {
       title: 'Review the reference design',
-      md: `Draw the reference design's message sequence (it is one message). For that message, answer the four protocol questions from the review lesson: can it be **replayed**, **redirected** to another reader, **reflected**, or **re-typed**? Then walk the catalogue for authentication, access control and memory safety. Use the simulations to see the first of these concretely, then write the findings.`,
+      md: `Draw the reference design's message sequence. It won't take long, because it's one message.
+
+For that message, answer the four protocol questions from the review lesson. Can it be **replayed**, **redirected** to another reader, **reflected**, or **re-typed**?
+
+Then walk the catalogue for authentication, access control and memory safety. Use the simulations to see the first of these concretely, and then write the findings.`,
       blocks: [
         {
           t: 'widget',
           name: 'replay-attack',
           props: { defence: 'none' },
           title: 'A fixed message between two devices',
-          caption: 'Simulated link. Observe why a constant message fails S2, then record the finding.',
+          caption: `This is a simulated link. Watch why a constant message fails S2, then record the finding.`,
         },
         {
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'replay-fob' },
           title: 'A simulated reader with the reference behaviour',
-          caption:
-            'Intentionally vulnerable simulation. Identify the class and the requirement; note the negative test that would have caught it.',
+          caption: `This simulation is vulnerable on purpose. Identify the weakness class and the requirement it breaks, and note the negative test that would have caught it.`,
         },
       ],
     },
     {
       title: 'Choose the freshness mechanism',
-      md: `Compare both defences in the simulation. Then decide. If you choose a nonce, your design must say where its randomness comes from and what the reader does if the generator reports a failure. If you choose a counter, it must say where each side stores it and how a credential that has been used with another reader stays in step.`,
+      md: `The reference fails S2 because its message never changes. There are two standard ways to make each exchange different, a nonce or a counter, and each one brings a question you have to answer.
+
+Compare both defences in the simulation, and then decide.
+
+- If you choose a **nonce**, your design must say where its randomness comes from, and what the reader does if the generator reports a failure.
+- If you choose a **counter**, your design must say where each side stores it, and how a credential that has been used with another reader stays in step.`,
       blocks: [
         {
           t: 'widget',
           name: 'replay-attack',
           props: { defence: 'nonce' },
           title: 'Counter and nonce defences',
-          caption: 'Switch between the counter and nonce defences and repeat the capture-and-resend test against each.',
+          caption: `Switch between the counter defence and the nonce defence, and repeat the capture-and-resend test against each one.`,
         },
         {
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'weak-prng' },
           title: 'What a predictable nonce does to challenge–response',
-          caption:
-            'Simulated device with a weak generator. This is the residual risk to state if you choose nonces: the class is a cryptographic implementation flaw, the defence is a hardware or cryptographic generator with a health check.',
+          caption: `This is a simulated device with a weak generator. If you choose nonces, this is the residual risk you have to state. The class is a cryptographic implementation flaw, and the defence is a hardware or cryptographic generator with a health check.`,
         },
       ],
     },
     {
       title: 'Specify the protocol and the provisioning',
-      md: `Write the specification a teammate could implement from:
+      md: `Write a specification complete enough that a teammate could implement from it without asking you anything. It needs these five parts:
 
-- **Message formats**: every field with its size; a type byte; total length fixed per type. No optional fields.
-- **Authenticated data**: exactly which bytes go into the MAC, in which order, with a constant label per message type and direction.
+- **Message formats**: every field with its size, a type byte, and a total length that is fixed per type. No optional fields.
+- **Authenticated data**: exactly which bytes go into the MAC and in which order, with a constant label for each message type and direction.
 - **Reader state machine**: idle → challenged (holding C, N and a deadline) → idle. Every exit from "challenged" erases N.
-- **Provisioning**: what the secrets step generates (one random key per reader, from the OS cryptographic source), what each credential build receives (its ID and one derived key per permitted reader), what each reader build receives.
-- **Revocation** (needed by F4 in practice): how a reader learns that a credential ID is no longer valid.
+- **Provisioning**: three lists. What the secrets step generates (one random key per reader, from the OS cryptographic source). What each credential build receives (its ID, and one derived key per permitted reader). What each reader build receives.
+- **Revocation**: how a reader learns that a credential ID is no longer valid. F4 needs this in practice.
 
-Use the HMAC tab below to see the tag change when any bound field changes.`,
+Use the HMAC tab below to watch the tag change when any bound field changes.`,
       blocks: [
         {
           t: 'widget',
           name: 'crypto-lab',
           props: { tab: 'hmac' },
           title: 'HMAC over bound fields',
-          caption: 'Real WebCrypto HMAC. Change one character of the message (an ID, the nonce) and compare tags.',
+          caption: `This is real WebCrypto HMAC. Change one character of the message (an ID, or the nonce) and compare the tags.`,
         },
       ],
     },
     {
       title: 'Implement the reader logic',
-      md: `Replace the device part of \`gatekeeper_ref.c\` with your design, keeping the function names and contracts from the interface specification. The reader is a state machine driven by \`reader_rx()\`; it must cope with bytes arriving one at a time. Reach the MAC and the random number generator through two function pointers, so that the host build can link a library HMAC-SHA-256 (on a PC, OpenSSL's \`HMAC()\` with \`-lcrypto\`) and tests can substitute a generator that returns chosen nonces or reports failure. Do not write your own hash.
+      md: `Replace the device part of \`gatekeeper_ref.c\` with your design. Keep the function names and contracts from the interface specification.
 
-Work until the harness prints PASS on every line under the sanitizer build, then add T-S1-2 (flip each bit of a recorded response in turn), T-S2-2 (response after the deadline), T-S5-2 (the reader's own bytes sent back to it), T-S6-2 (100 000 random byte strings; the reader must end idle and never grant) and T-S6-3 (generator failure).
+The reader is a state machine driven by \`reader_rx()\`, and it must cope with bytes arriving one at a time.
 
-On two ESP32 boards of your own, wrap the same files with UART read/write, use the hardware random number generator through the SDK's API, and mbedTLS for HMAC. Keep the UART receive path bounded: a fixed-size buffer, an inter-byte timeout, and a reset to idle on any length or type error.`,
+Reach the MAC and the random number generator through two function pointers. That buys you two things. The host build can link a library HMAC-SHA-256 (on a PC, OpenSSL's \`HMAC()\` with \`-lcrypto\`). And your tests can substitute a generator that returns nonces you chose, or one that reports failure. Do not write your own hash.
+
+Work until the harness prints PASS on every line under the sanitizer build. Then add these tests:
+
+- **T-S1-2**: flip each bit of a recorded response in turn.
+- **T-S2-2**: deliver the response after the deadline.
+- **T-S5-2**: send the reader's own bytes back to it.
+- **T-S6-2**: feed 100 000 random byte strings. The reader must end idle and never grant.
+- **T-S6-3**: make the generator fail.
+
+### On two ESP32 boards of your own
+
+Wrap the same files with UART read and write. Use the hardware random number generator through the SDK's API, and mbedTLS for HMAC.
+
+Keep the UART receive path bounded. That means a fixed-size buffer, an inter-byte timeout, and a reset to idle on any length or type error.
+
+The listing below shows the shape of the reader's decision when a RESPONSE arrives.`,
       code: `/* Reader, on receiving RESPONSE while in state CHALLENGED. Shape only. */
 decision = DENY;
 if (now > st.deadline)                  goto done;      /* too late */
@@ -767,26 +813,38 @@ st.state = IDLE;`,
     },
     {
       title: 'Test and report',
-      md: `Run the tests in the Testing section against the host build (and the boards, if you have them). Write the findings for the reference design, the security argument for each of S1–S6, and the residual risks: random number quality, reader extraction, and live relay of an exchange (which no challenge–response protocol prevents without distance bounding; say so).`,
+      md: `Run the tests in the Testing section against the host build, and against the boards if you have them.
+
+Then write three things: the findings for the reference design, the security argument for each of S1 to S6, and the residual risks.
+
+The residual risks to cover are random number quality, reader extraction, and live relay of an exchange. On that last one, no challenge-response protocol prevents a relay without distance bounding, and your report should say so.`,
     },
   ],
   walkthrough: `## What the important lines do
 
-**\`decision = DENY\` first.** Every early exit denies. There is exactly one assignment of GRANT, after the last check.
+This walks through the reader listing in step 6, top to bottom, and says what each line contributes.
 
-**The deadline check** bounds how long a nonce is valid. Without it a response computed much later is still accepted, and a reader that never times out can be left holding state.
+**\`decision = DENY\` comes first.** Every early exit then denies without any extra code. There is exactly one assignment of GRANT, and it comes after the last check.
+
+**The deadline check** bounds how long a nonce is valid. Without it, a response computed much later would still be accepted, and a reader that never times out can be left holding state.
 
 **Exact length.** RESPONSE has one legal size. Any other size is refused before a single byte of it is interpreted, which removes the parser as a source of memory errors.
 
-**\`derive_key\`** recomputes the per-credential key from the credential's claimed ID. A credential that lies about its ID is asking the reader to verify with a key it does not hold, so the lie fails at the MAC comparison.
+**\`derive_key\`** recomputes the per-credential key from the ID the credential claims. What if a credential lies about its ID? Then it's asking the reader to verify with a key it doesn't hold, so the lie fails at the MAC comparison.
 
-**\`build_mac_input\`** concatenates a constant label, both IDs and the nonce in a fixed layout. The label separates this message from any other MAC computed in the system; the reader ID stops use at another reader; the direction is implied by the label, so a reader's own output cannot be returned to it as a response.
+**\`build_mac_input\`** concatenates a constant label, both IDs and the nonce in a fixed layout. Each piece does a job:
+
+- The label separates this message from any other MAC computed in the system.
+- The reader ID stops the response being used at another reader.
+- The direction is implied by the label, so a reader's own output can't be returned to it as a response.
 
 **\`ct_equal\`** compares the full tag without an early exit.
 
-**\`wipe(&st, …)\`** runs on every path. The nonce is used once whatever the outcome, which is what makes a second presentation of the same response fail.`,
+**\`wipe(&st, …)\`** runs on every path. The nonce is used once whatever the outcome, and that's what makes a second presentation of the same response fail.`,
   testing: [
-    `The harness in step 2 automates T-F3, T-S1-1, T-S2-1, T-S3-1, T-S3-2, T-S4-2, T-S5-1 and T-S6-1. Add the rest as you build. Each negative test must fail on the reference design or on a deliberately broken copy of your own (for example with the nonce held constant); otherwise it proves nothing.
+    `The harness in step 2 automates T-F3, T-S1-1, T-S2-1, T-S3-1, T-S3-2, T-S4-2, T-S5-1 and T-S6-1. Add the rest as you build.
+
+Each negative test must fail on something insecure: either the reference design, or a deliberately broken copy of your own (for example, one with the nonce held constant). Otherwise it proves nothing.
 
 | ID | Requirement | Test | You should see |
 |---|---|---|---|
@@ -807,66 +865,65 @@ st.state = IDLE;`,
 | T-S6-2 | S6 | Over-long and random messages under sanitizers | Deny; no sanitizer report; state idle |
 | T-S6-3 | S6 | Random generator forced to report failure (test hook) | Reader denies and does not issue a challenge |
 
-T-S5-1 needs a test build in which the nonce can be forced, because two readers will not otherwise choose the same one. Keep that hook out of the delivered build and show, by image inspection, that it is absent.`,
+A note on T-S5-1. It needs a test build in which the nonce can be forced, because two readers won't otherwise choose the same one. Keep that hook out of the delivered build, and show by image inspection that it's absent.`,
   ],
   troubleshooting: [
     {
-      symptom: 'A genuine credential is denied every time',
-      cause: 'The two sides build the MAC input differently: field order, integer byte order or label.',
-      fix: 'Print the MAC input as hex on both sides in a debug build and compare byte for byte; define byte order in the specification.',
+      symptom: `A genuine credential is denied every time`,
+      cause: `The two sides build the MAC input differently. Look at the field order, the byte order of integers, and the label.`,
+      fix: `In a debug build, print the MAC input as hex on both sides and compare byte for byte. Then define the byte order in the specification so it can't drift again.`,
     },
     {
-      symptom: 'Every second attempt fails',
-      cause: 'The reader does not return to idle or does not erase its state after a completed exchange.',
-      fix: 'Reset the state machine on every exit path, including grant.',
+      symptom: `Every second attempt fails`,
+      cause: `After a completed exchange, the reader doesn't return to idle, or it doesn't erase its state.`,
+      fix: `Reset the state machine on every exit path, and that includes the grant path.`,
     },
     {
-      symptom: 'Garbage characters on the link between two boards',
-      cause: 'No common ground, TX and RX not crossed, or different baud rates.',
-      fix: 'Connect grounds; TX of each board to RX of the other; confirm both are 115200 8N1 with a logic analyser.',
+      symptom: `Garbage characters on the link between two boards`,
+      cause: `One of three wiring or setup faults: no common ground, TX and RX not crossed, or different baud rates.`,
+      fix: `Connect the grounds. Wire TX of each board to RX of the other. Then confirm with a logic analyser that both are 115200 8N1.`,
     },
     {
-      symptom: 'The reader hangs after a partial message',
-      cause: 'The receive loop waits for a fixed byte count without a timeout.',
-      fix: 'Add an inter-byte timeout that discards the partial message and returns to idle.',
+      symptom: `The reader hangs after a partial message`,
+      cause: `The receive loop waits for a fixed byte count and has no timeout, so it waits forever for bytes that never come.`,
+      fix: `Add an inter-byte timeout that discards the partial message and returns to idle.`,
     },
   ],
-  challenge: `Remove the assumption that reader flash cannot be read. Redesign so that extracting **one reader** does not allow making credentials for it. (Hint at the direction, not the solution: the reader would have to verify without holding anything that can create a valid response.) State what this costs on a small microcontroller, and how you would measure whether F3's one-second limit still holds on your hardware.`,
+  challenge: `Remove the assumption that reader flash can't be read. Redesign so that extracting **one reader** does not allow making credentials for it.
+
+Here's a hint at the direction, and it stops short of the solution: the reader would have to verify without holding anything that can create a valid response.
+
+State what this costs on a small microcontroller, and how you would measure whether F3's one-second limit still holds on your hardware.`,
   rubric: [
     {
       criterion: 'Review of the reference design',
       points: 20,
-      evidence:
-        'One finding per FAIL line of the reference harness (shared secret, replay, self-asserted permissions, no identity binding, receive without timeout) plus the early-exit comparison; each names the test ID that fails on the reference design.',
+      evidence: `One finding for each FAIL line of the reference harness (shared secret, replay, self-asserted permissions, no identity binding, receive without timeout), plus one for the early-exit comparison. Each finding names the test ID that fails on the reference design.`,
     },
     {
       criterion: 'Protocol specification',
       points: 20,
-      evidence:
-        'A table per message giving every field, its size and byte order; the exact byte string that enters the MAC; a state table for the reader with every exit to idle; the list of what each device image contains.',
+      evidence: `Four things. A table for each message that gives every field, its size and its byte order. The exact byte string that enters the MAC. A state table for the reader that shows every exit to idle. And the list of what each device image contains.`,
     },
     {
       criterion: 'Freshness decision justified and verified (S2)',
       points: 15,
-      evidence:
-        'Decision note naming the mechanism and its failure behaviour; harness PASS for T-S2-1 and your added T-S2-2 and T-S2-3.',
+      evidence: `A decision note that names the mechanism you chose and how it behaves on failure. Harness PASS for T-S2-1, and for the T-S2-2 and T-S2-3 tests you added.`,
     },
     {
       criterion: 'Per-credential keys and permissions (S3, S4)',
       points: 15,
-      evidence:
-        'Hex dump of the secret material of two provisioned credentials with no bytes in common (T-S4-2 PASS); T-S3-1, T-S3-2 and T-S4-1 PASS.',
+      evidence: `A hex dump of the secret material of two provisioned credentials, with no bytes in common (T-S4-2 PASS). Also PASS for T-S3-1, T-S3-2 and T-S4-1.`,
     },
     {
       criterion: 'Identity binding and fail-closed reader (S1, S5, S6)',
       points: 20,
-      evidence:
-        'Harness PASS for T-S1-1, T-S5-1, T-S6-1 and your added T-S1-2, T-S5-2, T-S6-2, T-S6-3; random-input run under sanitizers ending without a report and without a grant.',
+      evidence: `Harness PASS for T-S1-1, T-S5-1 and T-S6-1, and for the T-S1-2, T-S5-2, T-S6-2 and T-S6-3 tests you added. Also your random-input run under sanitizers, ending without a report and without a grant.`,
     },
     {
       criterion: 'Security arguments with residual risk',
       points: 10,
-      evidence: 'Six-part argument per requirement; relay and random-number quality addressed honestly.',
+      evidence: `A six-part argument for each requirement. Relay and random-number quality are addressed honestly, including what your design doesn't prevent.`,
     },
   ],
   quiz: [
@@ -876,16 +933,16 @@ T-S5-1 needs a test build in which the nonce can be forced, because two readers 
       choices: [
         {
           t: 'Because the reader looks up the permission list of each credential in its own flash.',
-          why: 'In this design the reader stores no list of credentials; F4 rules out rebuilding it for each new credential.',
+          why: `In this design the reader stores no list of credentials. It couldn't keep one up to date anyway, because F4 rules out rebuilding the reader for each new credential.`,
         },
         {
           t: 'Because a credential holds keys only for the readers it was issued for.',
           ok: true,
-          why: 'Permission is expressed as possession of a key. There is nothing the holder can edit to gain a key they were not issued.',
+          why: `Permission is expressed as holding a key. There's nothing the holder can edit to gain a key they weren't issued.`,
         },
         {
           t: 'Because the credential ID encodes the readers that the credential may open.',
-          why: 'An ID is a public value that anyone can claim; it cannot carry authority by itself.',
+          why: `An ID is a public value, and anyone can claim one. So an ID can't carry authority by itself.`,
         },
       ],
     },
@@ -895,16 +952,16 @@ T-S5-1 needs a test build in which the nonce can be forced, because two readers 
       choices: [
         {
           t: 'S2: without the reader ID the nonce no longer makes a response single-use.',
-          why: 'The nonce still prevents reuse over time at the same reader. Think about a second reader.',
+          why: `The nonce still prevents reuse over time at the same reader, so that part is unaffected. Think about what a second reader changes.`,
         },
         {
           t: 'S5: a response is no longer tied to the reader that challenged.',
           ok: true,
-          why: 'The tag would then depend entirely on every reader having an unrelated key. Binding the reader ID keeps S5 true even if key separation is ever wrong, and makes the argument checkable from the message format alone.',
+          why: `Without the reader ID, the only thing tying a tag to one reader is that every reader has an unrelated key. Binding the reader ID keeps S5 true even if key separation is ever wrong. It also means a reviewer can check the argument from the message format alone.`,
         },
         {
           t: 'F3: the reader takes longer to verify a response that names no reader.',
-          why: 'One fewer field in the MAC input has no measurable effect on timing.',
+          why: `Taking one field out of the MAC input has no measurable effect on how long verification takes.`,
         },
       ],
     },
@@ -914,16 +971,16 @@ T-S5-1 needs a test build in which the nonce can be forced, because two readers 
       choices: [
         {
           t: 'Use the previous nonce again.',
-          why: 'A repeated nonce makes the earlier response valid again, which is precisely a replay.',
+          why: `If the nonce repeats, the response that answered it last time is valid again. That is a replay.`,
         },
         {
           t: 'Use a counter of milliseconds since start-up as the nonce.',
-          why: 'Time since start-up is predictable and repeats after every reset, so responses can be gathered in advance.',
+          why: `Time since start-up is predictable, and it repeats after every reset. An adversary can gather responses to those values in advance.`,
         },
         {
           t: 'Deny and issue no challenge.',
           ok: true,
-          why: 'Without unpredictable nonces the freshness requirement cannot be met, so the fail-closed action is to refuse.',
+          why: `Without unpredictable nonces, the reader can't meet the freshness requirement. So the fail-closed action is to refuse.`,
         },
       ],
     },
@@ -933,16 +990,16 @@ T-S5-1 needs a test build in which the nonce can be forced, because two readers 
       choices: [
         {
           t: 'Replaying, the next day, an exchange that was recorded at the same reader.',
-          why: "The next day's challenge carries a new nonce, so the old response does not verify.",
+          why: `The next day's challenge carries a new nonce, so the old response doesn't verify. The protocol does prevent this one.`,
         },
         {
           t: 'Relaying a live exchange between a distant genuine credential and the reader.',
           ok: true,
-          why: 'A relay forwards fresh, genuine messages in real time. Preventing it needs a different mechanism, such as tight timing bounds, and is honestly listed as residual risk.',
+          why: `A relay forwards fresh, genuine messages in real time, so every check passes. Preventing it needs a different mechanism, such as tight timing bounds. The honest thing to do is list it as residual risk.`,
         },
         {
           t: 'Altering a single bit of the response while it is in transit to the reader.',
-          why: 'Any change to the response changes the tag comparison result.',
+          why: `Any change to the response changes the result of the tag comparison, so the protocol catches this.`,
         },
       ],
     },
@@ -952,16 +1009,16 @@ T-S5-1 needs a test build in which the nonce can be forced, because two readers 
       choices: [
         {
           t: 'To free RAM, because a reader holds one nonce for every credential it has seen.',
-          why: 'Sixteen bytes are not a memory concern; the reason is about how many tries one nonce allows.',
+          why: `Sixteen bytes aren't a memory concern. The reason has to do with how many tries one nonce allows.`,
         },
         {
           t: 'So that one challenge allows exactly one response attempt.',
           ok: true,
-          why: 'If the nonce survived a failure, an adversary could submit many candidate responses to a single challenge.',
+          why: `If the nonce survived a failure, an adversary could keep submitting candidate responses to a single challenge.`,
         },
         {
           t: 'Because the HMAC function must not be called twice with the same message.',
-          why: "HMAC is a pure function of key and message and imposes no requirement on the caller's state.",
+          why: `HMAC is a pure function of its key and message. It places no requirement on what state the caller keeps.`,
         },
       ],
     },

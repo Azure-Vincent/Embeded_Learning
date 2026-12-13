@@ -57,15 +57,15 @@ const lab: Lab = {
   kind: 'Capstone',
   minutes: 540,
   summary:
-    'Design a framed protocol between two or more MCUs, make it survive errors, and prove it with an interoperability test.',
+    'You design a framed protocol between two or more MCUs, make it survive errors, and prove that it does with an interoperability test.',
   skills: ['cap-method', 'cap-linkproto', 'cap-interop'],
   requires: ['protocols', 'embedded-c'],
   objectives: [
-    'Write a protocol specification precise enough for someone else to implement from it.',
-    'Implement framing, sequence numbers, CRC, acknowledgement, timeout and bounded retry.',
-    'Write a streaming receiver as a state machine that resynchronises after garbage.',
-    'Keep error counters and expose them, so link health is measured and not guessed.',
-    'Define and run an interoperability test, including injected faults.',
+    'Write a protocol specification that is precise enough for someone else to implement from it.',
+    'Implement framing, sequence numbers, a CRC, acknowledgement, a timeout and bounded retry.',
+    'Write a streaming receiver as a state machine that finds the next frame again after it has received garbage.',
+    'Keep error counters and expose them, so that you measure the health of the link and do not guess at it.',
+    'Define and run an interoperability test, including faults that you inject on purpose.',
   ],
   hardware: [
     'Two microcontroller boards you own (two ESP32 boards, or an ESP32 and any other MCU — different chips make a better test)',
@@ -79,10 +79,14 @@ const lab: Lab = {
     'Python with pyserial, if you use a USB-UART adapter as a fault injector',
   ],
   background: [
-    `A wire between two boards delivers bytes, sometimes. It does not tell the receiver where a message starts, whether a byte was damaged, whether a message was lost, or whether the other board has just reset. Everything a link needs beyond raw bytes is your protocol.
+    `What does a wire between two boards actually give you? It delivers bytes, sometimes. That's all.
 
-The brief: **one node (the controller) sends commands to at least one other node and receives responses and unsolicited events, reliably, over UART, I2C or SPI.** "Reliably" means every command is executed exactly once or reported as failed, even when bytes are corrupted or dropped.`,
+It doesn't tell the receiver where a message starts. It doesn't say whether a byte was damaged, whether a message was lost, or whether the other board has just reset. Everything a link needs beyond raw bytes has to come from somewhere, and that somewhere is your **protocol**: the rules both ends agree on.
+
+Here is the brief: **one node (the controller) sends commands to at least one other node and receives responses and unsolicited events, reliably, over UART, I2C or SPI.** "Reliably" has a precise meaning here. Every command is executed exactly once or reported as failed, even when bytes are corrupted or dropped.`,
     `### The four problems and the standard tools
+
+Those gaps come down to four problems, and each has a standard tool. A **frame** is one complete message on the wire, with the extra fields that let the receiver find and check it. The tool is the easy part. The right-hand column is where your design work is.
 
 | Problem | Tool | What you must decide |
 |---|---|---|
@@ -93,12 +97,12 @@ The brief: **one node (the controller) sends commands to at least one other node
     {
       t: 'callout',
       kind: 'security',
-      md: 'A CRC detects accidental damage. It gives no protection against someone who changes a frame deliberately, because anyone can recompute it. Authenticated messages are capstones 4 and 6; say in your specification that this protocol assumes a non-hostile wire.',
+      md: `A CRC detects accidental damage. It gives you no protection against someone who changes a frame deliberately, because anyone can recompute the CRC for the altered frame. Authenticated messages come in capstones 4 and 6. For this one, say in your specification that the protocol assumes a non-hostile wire.`,
     },
     {
       t: 'widget',
       name: 'packet-explorer',
-      caption: 'Simulation: build a frame, flip a bit, and watch which checks catch it.',
+      caption: 'This is a simulation. Build a frame, flip a bit, and watch which of the checks catches it.',
     },
   ],
   diagram: [
@@ -113,7 +117,7 @@ The brief: **one node (the controller) sends commands to at least one other node
   +-----------------+                        +-----------------+
               \__ logic analyser / USB-UART tap on both lines __/`,
       caption:
-        'UART version. Common ground is not optional. For I2C or SPI, draw controller/peripheral roles and pull-ups.',
+        'This is the UART version. The common ground is not optional. If you use I2C or SPI, draw the controller and peripheral roles and the pull-ups.',
     },
     {
       t: 'ascii',
@@ -125,7 +129,7 @@ The brief: **one node (the controller) sends commands to at least one other node
        +------+-----+-----+--------------+----------+
                 \______ CRC covers these ______/`,
       caption:
-        'The starting frame used by the helper below. Your final format needs at least a type field; extending it is part of the work.',
+        'The starting frame that the helper below uses. Your final format needs at least a type field as well, and extending the frame is part of the work.',
     },
     {
       t: 'ascii',
@@ -136,40 +140,65 @@ The brief: **one node (the controller) sends commands to at least one other node
  A: timeout, resend DATA seq=6 -->  B: execute, ACK 6
  A: <-----X (ACK lost)
  A: timeout, resend DATA seq=6 -->  B: seq already seen -> do NOT execute, ACK 6 again`,
-      caption: 'The three cases your implementation must handle: clean, lost frame, lost acknowledgement.',
+      caption:
+        'The three cases your implementation must handle: a clean exchange, a lost frame, and a lost acknowledgement.',
     },
   ],
   steps: [
     {
       title: 'Milestone 0: write the specification',
-      md: `Before any code, write a two-page specification: physical layer (bus, speed, levels), frame format with every field's size and byte order, CRC parameters with a test vector, message types, the acknowledgement rule, timeout and retry values with the arithmetic behind them, and behaviour after a peer reset. The test of a specification is whether a classmate could build a compatible node from it alone.`,
+      md: `Before you write any code, write a two-page specification. It needs to cover:
+
+- the physical layer (bus, speed, levels);
+- the frame format, with every field's size and byte order;
+- the CRC parameters, with a test vector;
+- the message types;
+- the acknowledgement rule;
+- the timeout and retry values, with the arithmetic behind them;
+- the behaviour after a peer reset.
+
+How do you know the specification is good enough? Ask whether a classmate could build a compatible node from it alone, without talking to you.`,
     },
     {
       title: 'Milestone 1: frame encode/decode on the host',
-      md: `Start from this helper. It was compiled with \`gcc -Wall -Wextra -std=c11\` and run on a host with a small test \`main\` (round trip, a one-bit corruption that must be rejected, a frame whose payload is larger than the caller's buffer, and the standard check value: the CRC of the ASCII string \`123456789\` is \`0x29B1\`). Read the order of the checks in \`frame_decode\`: marker, then length against what was received, then length against the destination buffer, then CRC, and only then the copy. Nothing from the wire is used as a size until it has been bounded. It was not run on a microcontroller. Extend it with a type field and write your own host tests first.`,
+      md: `Start from this helper. Here's what has and hasn't been checked about it. It was compiled with \`gcc -Wall -Wextra -std=c11\` and run on a host with a small test \`main\`. That test covered a round trip, a one-bit corruption that must be rejected, a frame whose payload is larger than the caller's buffer, and the standard check value: the CRC of the ASCII string \`123456789\` is \`0x29B1\`. It was not run on a microcontroller.
+
+Read the order of the checks in \`frame_decode\`, because the order is the lesson. First the marker. Then the length against what was actually received. Then the length against the destination buffer. Then the CRC. Only after all of that does the copy happen. Nothing that came from the wire is used as a size until it has been bounded.
+
+Extend the helper with a type field, and write your own host tests first.`,
       code: FRAME_C,
       lang: 'c',
       status: 'host-tested',
     },
     {
       title: 'Milestone 2: a streaming receiver',
-      md: `\`frame_decode\` assumes you already hold exactly one frame. A UART gives you one byte at a time, starting anywhere. Write the receiver as a state machine (WAIT_SOF, SEQ, LEN, PAYLOAD, CRC) fed one byte per call. Decide what it does on an impossible length, on a timeout in mid-frame, and when 0x7E appears inside a payload. Test it on the host by feeding it frames preceded by random garbage.`,
+      md: `\`frame_decode\` assumes you already hold exactly one frame. A real UART doesn't give you that. It gives you one byte at a time, and the first byte you see could be anywhere in a frame.
+
+So write the receiver as a state machine (WAIT_SOF, SEQ, LEN, PAYLOAD, CRC) that is fed one byte per call. You need to decide what it does in three awkward cases: on an impossible length, on a timeout in mid-frame, and when 0x7E appears inside a payload.
+
+Test it on the host by feeding it frames preceded by random garbage.`,
       blocks: [
         {
           t: 'widget',
           name: 'state-machine',
           props: { machine: 'uart-parser' },
-          caption: 'Step a byte-at-a-time parser and see where bad input sends it.',
+          caption: 'Step through a parser that takes one byte at a time, and see where bad input sends it.',
         },
       ],
     },
     {
       title: 'Milestone 3: reliability layer',
-      md: `Add stop-and-wait delivery: send, start a timer, wait for the matching ACK, retry a bounded number of times, then report failure to the application. On the receiving side, remember the last sequence number executed so a retransmitted command is acknowledged but not executed twice. Still on the host: connect two instances through a function that can drop or corrupt bytes on demand.`,
+      md: `Now make delivery reliable. Add **stop-and-wait** delivery, where the sender deals with one frame at a time: send it, start a timer, wait for the matching ACK, retry a bounded number of times, and then report failure to the application.
+
+The receiving side has its own job. It remembers the last sequence number it executed, so that a retransmitted command is acknowledged but not executed twice.
+
+Stay on the host for this. Connect two instances of your link layer through a function that can drop or corrupt bytes on demand.`,
     },
     {
       title: 'Milestone 4: bring it up on two boards',
-      md: `Port the link layer unchanged; only the byte-in/byte-out functions should differ per board. Verify with a logic analyser that the bytes on the wire match the specification's test vector before debugging anything higher up.`,
+      md: `Port the link layer to the boards without changing it. The only code that should differ from board to board is the functions that move bytes in and out, shown below.
+
+Before you debug anything higher up, use a logic analyser to verify that the bytes on the wire match the test vector in your specification. If the bytes are wrong, nothing above them can be right.`,
       code: String.raw`/* The only board-specific surface the link layer should need. */
 int  link_port_write(const uint8_t *buf, size_t n);          /* returns bytes queued */
 int  link_port_read_byte(uint8_t *b, uint32_t timeout_ms);   /* 1 = got a byte, 0 = timeout */
@@ -179,50 +208,54 @@ uint32_t link_port_now_ms(void);`,
     },
     {
       title: 'Milestone 5: counters and a status command',
-      md: `Count at least: frames sent, frames received, CRC failures, framing/length errors, timeouts, retransmissions, duplicates dropped, deliveries failed. Add a message type that returns them. These counters are what turns "it seems flaky" into a number.`,
+      md: `Give each node a set of counters. Count at least these: frames sent, frames received, CRC failures, framing/length errors, timeouts, retransmissions, duplicates dropped, and deliveries failed. Then add a message type that returns them.
+
+These counters are what turn "it seems flaky" into a number you can put in a test table.`,
     },
     {
       title: 'Milestone 6: interoperability and fault tests',
-      md: `Run the test plan below. If you can, swap specifications with another learner and test your node against theirs; every mismatch is either a bug or an ambiguity in a specification, and both are worth finding.`,
+      md: `Run the test plan below. If you can, swap specifications with someone else taking the course and test your node against theirs. Every mismatch you find is either a bug or an ambiguity in a specification, and both are worth finding.`,
     },
   ],
   walkthrough: [
-    `Decisions to justify in your report:
+    `Here are the decisions you need to justify in your report. Each one comes with the question I'd want you to answer.
 
-- **Marker plus length, or stuffing (SLIP/COBS style)?** Marker plus length is simple but a corrupted length byte can make the receiver wait for bytes that never come; what bounds that wait? Stuffing makes resynchronisation certain at the cost of variable frame size.
-- **How wide is the sequence number?** With stop-and-wait, even one bit distinguishes new from duplicate. More bits help diagnostics. What happens at wrap-around?
-- **Where does the timeout come from?** Compute the time to transmit a maximum-size frame at your baud rate (ten bit times per byte for 8N1), add the peer's worst processing time and the ACK's transmit time, then add margin. A guessed timeout is either slow or produces false retries.
+- **Marker plus length, or stuffing (SLIP/COBS style)?** Marker plus length is simple, but a corrupted length byte can make the receiver wait for bytes that never come. What bounds that wait? Stuffing makes resynchronisation certain, and the cost is a frame size that varies.
+- **How wide is the sequence number?** With stop-and-wait, even one bit is enough to tell a new frame from a duplicate. More bits help with diagnostics. What happens at wrap-around?
+- **Where does the timeout come from?** Work it out. Compute the time to transmit a maximum-size frame at your baud rate (ten bit times per byte for 8N1). Add the peer's worst processing time and the time to transmit the ACK. Then add margin. If you guess the timeout instead, it will be either slow or short enough to cause false retries.
 - **What happens when a node resets?** Its sequence state is gone. Does it resynchronise, or will it reject the peer's next frame as a duplicate?
-- **Who may talk when?** On UART both ends can transmit at once; on I2C and SPI the peripheral cannot start a transfer. How do unsolicited events get out?`,
+- **Who may talk when?** On UART both ends can transmit at once. On I2C and SPI the peripheral can't start a transfer. So how do unsolicited events get out?`,
     {
       t: 'callout',
       kind: 'mistake',
-      md: 'Executing a command before checking its CRC, or checking the length field against the buffer size after copying. Validate length against your buffer first, then CRC, then act — an unchecked length byte is the classic way a protocol parser overflows.',
+      md: `Two mistakes to avoid: executing a command before you've checked its CRC, and checking the length field against the buffer size after you've already copied. The order that works is to validate the length against your buffer first, then check the CRC, then act. An unchecked length byte is the classic way a protocol parser overflows.`,
     },
     {
       t: 'callout',
       kind: 'decision',
-      md: 'Keeping the link layer free of board headers costs a small porting interface and buys host unit tests, a fault-injecting loopback and a second platform for free.',
+      md: `Keep the link layer free of board headers. It costs you a small porting interface. In return you get host unit tests, a loopback that can inject faults, and a second platform, all without extra work.`,
     },
   ],
   testing: [
-    `| Test | Procedure | You should see |
-|---|---|---|
-| Conformance | Capture one frame of each type with a logic analyser | Bytes identical to the specification's test vectors |
-| Clean throughput | Send 10 000 commands | 10 000 executed, zero retries, zero CRC errors |
-| Bit corruption | Inject frames with a flipped bit (host tap or a deliberately wrong CRC build) | CRC-failure counter rises by the number injected; no corrupted command executes |
-| Frame loss | Break the TX wire briefly during traffic | Retransmissions counted; each command executed exactly once |
-| ACK loss | Break the reverse wire briefly | Duplicates-dropped counter rises; no command executed twice |
-| Peer reset | Reset node B during traffic | A reports failure or recovers per your specification, within a stated time; no hang |
-| Garbage | Send random bytes, then a valid frame | The valid frame is received |
-| Interoperability | Run against an independently written node | All of the above still pass |
+    `Run each of these tests and record what you see. The first two check the link when nothing goes wrong. The rest break something on purpose.
 
-"Exactly once" needs evidence: make the test command increment a counter on B and compare it with the number A believes succeeded.`,
+| Test | Procedure | You should see |
+|---|---|---|
+| Conformance | Capture one frame of each type with a logic analyser | Bytes identical to the test vectors in your specification |
+| Clean throughput | Send 10 000 commands | 10 000 executed, zero retries, zero CRC errors |
+| Bit corruption | Inject frames with a flipped bit (from a host tap, or from a build that deliberately computes the wrong CRC) | The CRC-failure counter rises by the number you injected, and no corrupted command executes |
+| Frame loss | Break the TX wire briefly while traffic is flowing | Retransmissions are counted, and each command is executed exactly once |
+| ACK loss | Break the reverse wire briefly | The duplicates-dropped counter rises, and no command is executed twice |
+| Peer reset | Reset node B while traffic is flowing | A reports failure or recovers, as your specification says, within the time you stated, and nothing hangs |
+| Garbage | Send random bytes, then a valid frame | The valid frame is received |
+| Interoperability | Run against a node that someone else wrote independently | All of the above still pass |
+
+"Exactly once" is a claim, and it needs evidence. Make the test command increment a counter on B, and compare that counter with the number of commands A believes succeeded.`,
     {
       t: 'widget',
       name: 'protocol-debug',
       props: { scenario: 'no-common-ground' },
-      caption: 'Simulation: a physical-layer fault that looks like a protocol bug.',
+      caption: 'This is a simulation of a physical-layer fault that looks like a protocol bug.',
     },
   ],
   troubleshooting: [

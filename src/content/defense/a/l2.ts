@@ -367,7 +367,7 @@ Two repairs are needed. Check the *start* against the window as well. And compar
         },
         {
           lines: '44-46',
-          md: "Both buffers are checked over their full length. Notice which length the output check uses. It is `SIG_LEN`, the amount that will actually be written, and not the capacity the caller claimed.",
+          md: 'Both buffers are checked over their full length. Notice which length the output check uses. It is `SIG_LEN`, the amount that will actually be written, and not the capacity the caller claimed.',
         },
         {
           lines: '47-49',
@@ -502,7 +502,11 @@ Finally, state what you would look up in the chip manual before committing to th
           note: 'Defines the entry and call attributes and the address-range checks in arm_cmse.h',
         },
         { title: 'Trusted Firmware-M documentation', url: 'https://trustedfirmware-m.readthedocs.io/' },
-        { title: 'OP-TEE documentation', url: 'https://optee.readthedocs.io/', note: 'The trusted OS for Cortex-A that this lesson mentions' },
+        {
+          title: 'OP-TEE documentation',
+          url: 'https://optee.readthedocs.io/',
+          note: 'The trusted OS for Cortex-A that this lesson mentions',
+        },
         {
           title: 'RISC-V International: ISA manual (privileged architecture, PMP chapter)',
           url: 'https://github.com/riscv/riscv-isa-manual',

@@ -1274,7 +1274,7 @@ Third, the breakpoint address is in flash, so it must be a hardware breakpoint. 
 
 ### Breakpoints: software and hardware
 
-How does a debugger make the processor stop at a chosen line? The usual way on a PC is a **software breakpoint**. The debugger overwrites an instruction in memory with a special breakpoint instruction (\`BKPT\` on Arm). When the core executes it, the core halts, and the debugger puts the original instruction back. That requires the code to be in **writable memory**.
+How does a debugger make the processor stop at a chosen line? One way is a **software breakpoint**. The debugger overwrites an instruction in memory with a special breakpoint instruction (\`BKPT\` on Arm). When the core executes it, the core halts, and the debugger puts the original instruction back. That requires the code to be in **writable memory**.
 
 Firmware runs from **flash**, which can't be modified by an ordinary write. So for code in flash the debugger uses a **hardware breakpoint**: a comparator inside the core's debug unit that watches the program counter and halts the core on a match.
 
@@ -1364,20 +1364,30 @@ continue`,
           },
         ],
       },
-      `**TUI.** \`gdb -tui\`, or \`tui enable\` inside GDB, splits the terminal into a source window and a command window. \`layout split\` adds disassembly and \`layout regs\` adds registers. \`Ctrl-L\` redraws when target output scrambles the screen.
+      `**TUI.** GDB has a text user interface that shows your source while you debug. \`gdb -tui\`, or \`tui enable\` inside GDB, splits the terminal into a source window and a command window. \`layout split\` adds disassembly and \`layout regs\` adds registers. If target output scrambles the screen, \`Ctrl-L\` redraws it.
 
-**ESP-IDF.** \`idf.py openocd gdb\` starts both programs. The build generates the GDB init file for you; in ESP-IDF v6.1 its connect part is \`target remote :3333\`, \`monitor reset halt\`, \`maintenance flush register-cache\`, \`thbreak app_main\`, \`continue\`: the same procedure as above, with a temporary hardware breakpoint at \`app_main\` and no \`load\`, because the image was already flashed with \`idf.py flash\`. FreeRTOS tasks appear as GDB threads: \`info threads\` lists them and \`thread N\` switches, so you can take a backtrace of every task.
+**ESP-IDF.** \`idf.py openocd gdb\` starts both programs, and the build generates the GDB init file for you. In ESP-IDF v6.1 its connect part is \`target remote :3333\`, \`monitor reset halt\`, \`maintenance flush register-cache\`, \`thbreak app_main\`, \`continue\`.
 
-**Halting stops the core, not the world.** Timers may keep counting, a watchdog may keep running and reset the chip while you read a variable, and the other end of a UART or radio link does not wait. Many chips have debug-freeze options for timers and watchdogs; look for them in the reference manual. Espressif's OpenOCD is expected to take care of the chip's watchdogs while the target is halted (a property of that fork, not checked in this project); if an ESP32 board still resets under the debugger, look at the watchdog options in \`menuconfig\`.`,
+That's the same procedure as above, with two differences: the temporary breakpoint at \`app_main\` is a hardware one, and there's no \`load\`, because the image was already flashed with \`idf.py flash\`.
+
+FreeRTOS tasks appear as GDB threads. \`info threads\` lists them and \`thread N\` switches between them, so you can take a backtrace of every task.
+
+**Halting stops the core, not the world.** This catches people out. While the core is halted, timers may keep counting, a watchdog may keep running and reset the chip while you read a variable, and the other end of a UART or radio link doesn't wait for you.
+
+Many chips have debug-freeze options for timers and watchdogs, so look for them in the reference manual. Espressif's OpenOCD is expected to take care of the chip's watchdogs while the target is halted (a property of that fork, not checked in this project). If an ESP32 board still resets under the debugger, look at the watchdog options in \`menuconfig\`.`,
       `## Worked example: catching a corruption with a watchpoint
 
-The file \`examples/debugging/gdb_practice.c\` is a small **host** program with the bug described at the start of this lesson: a variable \`armed\` that becomes nonzero although no line assigns to it that way. It is here so you can practise the commands with nothing but \`gcc\` and \`gdb\`. The same commands work on a target.`,
+Let's go back to the bug from the start of this lesson. The file \`examples/debugging/gdb_practice.c\` is a small **host** program that has it: a variable \`armed\` that becomes nonzero although no line assigns to it that way.
+
+It's a host program so that you can practise the commands with nothing but \`gcc\` and \`gdb\`. The same commands work on a target.
+
+Here's the relevant part of the source. Read the structure layout first, then the copy in \`set_name\`.`,
       {
         t: 'code',
         lang: 'c',
         status: 'host-tested',
         caption:
-          'examples/debugging/gdb_practice.c (extract). Built with gcc -Wall -Wextra -std=c11 -g -O0 -fno-stack-protector: no warnings. Running it prints name=pressure armed=0x0000412d samples=6.',
+          'An extract from examples/debugging/gdb_practice.c. It was built with gcc -Wall -Wextra -std=c11 -g -O0 -fno-stack-protector and gave no warnings. When you run it, it prints name=pressure armed=0x0000412d samples=6.',
         code: String.raw`struct sensor_state {
     char    name[8];      /* 8 bytes */
     uint32_t armed;       /* sits directly after name[] in memory */
@@ -1400,11 +1410,11 @@ int main(void)
         explain: [
           {
             lines: '1-5',
-            md: 'Fields are laid out in order. `armed` occupies the four bytes immediately after the eight bytes of `name`.',
+            md: 'The fields are laid out in memory in the order they are declared. So `armed` occupies the four bytes immediately after the eight bytes of `name`.',
           },
           {
             lines: '12',
-            md: 'Eleven bytes are written starting at `name`. Bytes 8, 9 and 10 land on `armed`: `-`, `A` and the NUL, which is 0x2D, 0x41, 0x00. Little-endian, that reads as 0x0000412D.',
+            md: 'This copy writes eleven bytes starting at `name`, which only has room for eight. Bytes 8, 9 and 10 land on `armed`. They are `-`, `A` and the NUL, which is 0x2D, 0x41, 0x00. Read as a little-endian number, that is 0x0000412D.',
           },
         ],
       },
@@ -1413,7 +1423,7 @@ int main(void)
         lang: 'text',
         status: 'host-tested',
         caption:
-          "A real GDB session on the x86-64 host build (output trimmed; addresses will differ on your machine). On a microcontroller the addresses would be in RAM at 0x2000_0000-style locations, and the memcpy frame would be the C library's Arm implementation.",
+          "A real GDB session on the x86-64 host build. The output is trimmed, and the addresses will differ on your machine. On a microcontroller the addresses would be in RAM at 0x2000_0000-style locations, and the memcpy frame would be the C library's Arm implementation.",
         code: String.raw`(gdb) break set_name
 Breakpoint 1 at 0x119d: file gdb_practice.c, line 23.
 (gdb) run
@@ -1438,19 +1448,25 @@ __memcpy_avx512_unaligned_erms () at ../sysdeps/x86_64/multiarch/memmove-vec-una
 0x555555558010 <state>:	0x70	0x72	0x65	0x73	0x73	0x75	0x72	0x65
 0x555555558018 <state+8>:	0x2d	0x41	0x00	0x00	0x06	0x00	0x00	0x00`,
         explain: [
-          { lines: '6-9', md: 'Before the copy: the structure is intact and the destination is 8 bytes.' },
+          {
+            lines: '6-9',
+            md: 'This is the state before the copy. The structure is intact, and the destination is 8 bytes long.',
+          },
           {
             lines: '10-11',
-            md: 'GDB reports a *hardware* watchpoint: it is using a CPU debug comparator, so the program runs at full speed until the write.',
+            md: 'GDB reports a *hardware* watchpoint. That tells you it is using a CPU debug comparator, so the program runs at full speed until the write happens.',
           },
           {
             lines: '13-15',
-            md: 'The write happened. 16685 is 0x412D. Execution is inside `memcpy`, which is not where anyone would have looked.',
+            md: 'The write has happened. The new value, 16685, is 0x412D. Execution is inside `memcpy`, which is not where anyone would have looked.',
           },
-          { lines: '17-20', md: 'The backtrace names the caller and the line. Frame 1 is the bug.' },
+          {
+            lines: '17-20',
+            md: 'The backtrace names the caller and the line. Frame 1 is where the bug is.',
+          },
           {
             lines: '21-23',
-            md: 'Raw memory confirms it: "pressure" fills the 8 bytes of `name`, then `2d 41 00` has overwritten the first three bytes of `armed`.',
+            md: 'Raw memory confirms it. "pressure" fills the 8 bytes of `name`, and then `2d 41 00` has overwritten the first three bytes of `armed`.',
           },
         ],
       },
@@ -1460,81 +1476,97 @@ __memcpy_avx512_unaligned_erms () at ../sysdeps/x86_64/multiarch/memmove-vec-una
         choices: [
           {
             t: '`next` works, because stepping over a call does not use breakpoints',
-            why: 'Stepping over a call is implemented by placing a temporary breakpoint at the return address and running. In flash that temporary breakpoint needs a hardware comparator too.',
+            why: 'To step over a call, GDB places a temporary breakpoint at the return address and lets the program run. In flash, that temporary breakpoint needs a hardware comparator too.',
           },
           {
             t: 'GDB cannot insert the temporary breakpoint that `next` needs',
             ok: true,
-            why: 'All four comparators are taken by your breakpoints, so the internal temporary breakpoint for stepping over the call cannot be placed.',
+            why: "Your breakpoints have taken all four comparators, so there's nowhere to put the internal temporary breakpoint for stepping over the call.",
           },
           {
             t: 'GDB silently converts one of your breakpoints to a software breakpoint',
-            why: 'A software breakpoint needs to overwrite the instruction, which is not possible in flash through a normal memory write, and GDB does not quietly change what you asked for.',
+            why: "A software breakpoint has to overwrite the instruction, and a normal memory write can't do that in flash. GDB also doesn't quietly change what you asked for.",
           },
         ],
-        reveal: `Keep one comparator free for the debugger's own use. If you get "Cannot insert hardware breakpoint" or "Could not insert single-step breakpoint", delete or disable a breakpoint (\`info breakpoints\`, \`delete N\`, \`disable N\`) and retry. The reason is worth holding on to: \`next\` is not a primitive. GDB implements it as "plant a breakpoint at the return address, then continue", so it consumes the same scarce resource as your own breakpoints.`,
+        reveal: `Keep one comparator free for the debugger's own use. If you get "Cannot insert hardware breakpoint" or "Could not insert single-step breakpoint", delete or disable a breakpoint (\`info breakpoints\`, \`delete N\`, \`disable N\`) and retry.
+
+The reason is worth holding on to. \`next\` looks like a basic operation, but it isn't one. GDB implements it as "plant a breakpoint at the return address, then continue", so it uses up the same scarce resource as your own breakpoints.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Debugging with an ELF that does not match the flash',
-        md: `GDB trusts the ELF for every symbol address and line number, and the target for every byte of memory. If you rebuilt without reflashing, or flashed a different build, the two disagree: breakpoints land in the middle of other functions, \`print\` shows garbage, and stepping jumps around. When a session makes no sense, verify first. In GDB, \`compare-sections\` checks the ELF's loadable sections against target memory; in OpenOCD, \`verify_image\` does the same for a file.`,
+        md: `GDB trusts the ELF for every symbol address and line number, and it trusts the target for every byte of memory. If you rebuilt without reflashing, or flashed a different build, those two sources disagree. Breakpoints land in the middle of other functions, \`print\` shows garbage, and stepping jumps around.
+
+So when a session makes no sense, verify first. In GDB, \`compare-sections\` checks the ELF's loadable sections against target memory. In OpenOCD, \`verify_image\` does the same for a file.`,
       },
       `### Debugging optimised code
 
-Release firmware is built with optimisation, and the debugger's picture gets strange:
+Everything so far assumed that each line of C maps neatly onto a few instructions and each variable has a place in memory. Release firmware is built with optimisation, which breaks that assumption, and the debugger's picture gets strange. Here's what you'll see and why:
 
-- **\`<optimized out>\`**: the variable has no storage at this point. It lives in a register that has been reused, or was folded into a constant.
+- **\`<optimized out>\`**: the variable has no storage at this point. It lives in a register that has been reused, or it was folded into a constant.
 - **Stepping jumps backwards and forwards**: the compiler reordered instructions, so consecutive instructions belong to non-consecutive lines.
 - **Missing frames in a backtrace**: functions were inlined, or a tail call replaced call-and-return with a jump.
-- **Breakpoints that never hit**: the function was inlined everywhere, so no separate copy is called.
+- **Breakpoints that never hit**: the function was inlined everywhere, so no separate copy is ever called.
 
-Options, in order of preference: build with \`-Og\`, which optimises without destroying debuggability; mark one function with \`__attribute__((optimize("O0")))\` or the variable \`volatile\` while investigating; or read the disassembly (\`disassemble /s\`, \`info registers\`) and reason at machine level, which always tells the truth.`,
+You have three options, and I'd try them in this order:
+
+1. Build with \`-Og\`, which optimises without destroying debuggability.
+2. While you investigate, mark one function with \`__attribute__((optimize("O0")))\`, or mark the variable \`volatile\`.
+3. Read the disassembly (\`disassemble /s\`, \`info registers\`) and reason at machine level, which always tells the truth.`,
       {
         t: 'callout',
         kind: 'decision',
         title: 'Why not just debug at -O0?',
-        md: `Unoptimised code is larger and slower. It may not fit in flash, and it changes timing, which can hide the very race or deadline miss you are chasing. A bug that appears only at \`-O2\` is often undefined behaviour or a missing \`volatile\`, and it has to be debugged in the build where it occurs. Use \`-O0\` or \`-Og\` to understand logic. Use the release build to understand a failure that only the release build has.`,
+        md: `Unoptimised code is larger and slower. It may not fit in flash. It also changes timing, which can hide the very race or deadline miss you're chasing.
+
+A bug that appears only at \`-O2\` is often undefined behaviour or a missing \`volatile\`, and you have to debug it in the build where it occurs.
+
+So use \`-O0\` or \`-Og\` to understand logic, and use the release build to understand a failure that only the release build has.`,
       },
       {
         t: 'widget',
         name: 'debug-session',
         props: { scenario: 'tour' },
         caption:
-          "A simulated Cortex-M target behind a GDB console. Follow the tool's ten steps (they are the table above, with break checksum in place of break main), then answer its three questions from what the session printed.",
+          "A simulated Cortex-M target behind a GDB console. Follow the tool's ten steps, which are the table above with break checksum in place of break main. Then answer its three questions from what the session printed.",
       },
       {
         t: 'exercise',
         prompt: `A halted Cortex-M target has \`sp = 0x20001F40\`. You type \`x/6xw $sp\`. How many bytes of memory does GDB read, and what is the address of the last word displayed? Give the address in hex.`,
         hints: [
-          'Read the command as count, format, unit. Which letter is the unit, and how many bytes is it?',
-          'Six words are displayed, but the first one starts at sp itself. How many steps of 4 bytes separate the first word from the sixth?',
-          'Method: bytes read = count × unit size; address of the last word = sp + unit size × (count − 1).',
+          'Read the command as count, then format, then unit. Which letter is the unit, and how many bytes does it stand for?',
+          'Six words are displayed, but the first one starts at sp itself. So how many steps of 4 bytes are there between the first word and the sixth?',
+          "Here's the method: bytes read = count × unit size, and the address of the last word = sp + unit size × (count − 1).",
         ],
         answer: {
           type: 'text',
           accept: ['20001[fF]54'],
           nudge: 'Six 4-byte words starting at 0x20001F40: the last one starts 20 bytes later.',
         },
-        solution: `6 words × 4 bytes = 24 bytes. The words start at \`0x20001F40, …44, …48, …4C, …50, …54\`, so the last is at **0x20001F54**. Because the stack grows downward, these are the six most recently pushed words, the newest first.`,
-      },
-      `## Harder application: the stuck loop
+        solution: `The command reads 6 words × 4 bytes = 24 bytes.
 
-Given: a board stops responding, with no fault and no reset. Plan the session before reading the suggested one.
+The words start at \`0x20001F40, …44, …48, …4C, …50, …54\`, so the last one is at **0x20001F54**. That matches the formula: the sixth word is five steps of 4 bytes past the first.
+
+Because the stack grows downward, these are the six most recently pushed words, with the newest first.`,
+      },
+      `## Putting it together: the stuck loop
+
+Here's a problem that needs several of these commands together. A board stops responding, with no fault and no reset. Before you read the suggested session below, plan your own: what would you type first, and what are you hoping it shows you?
 
 1. **Attach without resetting.** A reset would destroy the evidence. Connect and \`halt\` (in GDB, \`Ctrl-C\` after \`continue\`, or \`monitor halt\`).
 2. **\`bt\`.** Where is it? A hang is nearly always a loop waiting for something that never happens.
-3. **\`list\` and \`info locals\`.** Read the loop condition. Typical forms: \`while (!(STATUS & READY)) {}\`, a wait on a flag set by an interrupt, a retry loop with no limit.
-4. **Examine what the condition depends on.** If it is a peripheral status bit, \`x/1xw\` the register. If it is a flag set by an ISR, check whether the interrupt is enabled and pending.
-5. **Form the hypothesis and test it in place.** If you believe the loop waits for a bit that will never be set because the peripheral clock is off, turn the clock on from the debugger with \`set\` and \`continue\`. If the program proceeds, you have found the cause without a rebuild.
-6. **Fix it properly**: every wait on hardware gets a timeout and an error path.
+3. **\`list\` and \`info locals\`.** Read the loop condition. Typical forms are \`while (!(STATUS & READY)) {}\`, a wait on a flag set by an interrupt, and a retry loop with no limit.
+4. **Examine what the condition depends on.** If it's a peripheral status bit, \`x/1xw\` the register. If it's a flag set by an ISR, check whether the interrupt is enabled and pending.
+5. **Form the hypothesis and test it in place.** Say you believe the loop waits for a bit that will never be set because the peripheral clock is off. Turn the clock on from the debugger with \`set\`, then \`continue\`. If the program proceeds, you've found the cause without a rebuild.
+6. **Fix it properly.** Every wait on hardware gets a timeout and an error path.
 
 Try it in the simulated session below.`,
       {
         t: 'widget',
         name: 'debug-session',
         props: { scenario: 'stuck-loop' },
-        caption: 'The target hangs. Halt it, find the loop, and work out what it is waiting for.',
+        caption: "The target hangs. Halt it, find the loop, and work out what it's waiting for.",
       },
       {
         t: 'refs',
@@ -1559,15 +1591,15 @@ Try it in the simulated session below.`,
           {
             t: 'It replaces an instruction, and flash cannot be changed by a plain memory write',
             ok: true,
-            why: 'Flash needs an erase-and-program sequence through the flash controller, so patching in a breakpoint instruction on the fly is not possible.',
+            why: "Changing flash takes an erase-and-program sequence through the flash controller, so the debugger can't patch in a breakpoint instruction on the fly.",
           },
           {
             t: 'Flash is too slow to execute a breakpoint instruction at full clock speed',
-            why: 'Flash executes breakpoint instructions like any other. The obstacle is getting the instruction into flash in the first place.',
+            why: 'A breakpoint instruction in flash executes like any other instruction. The obstacle is getting the instruction into flash in the first place.',
           },
           {
             t: 'The debug port cannot read flash addresses, only RAM and peripherals',
-            why: 'The debug port reads flash without difficulty, which is how firmware is verified and dumped. Writing is the restriction.',
+            why: "The debug port reads flash without difficulty, and that's how firmware is verified and dumped. The restriction is on writing.",
           },
         ],
       },
@@ -1578,15 +1610,15 @@ Try it in the simulated session below.`,
           {
             t: '`watch the_global`, then `continue`, then `bt` when it stops',
             ok: true,
-            why: 'A write watchpoint halts the core right after the store, and the backtrace identifies the code that performed it.',
+            why: 'A write watchpoint halts the core right after the store, and the backtrace then tells you which code performed it.',
           },
           {
             t: '`break main`, then `next` repeatedly while printing the variable',
-            why: 'This works in principle but may take thousands of steps, and stepping over a call hides which function inside it did the write.',
+            why: 'This works in principle, but it may take thousands of steps. And when you step over a call, you hide which function inside it did the write.',
           },
           {
             t: '`rwatch the_global`',
-            why: 'That halts on reads. The program may read the variable many times without any of those reads being the corruption.',
+            why: 'That one halts on reads. The program may read the variable many times, and none of those reads is the corruption.',
           },
         ],
       },
@@ -1597,15 +1629,15 @@ Try it in the simulated session below.`,
           {
             t: 'Four 32-bit words in hexadecimal, starting at 0x20000000',
             ok: true,
-            why: 'The count is 4, the format x is hex and the unit w is a 4-byte word.',
+            why: 'Read it in order: the count is 4, the format x is hex, and the unit w is a 4-byte word.',
           },
           {
             t: 'Four bytes in hexadecimal',
-            why: 'Bytes use the unit letter b. The w unit is four bytes, so sixteen bytes are read in total.',
+            why: 'For bytes the unit letter would be b. The w unit is four bytes each, so sixteen bytes are read in total.',
           },
           {
             t: 'The word at 0x20000000 written four times in different formats',
-            why: 'The number is a repeat count over consecutive memory, not a list of formats.',
+            why: "The number is a repeat count over consecutive memory. It doesn't select a list of formats.",
           },
         ],
       },
@@ -1616,15 +1648,15 @@ Try it in the simulated session below.`,
           {
             t: 'Here the variable has no location the debugger can read',
             ok: true,
-            why: 'The compiler kept it in a register that has since been reused, or eliminated it altogether. The debug information says so honestly.',
+            why: 'The compiler kept it in a register that has since been reused, or got rid of it altogether. The debug information is telling you so honestly.',
           },
           {
             t: 'The variable is zero, and GDB omits zero values in optimised builds',
-            why: 'No value is being reported at all. Zero would be printed as 0.',
+            why: "GDB isn't reporting any value at all here. If the value were zero, it would print 0.",
           },
           {
             t: 'The ELF file was built without any debug information',
-            why: 'Without debug information GDB would not know the variable exists. Here it knows the variable and knows it cannot be located.',
+            why: "Without debug information, GDB wouldn't know the variable exists. Here it knows about the variable and knows it can't be located.",
           },
         ],
       },
@@ -1635,15 +1667,15 @@ Try it in the simulated session below.`,
           {
             t: 'A watchdog kept counting while the core was halted',
             ok: true,
-            why: 'Halting stops instruction execution. Peripherals with their own clocks carry on unless a debug-freeze option stops them.',
+            why: 'Halting stops the core from executing instructions. Peripherals with their own clocks carry on unless a debug-freeze option stops them.',
           },
           {
             t: 'GDB always resets the target when it continues after a long halt',
-            why: 'Continue resumes from the current program counter. A reset has to come from the chip or from an explicit command.',
+            why: 'Continue resumes from the current program counter. A reset has to come from the chip itself or from an explicit command.',
           },
           {
             t: 'Reading variables through the debug port corrupted the stack',
-            why: 'Reads through the debug port do not modify memory. Something on the chip that depends on time passed its limit.',
+            why: "Reads through the debug port don't modify memory. Something on the chip that depends on time went past its limit.",
           },
         ],
       },
@@ -1654,15 +1686,15 @@ Try it in the simulated session below.`,
           {
             t: 'It passes `reset halt` to OpenOCD, which resets the chip and halts it at once',
             ok: true,
-            why: "`monitor` is a passthrough to the remote debug server's own command interpreter.",
+            why: "`monitor` passes whatever follows it through to the remote debug server's own command interpreter.",
           },
           {
             t: "It resets GDB's own state without touching the target",
-            why: 'GDB commands that manage its own state do not use the monitor prefix. This one is forwarded to the server.',
+            why: "The commands GDB uses to manage its own state don't take the monitor prefix. This one is forwarded to the server.",
           },
           {
             t: 'It sets a breakpoint at the reset handler and then restarts the program',
-            why: 'No breakpoint is involved. The halt comes from the debug logic catching the reset.',
+            why: "There's no breakpoint involved. The halt comes from the debug logic catching the reset.",
           },
         ],
       },
@@ -1675,7 +1707,7 @@ Try it in the simulated session below.`,
     title: 'Post-mortem: HardFaults, panics and core dumps',
     minutes: 50,
     summary:
-      'From a crash to a source line: the Cortex-M exception frame and CFSR, and the ESP32 Guru Meditation report.',
+      "How to get from a crash to a source line. You'll read the Cortex-M exception frame and CFSR, and the ESP32's Guru Meditation report.",
     skills: ['dbg-fault-decode'],
     blocks: [
       `## What post-mortem analysis is

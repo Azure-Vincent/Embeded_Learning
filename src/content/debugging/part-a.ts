@@ -968,42 +968,42 @@ Open a terminal at the rate you found and power-cycle the board. Connect adapter
    TX   o-------------------o RX         board talks, adapter listens
    RX   o- - - - - - - - - -o TX         only when you need to type
    VCC  o        (nothing)  o VCC/3V3    do not connect`,
-        caption: 'TX goes to RX. The board has its own power supply, so the adapter does not need to feed it.',
+        caption: `TX goes to RX: the board talks and the adapter listens. The board has its own power supply, so the adapter doesn't need to feed it.`,
       },
       {
         t: 'callout',
         kind: 'warn',
         title: 'Never connect VCC unless you mean to power the board from the adapter',
-        md: `The board is already powered by its own supply. Joining the adapter's VCC to the board's VCC connects two regulators with slightly different output voltages directly together, and each tries to drag the other to its own level. If the adapter's pin is 5 V and the board is 3.3 V, you put 5 V on a 3.3 V rail and can destroy every chip on it. A UART link needs a common ground and signal wires. It does not need a shared supply.`,
+        md: `The board is already powered by its own supply. If you join the adapter's VCC to the board's VCC, you connect two regulators with slightly different output voltages directly together, and each tries to drag the other to its own level.\n\nIt gets worse if the voltages differ. If the adapter's pin is 5 V and the board is 3.3 V, you put 5 V on a 3.3 V rail and can destroy every chip on it.\n\nA UART link needs a common ground and signal wires. It doesn't need a shared supply.`,
       },
       `### 3.3 V and 5 V adapters
 
-A USB-to-UART adapter is a bridge chip (FTDI FT232, Silicon Labs CP210x, WCH CH340 and others) that appears to the computer as a serial port. What matters electrically is the voltage of its TX output and what its RX input tolerates.
+A USB-to-UART adapter is built around a bridge chip (FTDI FT232, Silicon Labs CP210x, WCH CH340 and others) that appears to the computer as a serial port. What matters electrically is the voltage of its TX output and what its RX input tolerates.
 
-- Many adapters have a jumper or switch for 3.3 V or 5 V I/O. Some are fixed. Some have a "3V3" pin that is only a small regulator output while the signals remain 5 V.
+- Many adapters have a jumper or switch for 3.3 V or 5 V I/O. Some are fixed. Some have a "3V3" pin that's only a small regulator output, while the signals remain 5 V.
 - **Measure the adapter's TX pin with a meter before first use.** It idles high, so the reading is its logic level.
-- A 5 V TX into a 3.3 V input that is not 5 V-tolerant drives current through the input's protection diode into the rail. It may work for a while and may damage the pin.
-- A 1.8 V target needs a 1.8 V adapter or a level shifter. A 3.3 V adapter is too high for its input, and the target's 1.8 V high may not reach the adapter's input threshold.
+- A 5 V TX into a 3.3 V input that isn't 5 V-tolerant drives current through the input's protection diode into the rail. It may work for a while, and it may damage the pin.
+- A 1.8 V target needs a 1.8 V adapter or a level shifter. It fails in both directions otherwise: a 3.3 V adapter is too high for the target's input, and the target's 1.8 V high may not reach the adapter's input threshold.
 
-On Linux the adapter shows up as \`/dev/ttyUSB0\` or \`/dev/ttyACM0\`. Run \`dmesg | tail\` just after plugging it in to see the name. Any terminal program works:`,
+On Linux the adapter shows up as \`/dev/ttyUSB0\` or \`/dev/ttyACM0\`. Run \`dmesg | tail\` right after you plug it in to see the name. Any terminal program works:`,
       {
         t: 'code',
         lang: 'sh',
         status: 'hw',
-        caption: 'Opening the port. Only meaningful with an adapter attached.',
+        caption: 'Three ways to open the port. These only do something useful with an adapter attached.',
         code: String.raw`picocom -b 115200 /dev/ttyUSB0            # exit with Ctrl-A Ctrl-X
 python3 -m serial.tools.miniterm /dev/ttyUSB0 115200
 screen /dev/ttyUSB0 115200                # exit with Ctrl-A k`,
         explain: [
           {
             lines: '1-3',
-            md: 'All three open the serial device at the given baud rate with 8N1 framing. If you get "permission denied", your user needs access to the device node, commonly by membership of the `dialout` group.',
+            md: 'All three commands open the serial device at the given baud rate with 8N1 framing, so use whichever you have installed. If you get "permission denied", your user needs access to the device node. The common way to get it is membership of the `dialout` group.',
           },
         ],
       },
       `## Worked example: four unlabelled pads
 
-A board you own has a row of four pads, P1 to P4, next to the processor. Follow the procedure and fill in a table as you go.
+Let's run the procedure on a concrete board. A board you own has a row of four pads, P1 to P4, next to the processor. You follow steps 2 to 4 and fill in a table as you go.
 
 | Pad | Step 2: continuity, power off | Step 3: DC volts, powered and idle | Step 4: during a power-cycle |
 |---|---|---|---|
@@ -1012,23 +1012,27 @@ A board you own has a row of four pads, P1 to P4, next to the processor. Follow 
 | P3 | no beep to ground or to the 3V3 rail | 3.30 V | steady |
 | P4 | beeps to the 3V3 rail | 3.30 V | follows the rail up and stays |
 
-Reasoning, one pad at a time:
+Now reason through it one pad at a time, starting with the two that the power-off test settles:
 
-- **P2** is ground: continuity to the shell, and 0 V always.
-- **P4** is the supply: continuity to the rail. Never connect it to the adapter.
-- **P1 and P3** both idle high, which is what both UART lines do. They are told apart by step 4. P1's average falls during boot because the line spends part of that time low: it is being **driven with data**, so it is the board's **TX**.
-- **P3** is high but never moves and has no continuity to the rail: an input held high by a pull-up, the board's **RX**.
+- **P2** is ground. It has continuity to the shell and reads 0 V always.
+- **P4** is the supply. It has continuity to the rail. Never connect it to the adapter.
+- **P1 and P3** both idle high, which is what both UART lines do, so step 3 can't separate them. Step 4 does. P1's average falls during boot because the line spends part of that time low. It's being **driven with data**, so it's the board's **TX**.
+- **P3** is high but never moves, and it has no continuity to the rail. That's an input held high by a pull-up: the board's **RX**.
 - The logic level is 3.3 V, so a 3.3 V adapter is safe. A 5 V adapter is not.
 
-Connection for listening: adapter GND to P2, adapter RX to P1, nothing else. Had step 4 shown **no** pad moving, the conclusion would not be "pick one and try". It would be that the console is silent, disabled or elsewhere, and the next measurement is a logic analyser on both candidates for a longer time.
+The connection for listening is adapter GND to P2, adapter RX to P1, and nothing else.
+
+What if step 4 had shown **no** pad moving? The conclusion would not be "pick one and try". It would be that the console is silent, disabled or somewhere else, and the next measurement is a logic analyser on both candidates for a longer time.
 
 ## Worked example: from pulse width to baud rate
 
-With cursors on a capture you measure pulses of 8.7 µs, 17.4 µs and 26 µs. The shortest is 8.7 µs:
+You've found TX. Now for its speed. With cursors on a capture you measure pulses of 8.7 µs, 17.4 µs and 26 µs. The shortest is 8.7 µs, so take that as one bit:
 
 \`1 / 8.7 µs = 114,943 bit/s\`
 
-The nearest standard rate is 115200, 0.2 % away. The other pulses are 2.00 and 3.00 bit times, which is what a real UART produces: every pulse is a whole number of bits. That consistency check matters. If the pulses were 1.0, 1.5 and 2.3 bit times, the "shortest pulse" was not one bit, or the signal is not a UART.
+The nearest standard rate is 115200, which is 0.2 % away.
+
+Before you trust that, check the other pulses against it. They come out as 2.00 and 3.00 bit times, and that's what a real UART produces: every pulse is a whole number of bits. This consistency check matters. If the pulses were 1.0, 1.5 and 2.3 bit times, then either the "shortest pulse" wasn't one bit, or the signal isn't a UART.
 
 The program below does this arithmetic. It was compiled and run on the host with the inputs shown.`,
       {
@@ -1036,7 +1040,7 @@ The program below does this arithmetic. It was compiled and run on the host with
         lang: 'c',
         status: 'host-tested',
         caption:
-          'examples/debugging/baud_guess.c (core of the calculation). Output for `./baud_guess 8.7 17.4 26`: "shortest pulse 8.70 us -> 114943 bit/s raw", "nearest standard rate 115200 baud (0.2% away)".',
+          'The core of the calculation from examples/debugging/baud_guess.c. Running `./baud_guess 8.7 17.4 26` prints "shortest pulse 8.70 us -> 114943 bit/s raw" and "nearest standard rate 115200 baud (0.2% away)".',
         code: String.raw`static const long standard[] = { 1200, 2400, 4800, 9600, 19200, 38400, 57600, 74880,
                                  115200, 230400, 460800, 921600, 1000000, 1500000, 2000000 };
 
@@ -1051,15 +1055,15 @@ for (size_t i = 0; i < sizeof standard / sizeof standard[0]; i++) {
         explain: [
           {
             lines: '1-2',
-            md: 'Standard rates. 74880 is included because some boot ROMs use it; it is not a rate most terminal programs offer in their menus.',
+            md: 'The table of standard rates to compare against. 74880 is included because some boot ROMs use it. It is not a rate most terminal programs offer in their menus.',
           },
           {
             lines: '4',
-            md: 'One bit per shortest pulse: a pulse of `shortest` microseconds means `1e6 / shortest` bits per second.',
+            md: 'This assumes the shortest pulse is one bit. A pulse of `shortest` microseconds then means `1e6 / shortest` bits per second.',
           },
           {
             lines: '7-10',
-            md: 'Relative error against each standard rate. UART receivers tolerate a few percent of mismatch in total, so a best match more than about 5 % away deserves suspicion.',
+            md: 'The loop works out the relative error against each standard rate and keeps the closest. UART receivers tolerate a few percent of mismatch in total, so if the best match is more than about 5 % away, be suspicious of it.',
           },
         ],
       },
@@ -1069,29 +1073,29 @@ for (size_t i = 0; i < sizeof standard / sizeof standard[0]; i++) {
         choices: [
           {
             t: 'The device uses a non-standard rate close to 4800, which no terminal offers',
-            why: 'A rate within 0.2 % of a standard one is not the problem. Being that close is evidence the arithmetic was right for the pulse you measured.',
+            why: `A rate within 0.2 % of a standard one isn't the problem. Being that close is evidence that the arithmetic was right for the pulse you measured.`,
           },
           {
             t: 'The capture held no isolated bit: 208 µs is two bits at 9600',
             ok: true,
-            why: 'The shortest pulse equals one bit only if the data happens to include an isolated 0 or 1. Two equal bits side by side look like one pulse of twice the width.',
+            why: `The shortest pulse is one bit only if the data happens to include an isolated 0 or 1. Two equal bits side by side look like one pulse of twice the width.`,
           },
           {
             t: 'The device uses 7 data bits and even parity instead of 8N1',
-            why: 'A framing mismatch garbles some characters, but the bit time measured from pulse widths would still decode into mostly recognisable text.',
+            why: `A framing mismatch garbles some characters. But a bit time measured from the pulse widths would still decode into mostly recognisable text.`,
           },
         ],
-        reveal: `Measure across more data, or try the next rates up. Bytes such as \`U\` (0x55) alternate every bit and give you a true one-bit pulse. If doubling the rate turns garbage into text, you had measured two bits.`,
+        reveal: `The rule "shortest pulse = one bit" only holds if the capture contains a lone bit somewhere. Measure across more data, or try the next rates up.\n\nBytes such as \`U\` (0x55) alternate every bit, so they give you a true one-bit pulse. If doubling the rate turns garbage into text, you had measured two bits.`,
       },
       {
         t: 'widget',
         name: 'logic-analyzer',
         props: { capture: 'uart-unknown-baud' },
-        caption: 'Find the shortest pulse with the cursors, convert it to a standard baud rate, then decode.',
+        caption: 'Find the shortest pulse with the cursors, convert it to a standard baud rate, and only then decode.',
       },
-      `## Boot logs as an information source
+      `## What a boot log tells you
 
-Once the text is readable, read all of it. A boot log commonly gives away:
+Once the text is readable, read all of it. A **boot log** is the text the device prints on its console while it starts up, and it commonly gives away:
 
 - the bootloader's name and version, and often its build date;
 - the amount of RAM and flash, and the flash chip's identity;
@@ -1100,33 +1104,39 @@ Once the text is readable, read all of it. A boot log commonly gives away:
 - a message such as "press any key to stop autoboot", which is an invitation to a bootloader prompt;
 - error messages that name files, addresses and functions.
 
-On Espressif chips the ROM bootloader itself prints a reset reason and boot mode on UART0 before any of your code runs. On the original ESP32 that output is at 115200 baud with the usual 40 MHz crystal (a board with a different crystal frequency prints its ROM messages at a different rate, which is one reason 74880 is in the table above). ESP-IDF's second-stage bootloader then logs the partition table. This is why \`idf.py monitor\` shows text even when your application crashes immediately.`,
+Some of that text comes from before your own code starts. On Espressif chips the ROM bootloader itself prints a reset reason and boot mode on UART0 before any of your code runs.
+
+On the original ESP32 that output is at 115200 baud with the usual 40 MHz crystal. A board with a different crystal frequency prints its ROM messages at a different rate, which is one reason 74880 is in the table above.
+
+ESP-IDF's second-stage bootloader then logs the partition table. This is why \`idf.py monitor\` shows text even when your application crashes immediately.`,
       {
         t: 'callout',
         kind: 'mistake',
         title: 'TX to TX',
-        md: `Connecting the board's TX to the adapter's TX gives you two outputs driving one wire and no data. It is the single most common serial wiring error, and labels make it worse: some boards label a pin by what it *is* and some by what you should *connect to it*. Trust the measurement: the pin that shows activity at boot is the device's output, and it goes to the adapter's **RX**.`,
+        md: `If you connect the board's TX to the adapter's TX, you get two outputs driving one wire and no data. It's the single most common serial wiring error.\n\nLabels make it worse, because some boards label a pin by what it *is* and some by what you should *connect to it*. Trust the measurement instead: the pin that shows activity at boot is the device's output, and it goes to the adapter's **RX**.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Why listen before you talk?',
-        md: `A receive-only connection cannot change the device's behaviour and exposes your adapter's input only to the board's known output voltage. Connecting your TX is the step that can inject current, interrupt a boot, or type into a bootloader. Do it second, on purpose, after the voltage check.`,
+        md: `A receive-only connection can't change the device's behaviour, and it exposes your adapter's input only to the board's known output voltage.\n\nConnecting your TX is the step that can inject current, interrupt a boot, or type into a bootloader. Do it second, on purpose, after the voltage check.`,
       },
       {
         t: 'exercise',
         prompt: `On an unknown board's serial line, the shortest pulse you measure is 26.0 µs, and other pulses are 52 µs and 104 µs. Which standard baud rate is this?`,
         hints: [
-          'Which of the three pulses can be a single bit, and what would the other two then be in bit times? Check that they come out as whole numbers.',
-          'One bit lasts the shortest pulse width. How many of those fit in one second? Mind the unit: the width is in microseconds.',
-          'Method: baud ≈ 1 / (shortest pulse in seconds), then pick the nearest rate from the list of standard rates in step 5 and check it is within a few percent.',
+          `Which of the three pulses can be a single bit, and what would the other two then be in bit times? Check that they come out as whole numbers.`,
+          `One bit lasts as long as the shortest pulse. How many of those fit in one second? Mind the unit: the width is in microseconds.`,
+          `The method is baud ≈ 1 / (shortest pulse in seconds). Then pick the nearest rate from the list of standard rates in step 5, and check that it's within a few percent.`,
         ],
         answer: { type: 'number', value: 38400, tol: 1, unit: 'baud' },
-        solution: `1 / 26.0 µs = 38,462 bit/s. The nearest standard rate is **38400** (bit time 26.04 µs), 0.2 % away. The other pulses are 2 and 4 bit times, which is consistent.`,
+        solution: `Take the shortest pulse as one bit: 1 / 26.0 µs = 38,462 bit/s. The nearest standard rate is **38400** (bit time 26.04 µs), which is 0.2 % away.\n\nNow the consistency check. The other pulses are 2 and 4 bit times, both whole numbers, so the result holds up.`,
       },
-      `## Harder application: defending your own console
+      `## Turning it round: defending your own console
 
-The same procedure works against a product you ship. If the product has a UART console on a header, an attacker who owns one unit will do everything in this lesson within ten minutes. The task is to list what the console should and should not do in production, and how you would verify each point.
+Everything you did in this lesson, someone else can do to a product you ship. If the product has a UART console on a header, an attacker who owns one unit will do everything in this lesson within ten minutes.
+
+So here's the task from the other side. List what the console should and shouldn't do in production, and how you'd verify each point.
 
 | Risk | Defence | How to verify |
 |---|---|---|
@@ -1136,27 +1146,27 @@ The same procedure works against a product you ship. If the product has a UART c
 | ROM bootloader download mode reachable over the same UART | Use the chip's mechanism for restricting it (on Espressif chips, see the security guide for the UART download-mode eFuses) | Attempt to enter download mode and read flash |
 | Removing the header as a "fix" | It is not one: the pads and the chip pins remain | Probe the processor pins directly |
 
-Physical obscurity, such as leaving a header unpopulated or removing silkscreen, costs an attacker minutes. The real control is what the firmware and the chip's configuration do when someone connects.`,
+The last row deserves a comment. Physical obscurity, such as leaving a header unpopulated or removing silkscreen, costs an attacker minutes. The real control is what the firmware and the chip's configuration do when someone connects.`,
       {
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'tx-rx-swapped' },
-        caption: 'A serial link with no data. Diagnose it from the symptoms before changing any wire.',
+        caption: `A serial link that carries no data. Diagnose it from the symptoms before you change any wire.`,
       },
       {
         t: 'exercise',
         prompt: `A 4-pad header on a board you own measures as follows. Pad A: beeps to the USB shell with power off. Pad B: no continuity to ground or supply; 1.79 V when powered; steady during a power-cycle. Pad C: no continuity to ground or supply; 1.80 V idle; the meter reading sags to about 1.4 V for a second after power-up. Pad D: continuity to a rail that measures 1.80 V.\n\nWhich pad do you connect to your adapter's **RX** pin? Answer with the pad letter. Then decide whether your 3.3 V adapter may be used.`,
         hints: [
-          'Sort the pads first: which one is ground, and which one is a supply? Those two are identified with the power off.',
-          "Two pads remain and both idle high. What does a transmitting line do to a meter's average reading that a quiet input does not?",
-          "The pad whose reading moves during boot is the board's output. An output goes to the adapter's input. Separately: compare the measured logic level with the adapter's.",
+          `Sort the pads first: which one is ground, and which one is a supply? You can identify those two with the power off.`,
+          `That leaves two pads, and both idle high. What does a transmitting line do to a meter's average reading that a quiet input doesn't?`,
+          `The pad whose reading moves during boot is the board's output, and an output goes to the adapter's input. As a separate question, compare the logic level you measured with the adapter's.`,
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(pad\\s*)?[cC]\\b'],
           nudge: "Which pad shows activity during boot? That is the board's TX, and TX goes to the adapter's RX.",
         },
-        solution: `Pad A is ground and pad D is the supply. Of the two that idle high, **pad C** sags during boot, so it is the board's TX, and it goes to the adapter's RX. Pad B is the board's RX.\n\nThe port runs at **1.8 V**, so a 3.3 V adapter must not be connected as it is. Its TX would drive 3.3 V into a 1.8 V input, and the board's 1.8 V high may not reach a 3.3 V adapter's input threshold reliably. Use a 1.8 V adapter or a level shifter. Listening only (adapter RX on pad C, grounds joined) does not over-voltage the board, but whether the adapter reads 1.8 V as a high is something to check in its datasheet, not to assume.`,
+        solution: `Start with the power-off results: pad A is ground and pad D is the supply. That leaves B and C, which both idle high. **Pad C** sags during boot, so it's the board's TX, and it goes to the adapter's RX. Pad B is the board's RX.\n\nNow the adapter. The port runs at **1.8 V**, so a 3.3 V adapter must not be connected as it is. Its TX would drive 3.3 V into a 1.8 V input, and the board's 1.8 V high may not reach a 3.3 V adapter's input threshold reliably. Use a 1.8 V adapter or a level shifter.\n\nListening only (adapter RX on pad C, grounds joined) doesn't over-voltage the board. But whether the adapter reads 1.8 V as a high is something to check in its datasheet, not to assume.`,
       },
       {
         t: 'refs',
@@ -1164,7 +1174,7 @@ Physical obscurity, such as leaving a header unpopulated or removing silkscreen,
           {
             title: 'ESP-IDF: USB Serial/JTAG controller console',
             url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-guides/usb-serial-jtag-console.rst',
-            note: 'On ESP32-S3/C3/C6 the console can be a USB CDC port with no external adapter.',
+            note: `On ESP32-S3/C3/C6 the console can be a USB CDC port, so you don't need an external adapter.`,
           },
           { title: 'esptool (serial bootloader utility)', url: 'https://github.com/espressif/esptool' },
         ],
@@ -1178,15 +1188,15 @@ Physical obscurity, such as leaving a header unpopulated or removing silkscreen,
           {
             t: 'Power-cycle and watch both: TX dips during boot, VCC stays',
             ok: true,
-            why: "TX spends part of the boot time low, which pulls the meter's average down. A supply rail does not move.",
+            why: `While the device prints, TX spends part of the boot time low, and that pulls the meter's average down. A supply rail doesn't move.`,
           },
           {
             t: 'VCC is always the pin at the end of the header, next to ground',
-            why: 'There is no standard pin order for debug headers. Position is a guess, and a wrong guess here connects a supply rail to an adapter input.',
+            why: `Debug headers have no standard pin order, so position is a guess. A wrong guess here connects a supply rail to an adapter input.`,
           },
           {
             t: 'Short each to ground briefly and see which one resets the board',
-            why: 'Shorting a supply rail to ground is destructive, and shorting an output can damage the driver. Identification should never require a short.',
+            why: `Shorting a supply rail to ground is destructive, and shorting an output can damage its driver. Identifying a pin should never require a short.`,
           },
         ],
       },
@@ -1197,15 +1207,15 @@ Physical obscurity, such as leaving a header unpopulated or removing silkscreen,
           {
             t: "The port's logic level decides which adapter is safe to connect to it",
             ok: true,
-            why: "A 5 V adapter output can over-voltage a 3.3 V or 1.8 V input, and a low-voltage target may not drive a higher-voltage adapter's input high enough.",
+            why: `It matters in both directions. A 5 V adapter output can over-voltage a 3.3 V or 1.8 V input, and a low-voltage target may not drive a higher-voltage adapter's input high enough.`,
           },
           {
             t: 'The voltage tells you the baud rate, since faster ports run lower',
-            why: 'Bit time and signal level are independent. Baud rate comes from pulse widths, not from amplitude.',
+            why: `Bit time and signal level are independent of each other. You get the baud rate from pulse widths, and amplitude tells you nothing about it.`,
           },
           {
             t: 'Adapters only work if the voltage is exactly 3.30 V',
-            why: 'Logic thresholds are ranges, not exact values. The concern is the absolute maximum on the receiving pin and the thresholds on both sides.',
+            why: `Logic thresholds are ranges, not exact values. What you need to worry about is the absolute maximum on the receiving pin and the thresholds on both sides.`,
           },
         ],
       },
@@ -1216,15 +1226,15 @@ Physical obscurity, such as leaving a header unpopulated or removing silkscreen,
           {
             t: '9600 baud, 8N1',
             ok: true,
-            why: '1/104 µs is about 9615 bit/s, 0.2 % from 9600, and the other pulses are whole multiples of that bit time.',
+            why: `1/104 µs is about 9615 bit/s, which is 0.2 % from 9600. The other pulses are whole multiples of that bit time, so the result is consistent.`,
           },
           {
             t: '115200 baud, 8N1',
-            why: 'At 115200 a bit lasts about 8.7 µs. A 104 µs pulse would be twelve bits, longer than a whole frame can hold one level.',
+            why: `At 115200 a bit lasts about 8.7 µs. A 104 µs pulse would then be twelve bits, which is longer than a whole frame can hold one level.`,
           },
           {
             t: '4800 baud, 8N1',
-            why: 'At 4800 a bit lasts about 208 µs, so a 104 µs pulse would be half a bit, which a UART never produces.',
+            why: `At 4800 a bit lasts about 208 µs, so a 104 µs pulse would be half a bit. A UART never produces half a bit.`,
           },
         ],
       },
@@ -1235,15 +1245,15 @@ Physical obscurity, such as leaving a header unpopulated or removing silkscreen,
           {
             t: '5 V is forced onto the 3.3 V rail, which can destroy the parts powered from it',
             ok: true,
-            why: "The adapter's supply and the board's regulator are now joined, and the higher one pushes the rail above what 3.3 V parts tolerate.",
+            why: `You've joined the adapter's supply to the board's regulator. The higher of the two pushes the rail above what 3.3 V parts tolerate.`,
           },
           {
             t: "Nothing, because the board's regulator blocks reverse current",
-            why: 'Even if the regulator survives, the rail itself is raised to the higher voltage, and every chip powered from it sees that.',
+            why: `Even if the regulator survives, the rail itself is raised to the higher voltage, and every chip powered from that rail sees it.`,
           },
           {
             t: 'The serial data becomes more reliable because the supplies are shared',
-            why: 'A serial link needs a shared ground reference only. Sharing supplies adds no signal integrity and creates a fight between two sources.',
+            why: `A serial link only needs a shared ground reference. Sharing supplies doesn't improve the signal at all, and it sets two sources fighting each other.`,
           },
         ],
       },

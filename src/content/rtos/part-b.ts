@@ -1133,25 +1133,25 @@ static void logger_task(void *arg)     /* lower priority than sampler */
     }
 }`,
         hints: [
-          'What does the queue storage contain after the send?',
-          'Where does `r` live, and what happens to that memory on the next loop iteration?',
-          'The logger is lower priority: could several pointers be queued before it runs?',
+          'What exactly does the queue storage contain after the send: a reading, or something else?',
+          'Where does `r` live, and what happens to that memory on the next pass through the loop?',
+          'The logger has the lower priority. Could several pointers be queued before it gets to run?',
         ],
         solution:
-          "The queue holds the *address* of `r`, a local on the sampler's stack. Every loop iteration reuses the same address. When the logger is slow, the queue contains several copies of the same pointer, and each dereference reads whatever the sampler has most recently written there — possibly half-way through an update. Single-stepping makes the logger run right after each send, hiding the bug.\n\n**Fix 1 (preferred):** queue the struct by value: `xQueueCreate(8, sizeof(reading_t))`, `xQueueSend(q, &r, …)`, and receive into a `reading_t`.\n\n**Fix 2 (for large items):** allocate each reading from a static pool, send the pointer, and make the logger return the block to the pool. The pointer transfer is then also an ownership transfer.",
+          "The queue holds the *address* of `r`, which is a local on the sampler's stack. Every pass through the loop reuses the same address.\n\nSo when the logger is slow, the queue contains several copies of the same pointer. Each dereference reads whatever the sampler has most recently written there, possibly halfway through an update.\n\nThat also explains why single-stepping hides the bug: it makes the logger run right after each send, while the data is still intact.\n\n**Fix 1 (preferred):** queue the struct by value. Use `xQueueCreate(8, sizeof(reading_t))` and `xQueueSend(q, &r, …)`, and receive into a `reading_t`.\n\n**Fix 2 (for large items):** allocate each reading from a static pool, send the pointer, and make the logger return the block to the pool. The pointer transfer is then also an ownership transfer.",
       },
 
-      `## A harder case`,
+      `## A harder case: waiting on more than one thing`,
       {
         t: 'exercise',
         prompt:
           'A task must wait for whichever happens first: a byte arriving on a UART queue, a button event on a second queue, or a 500 ms timeout to refresh a display. Blocking on one queue ignores the other. Give two designs that avoid polling, and say which you prefer.',
         hints: [
-          'Could both sources send into a single queue? What would the item need to contain?',
-          'FreeRTOS has an object for blocking on several queues/semaphores at once.',
+          'Could both sources send into a single queue? If they did, what would each item need to contain so the task can tell them apart?',
+          'FreeRTOS also has an object for blocking on several queues or semaphores at once.',
         ],
         solution:
-          '**Design A — one queue of tagged events.** Define `typedef struct { enum { EV_UART_BYTE, EV_BUTTON } type; uint32_t data; } event_t;` and have both sources send into one queue. The task does `xQueueReceive(events, &ev, pdMS_TO_TICKS(500))`: a received item is dispatched on `type`, a timeout refreshes the display. \n\n**Design B — a queue set.** `xQueueCreateSet`, add both queues, and block on `xQueueSelectFromSet` with the timeout; it returns the handle that has data.\n\nPrefer A. It gives a single ordered stream of events, one place to add a new source, and no special object. Most event-driven tasks end up as "one queue of tagged messages plus a switch", which is a state machine with a mailbox.',
+          '**Design A: one queue of tagged events.** Define `typedef struct { enum { EV_UART_BYTE, EV_BUTTON } type; uint32_t data; } event_t;` and have both sources send into one queue. The task calls `xQueueReceive(events, &ev, pdMS_TO_TICKS(500))`. If an item arrives, the task dispatches on `type`. If the call times out, the task refreshes the display.\n\n**Design B: a queue set.** Call `xQueueCreateSet`, add both queues, and block on `xQueueSelectFromSet` with the timeout. It returns the handle that has data.\n\nI\'d prefer A. It gives you a single ordered stream of events, one place to add a new source, and no special object. Most event-driven tasks end up as "one queue of tagged messages plus a switch", which is a state machine with a mailbox.',
       },
 
       {
@@ -1177,15 +1177,15 @@ static void logger_task(void *arg)     /* lower priority than sampler */
           {
             t: 'The original contents; the queue stored its own 24-byte copy at send time.',
             ok: true,
-            why: 'Queue storage is separate memory, filled by a copy during the send call.',
+            why: "The queue's storage is separate memory, and the send call fills it with a copy.",
           },
           {
             t: "The overwritten contents, because the queue stores a reference to the sender's variable.",
-            why: "A FreeRTOS queue never keeps a reference to the sender's variable unless the item you chose to send is itself a pointer.",
+            why: "A FreeRTOS queue never keeps a reference to the sender's variable, unless the item you chose to send is itself a pointer.",
           },
           {
             t: 'Undefined data, because the sender must keep the variable alive.',
-            why: 'Lifetime only matters for what a queued pointer points at. A by-value item is complete inside the queue.',
+            why: 'Lifetime only matters for whatever a queued pointer points at. An item sent by value is complete inside the queue.',
           },
         ],
       },
@@ -1196,15 +1196,15 @@ static void logger_task(void *arg)     /* lower priority than sampler */
           {
             t: 'A direct-to-task notification.',
             ok: true,
-            why: 'One known receiver, no data beyond "done", and it is the lightest mechanism with a FromISR form.',
+            why: 'There is one known receiver and no data beyond "done", and this is the lightest mechanism that has a FromISR form.',
           },
           {
             t: 'A mutex given from the ISR.',
-            why: 'A mutex is for exclusion and is tied to an owning task; it is not a signalling device and has no place in an ISR.',
+            why: "A mutex is for exclusion, and it is tied to an owning task. It isn't a signalling device and it has no place in an ISR.",
           },
           {
             t: 'An event group, because it is the most flexible.',
-            why: 'Setting event bits from an ISR is deferred through the timer task, adding latency and a dependency for no benefit here.',
+            why: 'Setting event bits from an ISR is deferred through the timer task. That adds latency and a dependency, and here you get nothing for it.',
           },
         ],
       },
@@ -1215,7 +1215,7 @@ static void logger_task(void *arg)     /* lower priority than sampler */
           {
             t: 'It blocks until the consumer removes an item.',
             ok: true,
-            why: "A blocking send on a full queue is back-pressure: the producer's rate is throttled to the consumer's, whatever their priorities.",
+            why: "A blocking send on a full queue acts as back-pressure: the producer's rate is throttled to the consumer's, whatever their priorities.",
           },
           {
             t: 'The send succeeds and the oldest item in the queue is overwritten.',
@@ -1223,7 +1223,7 @@ static void logger_task(void *arg)     /* lower priority than sampler */
           },
           {
             t: 'It preempts the consumer and empties the queue itself.',
-            why: 'A task blocked on a full queue is not running at all; only the consumer can make space.',
+            why: "A task waiting on a full queue isn't running at all. Only the consumer can make space.",
           },
         ],
       },
@@ -1234,15 +1234,15 @@ static void logger_task(void *arg)     /* lower priority than sampler */
           {
             t: 'It remembers how many gives happened, so a burst of interrupts is not collapsed into one wake-up.',
             ok: true,
-            why: 'Each give increments the count up to the maximum, and each take consumes one, so a burst of interrupts is not collapsed into a single wake-up.',
+            why: "Each give increments the count, up to the maximum, and each take consumes one. So a burst of interrupts isn't collapsed into a single wake-up.",
           },
           {
             t: 'It has a FromISR give function, while a binary semaphore can only be given from a task.',
-            why: 'Both have FromISR give functions. The difference is in how many pending events they can hold.',
+            why: 'Both kinds have FromISR give functions. The difference lies in how many pending events each can hold.',
           },
           {
             t: "It raises the handler task's priority while events are pending.",
-            why: "No semaphore changes anybody's priority. Priority inheritance exists only in mutexes, and it concerns the holder of a lock, not a handler of events.",
+            why: "No semaphore changes anybody's priority. Priority inheritance exists only in mutexes, and there it concerns the holder of a lock. It has nothing to do with a task that handles events.",
           },
         ],
       },
@@ -1253,15 +1253,15 @@ static void logger_task(void *arg)     /* lower priority than sampler */
           {
             t: 'An event group, waiting for both bits.',
             ok: true,
-            why: 'Waiting for a combination of conditions set by different sources is exactly what `xEventGroupWaitBits` with wait-for-all does.',
+            why: 'Waiting for a combination of conditions that different sources set is exactly what `xEventGroupWaitBits` with wait-for-all does.',
           },
           {
             t: 'Two binary semaphores taken one after the other.',
-            why: 'It can work, but the task blocks on them in a fixed order and the semaphores are consumed, so a third task interested in the same conditions cannot also wait.',
+            why: "It can work, but the task blocks on them in a fixed order, and taking a semaphore consumes it. So a third task interested in the same conditions can't also wait.",
           },
           {
             t: 'Polling two global flags every 10 ms.',
-            why: 'Polling wakes the CPU needlessly, adds latency, and shares unprotected state when a blocking primitive exists for the purpose.',
+            why: 'Polling wakes the CPU needlessly, adds latency, and shares unprotected state, all while a blocking primitive exists for this purpose.',
           },
         ],
       },
@@ -1272,15 +1272,15 @@ static void logger_task(void *arg)     /* lower priority than sampler */
           {
             t: 'The reader can be woken once for a batch of bytes instead of once per byte.',
             ok: true,
-            why: 'A queue of bytes costs a queue operation, and possibly a context switch, per byte. Stream buffers have a trigger level and no per-item bookkeeping, which suits a continuous byte stream from one writer to one reader.',
+            why: 'A queue of bytes costs a queue operation, and possibly a context switch, for every byte. A stream buffer has a trigger level and no per-item bookkeeping, and that suits a continuous byte stream from one writer to one reader.',
           },
           {
             t: 'A queue cannot be written from an ISR, and a stream buffer can.',
-            why: 'Queues have a FromISR send. The issue is overhead per item, not permission.',
+            why: 'Queues do have a FromISR send, so permission is not the issue. Look at what each byte costs instead.',
           },
           {
             t: 'A stream buffer lets several parser tasks read the same bytes without a lock.',
-            why: 'They are designed for exactly one writer and one reader; more needs external locking.',
+            why: 'Stream buffers are designed for exactly one writer and one reader. Any more than that needs external locking.',
           },
         ],
       },
@@ -1293,23 +1293,31 @@ static void logger_task(void *arg)     /* lower priority than sampler */
     title: 'Race conditions and critical sections',
     minutes: 55,
     summary:
-      'How shared state goes wrong — lost updates, torn reads, check-then-act — and the three tools for making a sequence indivisible, with their costs.',
+      "We look at how shared state goes wrong (lost updates, torn reads, check-then-act) and at the three tools for making a sequence indivisible, with what each one costs.",
     skills: ['rtos-sk-race-find', 'rtos-sk-critical'],
     blocks: [
       `## What a race condition is
 
-A [[Race condition]] is a fault in which the result depends on the exact interleaving of two execution contexts, such as a task and an ISR, or two tasks. It is the defining bug class of concurrent firmware. It can occur wherever two contexts share data that at least one of them writes, and it cannot be found reliably by testing. It has to be found by reading the code with the right questions.
+Several earlier lessons ended with the warning that shared variables "must be protected". This lesson is about what goes wrong when they aren't, and how you protect them.
 
-For example, a flow meter counts pulses in an ISR (\`pulses++\`) and a task subtracts the amount it has reported (\`pulses -= reported\`). Over a day the total is short by a few dozen pulses out of millions. There is no crash and no assertion, the tests pass, and the fault disappears when logging is added.`,
+A [[Race condition]] is a fault in which the result depends on the exact interleaving of two execution contexts, such as a task and an ISR, or two tasks. It's the defining bug class of concurrent firmware.
+
+It can occur wherever two contexts share data that at least one of them writes. And you can't find it reliably by testing. You have to find it by reading the code with the right questions.
+
+Here's an example. A flow meter counts pulses in an ISR (\`pulses++\`), and a task subtracts the amount it has reported (\`pulses -= reported\`). Over a day the total is short by a few dozen pulses out of millions. There's no crash and no assertion, the tests pass, and the fault disappears when logging is added.`,
 
       `## Shared state and atomicity
 
-Data is **shared** if more than one execution context (task, ISR, or — on a dual-core chip — core) can access it and at least one of them writes. An operation is **[[Atomic]]** with respect to another context if that context can never observe or interrupt it part-way.
+We need two terms before we can explain the flow meter.
 
-Almost nothing in C is atomic. \`pulses++\` compiles to three steps:`,
+Data is **shared** if more than one execution context (a task, an ISR or, on a dual-core chip, a core) can access it and at least one of them writes.
+
+An operation is **[[Atomic]]** with respect to another context if that context can never observe it or interrupt it part-way. In other words, the other context sees it as not started or as finished, and never as half done.
+
+Almost nothing in C is atomic. \`pulses++\` looks like one step, and it compiles to three:`,
       {
         t: 'ascii',
-        caption: "A lost update. The ISR's increment is overwritten because the task had already loaded the old value.",
+        caption: "This is a lost update. The ISR's increment is overwritten because the task had already loaded the old value.",
         text: `task:   pulses -= reported;            ISR:   pulses++;
 
  task   LOAD  r0 ← pulses      (r0 = 100)
@@ -1321,11 +1329,13 @@ Almost nothing in C is atomic. \`pulses++\` compiles to three steps:`,
    ── return ─────────────────────────────────
  task   STORE pulses ← r0      (pulses = 60)   ← the pulse is gone`,
       },
-      `The window is two instructions wide — well under a microsecond — and it is only hit when an interrupt lands inside it. That is why the failure is rare, why it vanishes when timing shifts, and why "it passed a week of soak testing" proves nothing.`,
+      `Look at how narrow the opening is. The window is two instructions wide, which is well under a microsecond, and the fault only happens when an interrupt lands inside it.
+
+That explains everything odd about the flow meter. It's why the failure is rare, why it vanishes when the timing shifts (adding logging shifts it), and why "it passed a week of soak testing" proves nothing.`,
       {
         t: 'ascii',
         caption:
-          'The same failure in the form the simulator below uses: two tasks each run counter++ once, starting from 0. One order of the six steps that loses an update.',
+          'Here is the same failure in the form the simulator below uses: two tasks each run counter++ once, starting from 0. This is one order of the six steps that loses an update.',
         text: `step  who     does               A's r0   B's r0   counter
  1    Task A  LOAD  r0 <- counter    0        -         0
  2    Task B  LOAD  r0 <- counter    0        0         0     <- B reads before A has stored
@@ -1343,22 +1353,24 @@ the first STORE gives this result. Only "A completely, then B" (or B then A) giv
         props: { scenario: 'counter' },
         title: 'Make an update disappear',
         caption:
-          'Interleave the load/add/store steps of two contexts by hand until the final count is wrong. Then enable the critical section and try again.',
+          'Interleave the load, add and store steps of two contexts by hand until the final count comes out wrong. Then enable the critical section and try again.',
       },
 
       `## Three shapes of race
 
-**1. Read-modify-write (lost update).** Any \`x++\`, \`x |= bit\`, \`x = x + n\`, including on hardware registers: two contexts doing \`GPIO_OUT |= mask\` on different pins of the same port can undo each other. That is why MCUs provide write-only SET/CLR/TOGGLE registers — a single store cannot be split.
+Races come in three recognisable shapes. Once you know them, you can spot them when you read code.
 
-**2. Torn read or write of multi-word data.** A 64-bit timestamp on a 32-bit MCU takes two loads. If an ISR increments it between them, the reader combines the old high word with the new low word. The same applies to any struct: a reader can observe field A from one update and field B from the previous one. Each individual access may be atomic while the *group* is not.
+**1. Read-modify-write (lost update).** This is any \`x++\`, \`x |= bit\` or \`x = x + n\`, and it includes hardware registers. Two contexts doing \`GPIO_OUT |= mask\` on different pins of the same port can undo each other. That's why MCUs provide write-only SET/CLR/TOGGLE registers: a single store can't be split.
 
-**3. Check-then-act.** \`if (count < MAX) { buf[count++] = x; }\` or \`if (!busy) { busy = true; … }\`. The check was true when made; by the time the action happens another context has changed the state. Both contexts pass the check and both act.`,
+**2. Torn read or write of multi-word data.** A 64-bit timestamp on a 32-bit MCU takes two loads. If an ISR increments it between them, the reader combines the old high word with the new low word. The same applies to any struct: a reader can observe field A from one update and field B from the previous one. Each individual access may be atomic while the *group* isn't.
+
+**3. Check-then-act.** Examples are \`if (count < MAX) { buf[count++] = x; }\` and \`if (!busy) { busy = true; … }\`. The check was true when it was made. By the time the action happens, another context has changed the state. Both contexts pass the check and both act.`,
       {
         t: 'widget',
         name: 'race-condition',
         props: { scenario: 'check-then-act' },
         title: 'Two contexts both pass the check',
-        caption: 'Find the interleaving in which both contexts see the flag clear and both proceed.',
+        caption: 'Find the interleaving in which both contexts see the flag clear, and so both go ahead.',
       },
       {
         t: 'predict',
@@ -1367,7 +1379,7 @@ the first STORE gives this result. Only "A completely, then B" (or B then A) giv
           {
             t: '`0x00000001_FFFFFFFF` — about 49.7 days in the future.',
             ok: true,
-            why: 'Low word read before the increment (0xFFFFFFFF), high word after it carried (0x00000001). Neither the old value nor the new one.',
+            why: 'The low word was read before the increment (0xFFFFFFFF), and the high word after the increment had carried into it (0x00000001). The result is neither the old value nor the new one.',
           },
           {
             t: '`0x00000000_FFFFFFFF`, the value before the interrupt.',
@@ -1379,31 +1391,35 @@ the first STORE gives this result. Only "A completely, then B" (or B then A) giv
           },
         ],
         reveal:
-          'A torn read produces a value that never existed. `volatile` does not help: it guarantees the reads happen, not that they happen together. The classic lock-free fix for a counter like this is to read twice and retry until the two reads agree; the general fix is a critical section around the read.',
+          "A torn read produces a value that never existed. `volatile` doesn't help here: it guarantees that the reads happen, and it does nothing to make them happen together. The classic lock-free fix for a counter like this is to read twice and retry until the two reads agree. The general fix is a critical section around the read.",
       },
 
       `## How to find races by reading
 
-For every variable that is not local to one function, ask:
+Testing won't find these, so you need a method for reading. For every variable that isn't local to one function, ask four questions:
 
 1. **Who touches it?** List every task and ISR (and remember both cores).
-2. **Does anyone write?** If all are readers, there is no race.
-3. **Is each access a single indivisible step for the data involved?** Any read-modify-write, any multi-word value, any group of fields that must be consistent, any check followed by an action, is a "no".
+2. **Does anyone write?** If they're all readers, there's no race.
+3. **Is each access a single indivisible step for the data involved?** Any read-modify-write, any multi-word value, any group of fields that must be consistent, and any check followed by an action is a "no".
 4. **Could another toucher run in the middle?** An ISR can always interrupt a task. A higher-priority task can preempt a lower one. On two cores, anything can run alongside anything.
 
-If the answers are "more than one", "yes", "no", "yes", you need protection — or a redesign that removes the sharing.`,
+If the answers are "more than one", "yes", "no", "yes", you need protection, or a redesign that removes the sharing.`,
 
       `## Tool 1: disable interrupts (critical section)
 
-\`taskENTER_CRITICAL()\` … \`taskEXIT_CRITICAL()\` masks interrupts (up to the kernel's syscall threshold on Cortex-M3/4) so that neither an ISR nor a context switch can occur in between. The calls nest. It is the **only** tool that protects against an ISR, and the cheapest — a couple of instructions. The cost falls on everyone else: every masked interrupt is delayed by the length of the section. So critical sections must be **short and of bounded length**: a few assignments, never a loop over a variable-length buffer, never a function call you have not read, never anything that blocks.
+The most direct way to stop anything running in the middle of a sequence is to switch off the things that could interrupt it. \`taskENTER_CRITICAL()\` … \`taskEXIT_CRITICAL()\` masks interrupts (up to the kernel's syscall threshold on Cortex-M3/4), so that neither an ISR nor a context switch can occur in between. The calls nest.
 
-On ESP-IDF, the macros take a spinlock argument. Masking interrupts stops the current core only; the spinlock keeps the *other* core out.`,
+This is the **only** tool that protects against an ISR. It's also the cheapest, at a couple of instructions.
+
+The cost falls on everyone else: every masked interrupt is delayed by the length of the section. So critical sections must be **short and of bounded length**. That means a few assignments. It never means a loop over a variable-length buffer, a function call you haven't read, or anything that blocks.
+
+On ESP-IDF, the macros take a spinlock argument. Masking interrupts stops the current core only, and the spinlock keeps the *other* core out.`,
       {
         t: 'code',
         lang: 'c',
         status: 'idf-checked',
         caption:
-          'A critical section on ESP-IDF protecting data shared between a task and an ISR. Macros and types checked against the ESP-IDF v6.1 FreeRTOS port headers.',
+          'A critical section on ESP-IDF, protecting data shared between a task and an ISR. The macros and types were checked against the ESP-IDF v6.1 FreeRTOS port headers.',
         code: C`static portMUX_TYPE s_pulse_lock = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t s_pulses;                 /* shared: ISR increments, task consumes */
 
@@ -1426,11 +1442,11 @@ static uint32_t take_pulses(void)         /* called from a task */
         explain: [
           {
             lines: '1',
-            md: 'A spinlock is one small structure in RAM. Use a separate lock per independent piece of data so that unrelated critical sections do not contend.',
+            md: "A spinlock is one small structure in RAM. Use a separate lock for each independent piece of data, so that unrelated critical sections don't contend with each other.",
           },
           {
             lines: '6-8',
-            md: 'In the ISR, interrupts on this core are already restricted, but the other core could be inside `take_pulses()` at the same moment. The spinlock makes this core wait (spin) for those few instructions to finish.',
+            md: 'In the ISR, interrupts on this core are already restricted. But the other core could be inside `take_pulses()` at the same moment. The spinlock makes this core wait (spin) for those few instructions to finish.',
           },
           {
             lines: '14-17',
@@ -1438,7 +1454,7 @@ static uint32_t take_pulses(void)         /* called from a task */
           },
           {
             lines: '18',
-            md: 'The design point: take a consistent snapshot inside the lock, then work on the private copy with interrupts enabled.',
+            md: 'This is the design point to take away: take a consistent snapshot inside the lock, then work on your private copy with interrupts enabled.',
           },
         ],
       },
@@ -1446,16 +1462,30 @@ static uint32_t take_pulses(void)         /* called from a task */
         t: 'callout',
         kind: 'mistake',
         title: 'The unbounded critical section',
-        md: `\`taskENTER_CRITICAL(); for (i = 0; i < len; i++) send_byte(buf[i]); taskEXIT_CRITICAL();\` — interrupts are off for as long as it takes to send \`len\` bytes. Ticks are lost, UART receive overruns, and the worst-case interrupt latency of the whole system is now set by a buffer length. On ESP-IDF, calling a blocking function or holding a critical section too long triggers the interrupt watchdog. Rule: nothing inside a critical section whose duration you cannot state in instructions.`,
+        md: `Consider \`taskENTER_CRITICAL(); for (i = 0; i < len; i++) send_byte(buf[i]); taskEXIT_CRITICAL();\`. Interrupts are off for as long as it takes to send \`len\` bytes.
+
+During that time ticks are lost and UART receive overruns. The worst-case interrupt latency of the whole system is now set by a buffer length.
+
+On ESP-IDF, calling a blocking function or holding a critical section too long triggers the interrupt watchdog.
+
+The rule: put nothing inside a critical section whose duration you can't state in instructions.`,
       },
 
       `## Tool 2: suspend the scheduler
 
-\`vTaskSuspendAll()\` … \`xTaskResumeAll()\` stops task switching but leaves interrupts enabled. It protects against **other tasks only**, not ISRs, and it may last longer than a critical section without hurting interrupt latency. While it is in force the current task must not call anything that could block. It delays *every* other task, including more urgent ones, so it is only right for moderately long task-only sequences. On ESP-IDF's dual-core kernel it only suspends scheduling on the calling core, so it does **not** provide mutual exclusion against a task on the other core — on ESP32, prefer a mutex.
+\`vTaskSuspendAll()\` … \`xTaskResumeAll()\` stops task switching but leaves interrupts enabled.
+
+That tells you what it's good for. It protects against **other tasks only**, not ISRs. And because interrupts stay on, it may last longer than a critical section without hurting interrupt latency.
+
+It has two costs. While it's in force, the current task must not call anything that could block. And it delays *every* other task, including more urgent ones, so it's only right for moderately long sequences that involve tasks alone.
+
+On ESP-IDF's dual-core kernel it only suspends scheduling on the calling core, so it does **not** provide mutual exclusion against a task on the other core. On ESP32, prefer a mutex.
 
 ## Tool 3: a mutex
 
-A mutex makes only the tasks that want *the same resource* wait; everyone else, and all interrupts, carry on. It is the right tool for anything long or blocking (a bus transaction, a file write). It costs more per use, cannot be used from an ISR, and brings its own hazards (next lessons).`,
+The first two tools hold up contexts that have nothing to do with your data. A mutex is narrower. It makes only the tasks that want *the same resource* wait. Everyone else, and all interrupts, carry on.
+
+It's the right tool for anything long or blocking (a bus transaction, a file write). It costs more per use, it can't be used from an ISR, and it brings its own hazards (the next lessons cover them).`,
       {
         t: 'callout',
         kind: 'decision',

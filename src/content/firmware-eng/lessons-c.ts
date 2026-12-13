@@ -11,12 +11,14 @@ const build: Lesson = {
   title: 'Compilation, linking and the tools that inspect the result',
   minutes: 75,
   summary:
-    'What each build stage produces, how to read object files, symbols, sections and the map file, why code behaves differently when optimised, and how warnings, static analysis and sanitizers find bugs before hardware does.',
+    'You will see what each build stage produces and learn to read object files, symbols, sections and the map file. We then look at why code behaves differently when it is optimised, and how warnings, static analysis and sanitizers find bugs before the hardware does.',
   skills: ['fw-toolchain-inspect', 'fw-link-errors', 'fw-sanitizers'],
   blocks: [
     `## Why the build stages matter
 
-A firmware build is a sequence of separate programs: a preprocessor, a compiler, an assembler and a linker. Knowing what each one produces makes build errors readable and shows where the tools can find bugs. Three messages that most firmware developers meet in their first month:
+When you build firmware, you aren't running one program. You're running a sequence of separate ones: a preprocessor, a compiler, an assembler and a linker. Once you know what each one produces, build errors become readable, and you can see where the tools are able to find bugs for you.
+
+Here are three messages that most firmware developers meet in their first month:
 
 \`\`\`
 undefined reference to \`hal_uart_write'
@@ -24,13 +26,13 @@ multiple definition of \`counter'; first defined here
 region \`RAM' overflowed by 1200 bytes
 \`\`\`
 
-None of them comes from the compiler, and none points at a line of C. They come from the **linker**, a different program with a different view of the code: it sees *symbols* and *sections*, not statements. Read with the linker's job in mind, each message says exactly what is wrong.
+None of them comes from the compiler, and none points at a line of C. They come from the **linker**, a different program with a different view of your code. The linker doesn't see statements. It sees *symbols* (the names of functions and variables) and *sections* (named blocks of code or data). If you read each message with the linker's job in mind, it tells you exactly what is wrong.
 
-This lesson uses the host compiler on real files so you can run every command yourself. The same tools exist for each target with a prefix: \`arm-none-eabi-nm\`, \`riscv32-esp-elf-objdump\` and so on.`,
+In this lesson we use the host compiler on real files, so you can run every command yourself. The same tools exist for each target with a prefix: \`arm-none-eabi-nm\`, \`riscv32-esp-elf-objdump\` and so on.`,
 
-    `## Four stages
+    `## The four stages of a build
 
-"Compiling" is four programs run in sequence. \`gcc\` is a driver that calls them.
+What we casually call "compiling" is four programs run one after the other. \`gcc\` itself is a driver: its job is to call them in order.
 
 | Stage | Tool | Input → output | Stop here with |
 |---|---|---|---|
@@ -39,7 +41,7 @@ This lesson uses the host compiler on real files so you can run every command yo
 | 3. Assemble | \`as\` | assembly → **object file** \`.o\` (machine code with holes) | \`gcc -c\` |
 | 4. Link | \`ld\` | objects + libraries + linker script → executable (**ELF**) | (default) |
 
-Take this file:`,
+Let's follow one small file through all four:`,
     {
       t: 'code',
       lang: 'c',
@@ -54,7 +56,7 @@ uint32_t led_mask(void)
     return BIT(LED_PIN);
 }`,
     },
-    `**Preprocess** (\`gcc -E -P stages.c\`): after the contents of \`<stdint.h>\`, the function has become
+    `**Preprocess** (\`gcc -E -P stages.c\`). The output starts with the contents of \`<stdint.h>\`, and after that the function has become
 
 \`\`\`c
 uint32_t led_mask(void)
@@ -63,9 +65,9 @@ uint32_t led_mask(void)
 }
 \`\`\`
 
-Macros are gone: the compiler proper never sees \`LED_PIN\` or \`BIT\`. This is why a macro error is reported at the place it was *used*, and why \`-E\` is the tool for debugging a macro.
+The macros are gone. The compiler proper never sees \`LED_PIN\` or \`BIT\`, only the text they expanded to. That's why a macro error is reported at the place the macro was *used*, and why \`-E\` is the tool to reach for when you need to debug a macro.
 
-**Compile** (\`gcc -O1 -S\`): the function body in x86-64 assembly is
+**Compile** (\`gcc -O1 -S\`). The function body, in x86-64 assembly, is
 
 \`\`\`
 led_mask:
@@ -73,9 +75,9 @@ led_mask:
 	ret
 \`\`\`
 
-The shift was evaluated at compile time: \`1 << 5\` is the constant 32. On a Cortex-M the same source becomes \`movs r0, #32\` / \`bx lr\`.
+Notice there's no shift instruction. The compiler worked the shift out at compile time: \`1 << 5\` is the constant 32, so the code loads 32 and returns. On a Cortex-M the same source becomes \`movs r0, #32\` / \`bx lr\`.
 
-**Assemble** (\`gcc -c\`), then inspect the object:
+**Assemble** (\`gcc -c\`). This produces the object file, which we can then inspect:
 
 \`\`\`
 $ file stages.o
@@ -84,11 +86,11 @@ $ nm stages.o
 0000000000000000 T led_mask
 \`\`\`
 
-*Relocatable* means the code has no final address yet: \`led_mask\` is at offset 0 of this file's \`.text\` section. The linker decides where it really goes.`,
+The word to notice is *relocatable*. It means the code has no final address yet: \`led_mask\` sits at offset 0 of this file's \`.text\` section, and that's all the file knows. Deciding where it really goes is the linker's job, the fourth stage, which we come to below.`,
 
-    `## Object files: sections and symbols
+    `## What is inside an object file: sections and symbols
 
-An object file is a set of **sections** plus a **symbol table**.
+An object file is a set of **sections** plus a **symbol table**. The sections hold the content, sorted by kind, and the symbol table lists the names. The sort matters on a microcontroller because each kind ends up in a different type of memory:
 
 | Section | Contains | On an MCU it lives in |
 |---|---|---|
@@ -97,12 +99,12 @@ An object file is a set of **sections** plus a **symbol table**.
 | \`.data\` | variables with a non-zero initial value | RAM, **with a copy of the initial values in flash** |
 | \`.bss\` | variables that start as zero | RAM (occupies no space in the image) |
 
-A file with one variable of each kind:`,
+To see this for real, here's a file with one variable of each kind:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'sect.c: where each object ends up',
+      caption: 'sect.c: the comment on each line says which section that object ends up in',
       code: C`#include <stdint.h>
 #include <stdio.h>
 
@@ -119,7 +121,7 @@ int main(void)
     return 0;
 }`,
     },
-    `Compiled with \`gcc -std=c11 -O1 -c sect.c\`:
+    `Compile it with \`gcc -std=c11 -O1 -c sect.c\` and ask two tools about the result:
 
 \`\`\`
 $ size sect.o
@@ -135,12 +137,14 @@ $ nm -S sect.o
 0000000000000400 0000000000000004 B sample_count
 \`\`\`
 
-Reading \`size\`: note that \`size\`'s "text" column counts \`.text\` **plus** \`.rodata\` (everything that goes to flash and is read-only; on this PC build it also includes the unwind tables in \`.eh_frame\`, which a typical MCU build does not have); "data" is the 4 bytes of \`calibration\`; "bss" is 1024 + 4. On a microcontroller:
+**Reading \`size\`.** One thing to watch: the "text" column counts \`.text\` **plus** \`.rodata\`, that is, everything that goes to flash and is read-only. (On this PC build it also includes the unwind tables in \`.eh_frame\`, which a typical MCU build doesn't have.) "data" is the 4 bytes of \`calibration\`, and "bss" is 1024 + 4: the buffer and the counter.
+
+From those three columns you can work out the two numbers you care about on a microcontroller:
 
 - **Flash used** = text + data (code, constants, and the initial values of \`.data\`).
 - **RAM used** = data + bss, plus stack and heap, which \`size\` does not show.
 
-Reading \`nm\`: each line is address (or offset), size with \`-S\`, a **type letter** and the name.
+**Reading \`nm\`.** Each line gives an address (or offset), a size if you pass \`-S\`, a **type letter** and the name. The letter tells you which section the symbol is in:
 
 | Letter | Meaning |
 |---|---|
@@ -150,17 +154,21 @@ Reading \`nm\`: each line is address (or offset), size with \`-S\`, a **type let
 | \`R\` / \`r\` | read-only data |
 | \`U\` | **undefined**: used here, defined somewhere else |
 
-**Upper case = global** (external linkage: visible to other object files). **Lower case = local** (\`static\`: invisible to the linker's cross-file matching).`,
+The case of the letter carries a second piece of information. **Upper case means global**: the symbol has external linkage, so other object files can see it. **Lower case means local**: the symbol is \`static\`, and the linker leaves it out when it matches names across files.`,
     {
       t: 'callout',
       kind: 'hw',
       title: 'Why .data needs start-up code',
-      md: `\`calibration\` must be writable, so it lives in RAM, but RAM is random at power-on. Its initial value 1234 is stored in flash, and **start-up code that runs before \`main\`** copies the whole \`.data\` image from flash to RAM and fills \`.bss\` with zeros. On a PC the operating system's loader does this. On a microcontroller it is a dozen lines in the startup file, driven by addresses the linker script exports. If that code is missing or the linker script is wrong, initialised globals contain garbage while everything else looks fine, a classic bring-up bug (see the troubleshooting list).`,
+      md: `The table said \`.data\` lives in RAM with a copy in flash. Here's why it needs both. \`calibration\` must be writable, so it lives in RAM, but RAM holds random contents at power-on. So where does 1234 come from?
+
+Its initial value is stored in flash, and **start-up code that runs before \`main\`** copies the whole \`.data\` image from flash to RAM and fills \`.bss\` with zeros. On a PC the operating system's loader does this for you. On a microcontroller it's a dozen lines in the startup file, driven by addresses the linker script exports.
+
+If that code is missing or the linker script is wrong, initialised globals contain garbage while everything else looks fine. That's a classic bring-up bug (see the troubleshooting list).`,
     },
 
-    `### Symbols across files
+    `### How symbols connect one file to another
 
-Here is \`nm\` on the application module of this section's example (\`examples/firmware-eng/src/app.c\`, compiled alone with \`-O1\`), trimmed of string-literal labels:
+A real program is many object files, and the symbol table is how they find each other. Here is \`nm\` on the application module of this section's example (\`examples/firmware-eng/src/app.c\`, compiled alone with \`-O1\`), with the string-literal labels trimmed out:
 
 \`\`\`
                  U __stack_chk_fail
@@ -193,14 +201,14 @@ Here is \`nm\` on the application module of this section's example (\`examples/f
                  U strncmp
 \`\`\`
 
-This one listing is the module's architecture, verified by a tool:
+This one listing shows you the module's architecture, and a tool has verified it for you. Let's read it with the letter table in hand:
 
-- Five \`T\` symbols: exactly the public functions declared in \`app.h\`.
-- \`reply\` is \`t\` and the four state variables are \`b\`: \`static\`, private to this file.
+- There are five \`T\` symbols, and they are exactly the public functions declared in \`app.h\`.
+- \`reply\` is \`t\` and the four state variables are \`b\`. Lower case means \`static\`, so they are private to this file.
 - The \`U\` list is everything the module depends on: the HAL, the three services, three C library functions, and \`__stack_chk_fail\`, which the compiler itself added for this host's default stack protector. There is no \`U\` for anything in a layer above.
-- \`handle_line\` and \`pin_matches\` do not appear at all: they were \`static\` and the optimiser inlined them into \`app_poll\`.
+- \`handle_line\` and \`pin_matches\` don't appear at all. They were \`static\`, and the optimiser inlined them into \`app_poll\`.
 
-The **linker's job** is to match every \`U\` with exactly one definition, place all sections at final addresses, and patch the holes (*relocations*) in the code with those addresses.`,
+Now we can say precisely what the **linker's job** is. It matches every \`U\` with exactly one definition, places all sections at their final addresses, and then patches the holes in the code with those addresses. Those holes are called *relocations*, and they are the "holes" in "machine code with holes" from the stage table.`,
 
     {
       t: 'predict',
@@ -209,33 +217,34 @@ The **linker's job** is to match every \`U\` with exactly one definition, place 
         {
           t: 'The linker, with "undefined reference" for each `hal_` function',
           ok: true,
-          why: 'Each file compiled fine on its own, because `hal.h` declared the functions. Only the linker tries to find their definitions, and none of the objects has them.',
+          why: 'Each file compiled fine on its own, because `hal.h` declared the functions. The linker is the only stage that goes looking for their definitions, and none of the objects has them.',
         },
         {
           t: 'The compiler, when it reaches the first `hal_` call in `app.c`',
-          why: 'The compiler only needs declarations, which `hal.h` provides. It has no knowledge of which other files will be linked.',
+          why: 'To compile a call, the compiler only needs a declaration, and `hal.h` provides those. It has no idea which other files will be linked later.',
         },
         {
           t: 'Nothing fails: the unresolved calls are linked as empty functions and do nothing at run time',
-          why: 'A call needs a target address. With no definition there is no address to patch in, and the linker refuses to produce an image.',
+          why: 'A call needs a target address. With no definition there is no address to patch in, so the linker refuses to produce an image at all.',
         },
         {
           t: 'The preprocessor, because `hal.h` has no matching `.c` file',
-          why: 'The preprocessor only pastes text; it has no notion of a header needing an implementation.',
+          why: 'The preprocessor only pastes text. It has no notion that a header should have an implementation somewhere.',
         },
       ],
       reveal:
-        "This is the real output of that link in this repository:\n\n```\n/usr/bin/ld: /tmp/cc7WfsJC.o: in function `reply':\napp.c:(.text+0x15): undefined reference to `hal_uart_write'\n/usr/bin/ld: /tmp/cc7WfsJC.o: in function `app_init':\napp.c:(.text+0x36): undefined reference to `hal_init'\napp.c:(.text+0x75): undefined reference to `hal_gpio_write'\n/usr/bin/ld: /tmp/cc7WfsJC.o: in function `app_poll':\napp.c:(.text+0xcb): undefined reference to `hal_millis'\napp.c:(.text+0xe7): undefined reference to `hal_uart_read'\ncollect2: error: ld returned 1 exit status\n```\n\nRead it as: *in object file X, in function Y, I need symbol Z and nobody defines it.* The fix is never in the line of C; it is in what gets linked.",
+        "This is the real output of that link in this repository:\n\n```\n/usr/bin/ld: /tmp/cc7WfsJC.o: in function `reply':\napp.c:(.text+0x15): undefined reference to `hal_uart_write'\n/usr/bin/ld: /tmp/cc7WfsJC.o: in function `app_init':\napp.c:(.text+0x36): undefined reference to `hal_init'\napp.c:(.text+0x75): undefined reference to `hal_gpio_write'\n/usr/bin/ld: /tmp/cc7WfsJC.o: in function `app_poll':\napp.c:(.text+0xcb): undefined reference to `hal_millis'\napp.c:(.text+0xe7): undefined reference to `hal_uart_read'\ncollect2: error: ld returned 1 exit status\n```\n\nYou can read each message as the linker saying: *in object file X, in function Y, I need symbol Z and nobody defines it.* That tells you where to look for the fix. It is never in the line of C the message mentions. It is in what gets linked.",
     },
 
     `### The two classic link errors
 
-Three small files reproduce both:`,
+You've now seen the linker match names across files. Two things can go wrong with that matching: a name has too many definitions, or it has none. Three small files reproduce both:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'shared.h, multi_a.c and multi_b.c: deliberately wrong. The link fails with the output below.',
+      caption:
+        'shared.h, multi_a.c and multi_b.c. These are wrong on purpose, and the link fails with the output below.',
       code: C`/* ---- shared.h ---- */
 #ifndef SHARED_H
 #define SHARED_H
@@ -260,34 +269,43 @@ multi_a.c:(.text+0x18): undefined reference to \`helper'
 collect2: error: ld returned 1 exit status
 \`\`\`
 
-**Multiple definition.** \`int counter = 0;\` in a header is a *definition*: it creates the variable. Both \`.c\` files include the header, so both objects contain a global \`counter\` and the linker has two candidates. The rule:
+**Multiple definition.** The line \`int counter = 0;\` in a header is a *definition*: it creates the variable. Both \`.c\` files include the header, so both objects contain a global \`counter\`. When the linker goes to resolve the name it finds two candidates, and it won't pick one for you.
 
-- In the header: \`extern int counter;\` (a **declaration**: "this exists somewhere").
-- In exactly one \`.c\` file: \`int counter = 0;\` (the **definition**).
+The rule that avoids this splits the line in two:
+
+- In the header: \`extern int counter;\` (a **declaration**, which says "this exists somewhere").
+- In exactly one \`.c\` file: \`int counter = 0;\` (the **definition**, which creates it).
 
 Better still, make it \`static\` in one file and export a function, as the previous lesson argued.
 
-**Undefined reference.** \`helper\` is declared in the header and called in \`multi_a.c\`, but no file defines a function with that exact name. \`multi_b.c\` has \`helper_impl\`, and it is \`static\`, so even with the right name the linker could not see it. Causes of an undefined reference, in order of likelihood: the file that defines it is not in the build; the name is misspelled or the function is \`static\`; a library is missing from the link line or listed before the objects that need it; or a C function is being called from C++ without \`extern "C"\`.`,
+**Undefined reference.** This is the opposite problem. \`helper\` is declared in the header and called in \`multi_a.c\`, but no file defines a function with that exact name. \`multi_b.c\` has \`helper_impl\`, and that one is \`static\`, so even with the right name the linker couldn't see it.
+
+When you meet an undefined reference, check these causes in order of likelihood:
+
+1. The file that defines the symbol is not in the build.
+2. The name is misspelled, or the function is \`static\`.
+3. A library is missing from the link line, or listed before the objects that need it.
+4. A C function is being called from C++ without \`extern "C"\`.`,
     {
       t: 'exercise',
       prompt:
         'A project has `uint8_t rx_buf[64];` written in `uart.h`, and `uart.h` is included by `uart.c`, `main.c` and `cli.c`. Which linker error results? Answer with the two-word error name.',
       hints: [
-        'Is that line a declaration or a definition?',
-        'How many object files will contain a global symbol named `rx_buf`?',
+        'Look at the line in the header. Does it only say the buffer exists somewhere, or does it create the buffer?',
+        'Each `.c` file that includes the header becomes its own object file. How many of them will contain a global symbol named `rx_buf`?',
       ],
       answer: {
         type: 'text',
         accept: ['multiple definitions?( of.*)?', 'duplicate (symbol|definition)s?'],
-        nudge: 'Think about how many objects define the same global.',
+        nudge: 'Count how many objects define the same global.',
       },
       solution:
-        'A **multiple definition** error for `rx_buf`: three objects each define it. (Older GCC versions defaulted to `-fcommon`, which silently merged such tentative definitions; GCC 10 and later default to `-fno-common` and report the error. Code that "used to link" may depend on the old behaviour.) Fix: `extern uint8_t rx_buf[64];` in the header and the definition in `uart.c`, or keep the buffer `static` inside `uart.c`.',
+        'You get a **multiple definition** error for `rx_buf`, because three objects each define it.\n\nOne caveat about older code: GCC versions before 10 defaulted to `-fcommon`, which silently merged such tentative definitions. GCC 10 and later default to `-fno-common` and report the error. So code that "used to link" may depend on the old behaviour.\n\nThe fix is to put `extern uint8_t rx_buf[64];` in the header and the definition in `uart.c`, or to keep the buffer `static` inside `uart.c`.',
     },
 
-    `## The linked image and the map file
+    `## Inspecting the linked image and the map file
 
-After linking, the same tools work on the final ELF. For the example's PC build (\`make inspect\`):
+Once the link succeeds, you have the final ELF, and the same tools work on it. This time the addresses are real. Here's the output for the example's PC build (\`make inspect\`):
 
 \`\`\`
 $ size build/doorlock
@@ -309,10 +327,12 @@ $ readelf -S -W build/doorlock | grep -E ' \\.(text|rodata|data|bss) '
   [27] .bss              NOBITS          0000000000004020 003010 0000f8 00  WA  0   0 32
 \`\`\`
 
-- \`nm --size-sort\` answers "what is using my flash?". Here \`app_poll\` is by far the largest function (668 bytes) because the command handler was inlined into it.
-- \`readelf -S\` lists sections with address, file offset, size and flags: \`A\` = occupies memory at run time, \`X\` = executable, \`W\` = writable. \`.bss\` is \`NOBITS\`: it has a size in memory but occupies nothing in the file.
-- \`readelf -h\` shows the header. For this build it reports \`Class: ELF64\`, \`Machine: Advanced Micro Devices X86-64\`. A firmware ELF for a Cortex-M would say \`ELF32\` and \`ARM\`: the quickest check that you built for the right target.
-- \`objdump -d\` disassembles. \`rb_count\` from the example, at \`-O1\`:
+Each tool answers a different question:
+
+- \`nm --size-sort\` answers "what is using my flash?". Here \`app_poll\` is by far the largest function (668 bytes), because the command handler was inlined into it.
+- \`readelf -S\` lists the sections with address, file offset, size and flags. \`A\` means the section occupies memory at run time, \`X\` means executable and \`W\` means writable. Notice that \`.bss\` is \`NOBITS\`: it has a size in memory but occupies nothing in the file.
+- \`readelf -h\` shows the header. For this build it reports \`Class: ELF64\`, \`Machine: Advanced Micro Devices X86-64\`. A firmware ELF for a Cortex-M would say \`ELF32\` and \`ARM\`, which makes this the quickest check that you built for the right target.
+- \`objdump -d\` disassembles the machine code. Here is \`rb_count\` from the example, at \`-O1\`:
 
 \`\`\`
 00000000000000c2 <rb_count>:
@@ -325,11 +345,11 @@ $ readelf -S -W build/doorlock | grep -E ' \\.(text|rodata|data|bss) '
   d7:	ret
 \`\`\`
 
-Two 16-bit loads (\`head\` at offset 10, \`tail\` at offset 12 of the struct), a subtract, an AND with \`mask\` at offset 8. That is \`(head - tail) & mask\`, and you can see that each index is read exactly once.
+You don't need to know x86 to follow this. There are two 16-bit loads (\`head\` at offset 10 and \`tail\` at offset 12 of the struct), a subtract, and an AND with \`mask\` at offset 8. That is \`(head - tail) & mask\`, and you can see that each index is read exactly once.
 
-### The map file
+### The map file: where everything was placed
 
-Ask the linker for a **map file** (\`-Wl,-Map=build/doorlock.map\`, already in the example Makefile). It records where every input section of every object file was placed. An excerpt from the real one:
+The tools above tell you what is in the image. To find out which object file each piece came from, ask the linker for a **map file** (\`-Wl,-Map=build/doorlock.map\`, already in the example Makefile). It records where every input section of every object file was placed. Here's an excerpt from the real one:
 
 \`\`\`
 .text           0x0000000000001180      0x861

@@ -379,11 +379,18 @@ The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through 
       q: 'A 32-slot keep-one-empty buffer has `head = 2`, `tail = 30`. How many bytes are waiting?',
       kind: 'code',
       choices: [
-        { t: '4', ok: true, why: '(2 − 30) & 31 = (−28) & 31 = 4: indices 30, 31, 0 and 1 are occupied.' },
-        { t: '28', why: 'That is tail − head, the number of slots that are *not* occupied (less the reserved one).' },
+        {
+          t: '4',
+          ok: true,
+          why: 'Wrap the subtraction: (2 − 30) & 31 = (−28) & 31 = 4. You can check it by listing the occupied indices: 30, 31, 0 and 1.',
+        },
+        {
+          t: '28',
+          why: "That's tail − head, which gives you the slots that are *not* occupied (less the reserved one). The count of waiting bytes goes the other way round.",
+        },
         {
           t: '−28',
-          why: 'The raw difference is negative because head has wrapped; a count has to be reduced modulo the size.',
+          why: "The raw difference is negative because head has wrapped. A count can't be negative, so it has to be reduced modulo the size.",
         },
         {
           t: '32',
@@ -398,19 +405,19 @@ The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through 
         {
           t: 'Reject the damaged line like any malformed one and carry on from the next newline',
           ok: true,
-          why: 'A gap inside a delimiter-framed stream damages at most the lines it touches; the next delimiter restores alignment, provided damaged lines are rejected rather than executed.',
+          why: "A gap inside a delimiter-framed stream damages at most the lines it touches. The next delimiter puts the receiver back in step, as long as damaged lines are rejected and never executed.",
         },
         {
           t: 'Reset the microcontroller, since every byte after the gap is now out of step',
-          why: 'A reset loses all state for a recoverable condition. Delimiter framing exists so that one damaged message does not poison the following ones.',
+          why: "A reset throws away all state for a condition you can recover from. Delimiter framing exists so that one damaged message doesn't poison the ones after it.",
         },
         {
           t: 'Execute what arrived of the line, because part of a command is better than losing it entirely',
-          why: 'A truncated command is a different command. `PIN 49` is not a weaker form of `PIN 4921`, and `ERASE 1` is not a safe fraction of `ERASE 10`.',
+          why: "A truncated command is a different command. `PIN 49` isn't a weaker form of `PIN 4921`, and `ERASE 1` isn't a safe fraction of `ERASE 10`.",
         },
         {
           t: 'Switch the buffer to overwrite-oldest for the rest of the burst so that nothing is lost',
-          why: 'Overwrite-oldest still loses bytes, just older ones, and it destroys the start of the line that was being assembled.',
+          why: 'Overwrite-oldest still loses bytes. They are older bytes, and losing them destroys the start of the line that was being assembled.',
         },
       ],
     },
@@ -429,19 +436,19 @@ void on_frame(const uint8_t *in, uint8_t n)   /* n bytes received */
         {
           t: '`len` is never compared with `BUF`, so a long frame overflows `payload`',
           ok: true,
-          why: 'Two bounds apply to every copy: the source size and the destination size. Only the source was checked (and loosely: the length byte itself should not count).',
+          why: "Every copy has two bounds: the size of the source and the size of the destination. This code only checked the source, and loosely at that, because the length byte itself shouldn't count towards `n`.",
         },
         {
           t: '`memcpy` must not be used on received data; a byte-by-byte loop is required',
-          why: '`memcpy` is fine and usually optimal; the issue is the size it is given, not the function.',
+          why: "`memcpy` is fine and usually optimal. The problem is the size it's given, and a loop given the same size would do the same damage.",
         },
         {
           t: '`len` should be an `int`, so that a negative length from the wire can be detected and rejected',
-          why: 'A byte from the wire is 0–255; widening the type adds no check. The missing comparison is against the capacity of the destination.',
+          why: 'A byte from the wire is 0 to 255, so widening the type adds no check. Think about which sizes the copy has to respect.',
         },
         {
           t: 'Nothing: comparing `len` with `n` already guarantees the copy stays in bounds',
-          why: 'It guarantees the copy does not read past what was received. It says nothing about where the bytes are written to.',
+          why: "That comparison guarantees the copy doesn't read past what was received. It says nothing about where the bytes are written to.",
         },
       ],
     },
@@ -452,19 +459,19 @@ void on_frame(const uint8_t *in, uint8_t n)   /* n bytes received */
         {
           t: 'For bulk data such as images or audio, where the copies dominate CPU time and RAM',
           ok: true,
-          why: 'The cost of copying scales with data volume; ownership bugs scale with design complexity. For large, fast streams the first dominates.',
+          why: 'The cost of copying grows with the volume of data. The risk of ownership bugs grows with the complexity of the design. For large, fast streams the copying cost is the bigger of the two.',
         },
         {
           t: 'Always: every copy between buffers is wasted work, so a good design has none',
-          why: 'For low-rate command traffic a copy costs microseconds and buys simple ownership. Removing it adds lifetime rules that can go wrong for no measurable gain.',
+          why: 'For low-rate command traffic, a copy costs microseconds and buys you simple ownership. Removing it adds lifetime rules that can go wrong, for no gain you could measure.',
         },
         {
           t: 'Never on a microcontroller, because handing out pointers into driver buffers cannot be made safe',
-          why: 'DMA into a frame buffer handed on by pointer is a standard MCU technique; it needs clear ownership rules, not avoidance.',
+          why: 'Receiving by DMA into a frame buffer and handing it on by pointer is a standard MCU technique. It needs clear ownership rules, and with those it is safe to use.',
         },
         {
           t: 'Only for text protocols, because binary data has to be copied to be parsed',
-          why: "The data's meaning is irrelevant to the trade-off; its volume and rate are what matter.",
+          why: "What the data means has no bearing on the trade-off. Its volume and rate are what matter.",
         },
       ],
     },
@@ -475,15 +482,15 @@ void on_frame(const uint8_t *in, uint8_t n)   /* n bytes received */
         {
           t: 'A 16-bit read takes two instructions there, so an interrupt between them yields a torn, half-updated value',
           ok: true,
-          why: 'Atomic single-instruction access to each index is a precondition of the scheme. A torn read of 0x00FF→0x0100 can yield 0x0000 or 0x01FF.',
+          why: 'The scheme only works if each index can be accessed atomically, in a single instruction. Here it can\'t. If the index changes from 0x00FF to 0x0100 between the two byte reads, the reader can end up with 0x0000 or 0x01FF, a value the index never held. That is a "torn" read.',
         },
         {
           t: 'An AVR has no way to mask interrupts, so the producer can never be held off',
-          why: 'It can mask them; and the scheme was supposed to work *without* masking. The problem is what an interrupt can do between the two byte reads of one index.',
+          why: 'An AVR can mask interrupts, and in any case the scheme was supposed to work *without* masking. Think about what an interrupt can do partway through an access to one index.',
         },
         {
           t: '`uint16_t` does not exist on 8-bit CPUs, so the index silently becomes 8 bits wide and wraps at 256',
-          why: 'The type exists; the compiler implements it with multi-instruction sequences, which is the hazard.',
+          why: 'The type exists and keeps its full 16 bits. Consider how an 8-bit CPU has to carry out an operation on it.',
         },
       ],
     },
@@ -496,20 +503,24 @@ const stack: Lesson = {
   title: 'Stack usage: budgeting the memory you cannot see',
   minutes: 50,
   summary:
-    'What consumes stack, how to measure and bound it with -fstack-usage and stack painting, and what an overflow looks like on a chip with no memory protection.',
+    "What uses up stack, how you measure and bound it with -fstack-usage and stack painting, and what an overflow looks like on a chip with no memory protection.",
   skills: ['fw-stack-budget'],
   blocks: [
     `## Why stack use has to be budgeted
 
-The stack is a region of RAM of fixed size that every function call and every interrupt uses. A **stack overflow** is the stack growing into memory that belongs to something else. On a PC the operating system places an unmapped guard page below the stack, and an overflow produces a segmentation fault. A small microcontroller has no operating system and, unless one is set up, no guard. The stack pointer keeps going down into \`.bss\`, \`.data\` or the heap, and function calls overwrite variables with return addresses.
+The stack is a region of RAM with a fixed size, and every function call and every interrupt uses some of it. You never declare it or index into it yourself, which is why it's easy to forget that it can run out.
 
-Stack overflow is a very common cause of one kind of fault: a device works for days, then one configuration value silently changes, or the device resets. The code that owns the corrupted variable is correct, and no test reproduces the fault.
+A **stack overflow** is the stack growing into memory that belongs to something else. On a PC the operating system places an unmapped guard page below the stack, so an overflow produces a segmentation fault and you find out straight away.
 
-The 2026 eCTF reference design for the MSPM0L2228 has 32 KB of SRAM in total and its linker script reserves a stack of **256 bytes** (per docs/FACTS and that design's \`firmware.ld\`). One careless \`char buf[512]\` as a local variable is twice the entire stack.`,
+A small microcontroller has no operating system and, unless you set one up, no guard. The stack pointer keeps going down into \`.bss\`, \`.data\` or the heap, and function calls overwrite your variables with return addresses.
+
+Stack overflow is a very common cause of one particular kind of fault. A device works for days, then one configuration value silently changes, or the device resets. The code that owns the corrupted variable is correct, and no test reproduces the fault.
+
+How small can a stack be? The 2026 eCTF reference design for the MSPM0L2228 has 32 KB of SRAM in total, and its linker script reserves a stack of **256 bytes** (per docs/FACTS and that design's \`firmware.ld\`). One careless \`char buf[512]\` as a local variable is twice the entire stack.`,
 
     `## What uses stack
 
-Every function call pushes a **stack frame**. It contains:
+To budget the stack you need to know what goes onto it. Every function call pushes a **stack frame**, which is that call's private block of stack. It contains:
 
 | Item | Typical size on Cortex-M | Notes |
 |---|---|---|
@@ -518,24 +529,25 @@ Every function call pushes a **stack frame**. It contains:
 | Temporaries and outgoing arguments beyond the first four | a few words | Compiler-dependent |
 | Alignment padding | 0 to 4 bytes | The ABI keeps SP 8-byte aligned at calls |
 
-On top of that:
+Function calls aren't the only users. Two more things add to the total:
 
-- **Interrupts use the stack of whatever was running.** On Cortex-M, exception entry pushes 8 words (32 bytes) automatically, more with the FPU's state (on an M4F with lazy stacking; check the Arm documentation for the exact frame), and then the handler's own frame follows. With nested interrupts each level adds another.
-- Under an **RTOS, every task has its own stack**, sized when the task is created. Bare-metal has one stack; an RTOS has one per task plus (on Cortex-M) the main stack used by interrupts.
+- **Interrupts use the stack of whatever was running.** On Cortex-M, exception entry pushes 8 words (32 bytes) automatically. It pushes more with the FPU's state (on an M4F with lazy stacking; check the Arm documentation for the exact frame). Then the handler's own frame follows. With nested interrupts, each level adds another.
+- Under an **RTOS, every task has its own stack**, sized when the task is created. Bare-metal firmware has one stack. An RTOS has one per task plus (on Cortex-M) the main stack used by interrupts.
 
-The worst case is therefore: *deepest call chain of the thread* + *deepest chain of every interrupt that can nest on top of it*.`,
+Put those together and you get the worst case you have to budget for: *deepest call chain of the thread* + *deepest chain of every interrupt that can nest on top of it*.`,
     {
       t: 'widget',
       name: 'stack-heap',
       props: { program: 'recursion' },
-      caption: 'Step the recursion until the stack pointer leaves the stack region. Note that nothing stops it.',
+      caption:
+        'Step the recursion until the stack pointer leaves the stack region. Notice that nothing stops it when it does.',
     },
 
-    `## Measuring: static analysis with -fstack-usage
+    `## Measuring before you run: static analysis with -fstack-usage
 
-GCC can tell you the frame size of every function. Compile with \`-fstack-usage\` and it writes a \`.su\` file next to each object file.
+You don't have to guess frame sizes, because GCC can tell you the frame size of every function. Compile with \`-fstack-usage\` and it writes a \`.su\` file next to each object file.
 
-The example \`examples/firmware-eng/bugs/stack_hog.c\` contains four functions with different appetites. \`make su\` in that directory runs:
+The example \`examples/firmware-eng/bugs/stack_hog.c\` contains four functions that use the stack in different ways. \`make su\` in that directory runs:
 
 \`\`\`
 gcc -std=c11 -Wall -Wextra -O1 -fstack-usage -c bugs/stack_hog.c -o build/stack_hog.o
@@ -551,7 +563,7 @@ bugs/stack_hog.c:31:10:echo_copy	48	dynamic
 bugs/stack_hog.c:38:5:main	32	static
 \`\`\`
 
-Each line is \`file:line:column:function\`, the frame size in bytes, and a qualifier:
+Here's how to read it. Each line is \`file:line:column:function\`, then the frame size in bytes, then a qualifier. The qualifier tells you how far to trust the number:
 
 - **static**: the frame size is fixed at compile time.
 - **dynamic**: the function adjusts the stack at run time (a variable-length array or \`alloca\`). The number shown is only the fixed part. The true size depends on data.
@@ -559,7 +571,9 @@ Each line is \`file:line:column:function\`, the frame size in bytes, and a quali
     {
       t: 'callout',
       kind: 'note',
-      md: `These numbers are for an x86-64 host build. Frame sizes on a Cortex-M or RISC-V target differ (different register widths, calling convention and alignment), usually smaller. The *ranking* of functions carries over; the bytes do not. Always produce the \`.su\` files with the cross-compiler and flags you ship.`,
+      md: `These numbers are for an x86-64 host build. Frame sizes on a Cortex-M or RISC-V target differ, because the register widths, calling convention and alignment are different. They're usually smaller.
+
+The *ranking* of functions carries over to the target. The byte counts don't. Always produce the \`.su\` files with the cross-compiler and flags you ship.`,
     },
     {
       t: 'code',
@@ -592,62 +606,78 @@ uint32_t echo_copy(const uint8_t *src, uint32_t len)
       explain: [
         {
           lines: '4',
-          md: '512 bytes are reserved by one subtraction from SP on entry. The `.su` line says 544: the array plus saved registers, a stack-protector canary slot on this host, and alignment.',
+          md: 'One subtraction from SP on entry reserves the 512 bytes. The `.su` line says 544, though. The extra is the saved registers, a stack-protector canary slot on this host, and alignment.',
         },
         {
           lines: '10-15',
-          md: '48 bytes per call, but `depth_sum(100)` uses 100 × 48 = 4800 bytes. The `.su` file cannot tell you the depth.',
+          md: "Each call costs 48 bytes, which looks harmless. But there's one frame per level, so `depth_sum(100)` uses 100 × 48 = 4800 bytes. The `.su` file can't tell you the depth.",
         },
         {
           lines: '20',
-          md: 'A VLA: `sub sp, len` at run time. If `len` comes from a packet, the sender chooses your stack usage.',
+          md: "This is a VLA (variable-length array). It compiles to `sub sp, len` at run time. If `len` comes from a packet, whoever sent the packet chooses how much stack you use.",
         },
       ],
     },
 
-    `### From frames to a worst case
+    `### From frame sizes to a worst case
 
-The \`.su\` file gives frame sizes. The worst-case stack depth is the most expensive **path** through the call graph:
+The \`.su\` file gives you frame sizes, one function at a time. What you need is the worst-case stack depth, and that's the most expensive **path** through the call graph. For this program:
 
 \`\`\`
 main (32) → format_report (544) → checksum (8)        = 584 bytes
 \`\`\`
 
-plus \`snprintf\`'s own usage, which is in the C library and not in your \`.su\` files (printf-family functions are notoriously stack-hungry; the library's documentation or a measurement is the only source). Tools automate the graph walk: GCC's \`-fcallgraph-info=su\` emits the call graph with sizes, and vendor IDEs include stack analysers. They all stop at three things: **recursion**, **calls through function pointers**, and **dynamic frames**. Those need a human bound or a ban.`,
+That isn't quite the whole figure. You also have to add \`snprintf\`'s own usage, which is in the C library and so doesn't appear in your \`.su\` files. Printf-family functions are notoriously stack-hungry, and the library's documentation or a measurement is the only source for the number.
+
+You don't have to walk the graph by hand. GCC's \`-fcallgraph-info=su\` emits the call graph with sizes, and vendor IDEs include stack analysers.
+
+All of these tools stop at three things: **recursion**, **calls through function pointers**, and **dynamic frames**. For those, either a person supplies the bound or you ban the construct.`,
     {
       t: 'exercise',
       prompt: `Using the \`.su\` listing above: which function should you fix first if the target's whole stack is 256 bytes? Give the function name.`,
       hints: [
         'Look for the largest number in the size column.',
-        'One function alone needs more than twice the available stack.',
+        'One function on its own needs more than twice the stack you have.',
       ],
       answer: {
         type: 'text',
         accept: ['format_report', 'format_report\\(\\)'],
         nudge: 'Look at which single frame exceeds 256 bytes on its own.',
       },
-      solution: `\`format_report\`, at 544 bytes: it cannot run at all in 256 bytes. The fix is to make \`line\` a \`static\` buffer (it then lives in \`.bss\` and costs no stack, but the function is no longer reentrant), to shrink it to what the output actually needs, or to format and send the pieces without an intermediate buffer. \`depth_sum\` and \`echo_copy\` are the next problems: their usage is unbounded.`,
+      solution: `It's \`format_report\`, at 544 bytes. With a 256-byte stack it can't run at all.
+
+You have three ways to fix it:
+
+- Make \`line\` a \`static\` buffer. It then lives in \`.bss\` and costs no stack, but the function is no longer reentrant.
+- Shrink \`line\` to what the output actually needs.
+- Format and send the pieces without an intermediate buffer.
+
+\`depth_sum\` and \`echo_copy\` are the next problems, because their usage is unbounded.`,
     },
 
-    `## Measuring: run-time high-water marks
+    `## Measuring while you run: high-water marks
 
-Static analysis gives an upper bound when it can. A **high-water mark** tells you what actually happened:
+Static analysis gives you an upper bound, when it can. A **high-water mark** tells you what actually happened: the deepest the stack has ever been. Think of the tide line left on a beach, which shows how far the water reached even though you weren't watching at the time. You get one in three steps:
 
 1. At start-up, before the stack is deep, fill the unused part of the stack region with a known pattern (\`0xA5A5A5A5\` and \`0xDEADBEEF\` are traditional). This is **stack painting**.
 2. Run the system through its worst cases.
-3. Scan from the far end of the stack towards the start, counting how many words still hold the pattern. That is the minimum free stack ever observed.`,
-    { t: 'widget', name: 'c-lab', props: clStackPaint },
-    `### FreeRTOS does this for you
+3. Scan from the far end of the stack towards the start, counting how many words still hold the pattern. That count is the minimum free stack ever observed.
 
-FreeRTOS fills each task's stack with a fixed byte when the task is created, and
+The comparison with a tide line stops holding in one respect: the mark only covers the cases you actually ran in step 2. A deeper path that never executed leaves no trace.`,
+    { t: 'widget', name: 'c-lab', props: clStackPaint },
+    `### FreeRTOS does the painting for you
+
+If you're on FreeRTOS you don't have to write this yourself. FreeRTOS fills each task's stack with a fixed byte when the task is created, and this function
 
 \`\`\`c
 UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task);   /* NULL = the calling task */
 \`\`\`
 
-returns the smallest amount of free stack that task has ever had. In the reference FreeRTOS kernel the unit is **words** (4 bytes on a 32-bit port). ESP-IDF differs: its FreeRTOS takes task stack sizes in **bytes**, and its documentation (the *Minimizing RAM usage* guide, v6.1) states that \`uxTaskGetStackHighWaterMark\` also returns **bytes** there. Check which convention your port uses before you do arithmetic on the number.
+returns the smallest amount of free stack that task has ever had.
 
-FreeRTOS can also check for overflow at each context switch (\`configCHECK_FOR_STACK_OVERFLOW\`, methods 1 and 2) and call a hook function you provide. It catches most overflows shortly after they happen, but not all, and by then memory may already be damaged: treat the hook as a reason to halt and report, not to continue.`,
+Watch the unit. In the reference FreeRTOS kernel it's **words** (4 bytes on a 32-bit port). ESP-IDF differs: its FreeRTOS takes task stack sizes in **bytes**, and its documentation (the *Minimizing RAM usage* guide, v6.1) states that \`uxTaskGetStackHighWaterMark\` also returns **bytes** there. Check which convention your port uses before you do arithmetic on the number.
+
+FreeRTOS can also check for overflow at each context switch (\`configCHECK_FOR_STACK_OVERFLOW\`, methods 1 and 2) and call a hook function that you provide. It catches most overflows shortly after they happen, but not all of them, and by then memory may already be damaged. Treat the hook as a reason to halt and report. Don't carry on running.`,
     {
       t: 'code',
       lang: 'c',
@@ -669,7 +699,7 @@ FreeRTOS can also check for overflow at each context switch (\`configCHECK_FOR_S
       explain: [
         {
           lines: '6',
-          md: "Scans this task's stack for surviving fill bytes. It is a linear scan, so call it occasionally, not in a fast loop.",
+          md: "This scans the task's own stack for fill bytes that have survived. The scan is linear, so call it occasionally and keep it out of fast loops.",
         },
       ],
     },
@@ -681,23 +711,29 @@ FreeRTOS can also check for overflow at each context switch (\`configCHECK_FOR_S
         {
           t: 'Nothing visible: the pushes overwrite whatever variables live there',
           ok: true,
-          why: 'RAM is RAM: a store below the intended stack limit is an ordinary, legal write. The variables it lands on now hold return addresses and saved registers, and the functions that own them misbehave later.',
+          why: "To the CPU, RAM is RAM. A store below the stack limit you intended is an ordinary, legal write. The variables it lands on now hold return addresses and saved registers, and the functions that own those variables misbehave later.",
         },
         {
           t: 'A HardFault, because the CPU detects that the stack pointer has left the stack region',
-          why: 'A plain Cortex-M0+ has no stack-limit check. A fault only occurs if the stack pointer leaves RAM altogether, or later when corrupted data is used as an address.',
+          why: "A plain Cortex-M0+ has no stack-limit check. You only get a fault if the stack pointer leaves RAM altogether, or later on when corrupted data is used as an address.",
         },
         {
           t: 'It cannot happen: the compiler checks total stack depth against the linker script at build time',
-          why: 'The compiler reserves frames per function but does not know the run-time call depth, the interrupt nesting or how much RAM the linker script granted the stack.',
+          why: "The compiler reserves a frame for each function, and that's all it knows. It doesn't know the run-time call depth, the interrupt nesting, or how much RAM the linker script gave the stack.",
         },
         {
           t: 'The stack pointer wraps round to the top of RAM and overwrites the oldest frames',
-          why: 'The stack pointer is an ordinary register being decremented; it does not wrap at a region boundary it has never been told about.',
+          why: "The stack pointer is an ordinary register that's being decremented. Nobody has told it where the region ends, so it has no boundary to wrap at.",
         },
       ],
-      reveal:
-        'This is why stack overflows are so hard to diagnose: the fault is silent and the damage appears in an unrelated module. Typical symptoms: a global that changes "by itself", a crash on *return* from a function (its saved return address was overwritten by someone else\'s data, or the other way round), behaviour that changes when you add an unrelated variable (the layout of `.bss` moved), and failures that only occur when an interrupt arrives at the deepest point of the main code.',
+      reveal: `This is why stack overflows are so hard to diagnose. The fault is silent, and the damage shows up in an unrelated module.
+
+These are the typical symptoms:
+
+- A global that changes "by itself".
+- A crash on *return* from a function. Its saved return address was overwritten by someone else's data, or the other way round.
+- Behaviour that changes when you add an unrelated variable, because the layout of \`.bss\` moved.
+- Failures that only happen when an interrupt arrives at the deepest point of the main code.`,
     },
 
     `## Defences on real hardware

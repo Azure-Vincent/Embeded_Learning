@@ -970,20 +970,28 @@ The security section covers fault injection and how to make checks harder to ski
         t: 'exercise',
         prompt: `You carve the application out of an ESP32 dump at the offset the partition table gives. Its first eight bytes are \`E9 06 02 10 14 12 08 40\`. What is the image's **entry address**? Give it in hex.`,
         hints: [
-          'Which byte tells you this really is an image, and which of the following bytes are one-byte fields?',
-          'The header starts with four one-byte fields (magic, segment count, flash mode, speed/size). The entry address is the 32-bit field after them. In which byte order does an ESP32 store it?',
-          'Method: take bytes 4 to 7 and read them as a little-endian word, last byte most significant.',
+          'Start at the front. Which byte tells you this really is an image, and which of the bytes after it are one-byte fields?',
+          'The header starts with four one-byte fields (magic, segment count, flash mode, speed/size). The entry address is the 32-bit field that comes after them. Which byte order does an ESP32 store it in?',
+          'Here is the method: take bytes 4 to 7 and read them as a little-endian word, so the last byte is the most significant.',
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(0[xX])?40081214\\s*$'],
           nudge: 'Bytes 4–7 are 14 12 08 40. Reverse them to read the little-endian word.',
         },
-        solution: `Byte 0 is the magic \`0xE9\`, byte 1 says 6 segments, byte 2 is the flash mode and byte 3 packs the flash frequency (low nibble) and size (high nibble). Bytes 4–7, \`14 12 08 40\`, are the entry address, little-endian: **0x40081214**. That is an address in the ESP32's internal RAM region for code (IRAM, \`0x4008_0000\` upward), which is where the application's start-up function is placed. It is not a flash offset: the segment table that follows says which bytes of the file are loaded or mapped at which address. If byte 0 were not \`E9\` you would be at the wrong offset, or looking at encrypted flash.`,
+        solution: `Let's read the bytes in order. Byte 0 is the magic, \`0xE9\`. Byte 1 says 6 segments. Byte 2 is the flash mode, and byte 3 packs the flash frequency (low nibble) and size (high nibble).
+
+That leaves bytes 4 to 7, \`14 12 08 40\`, which are the entry address. It's stored little-endian, so read it from the last byte back to the first: **0x40081214**.
+
+Does that value make sense? It's an address in the ESP32's internal RAM region for code (IRAM, \`0x4008_0000\` upward), which is where the application's start-up function is placed. It isn't a flash offset. The segment table that follows the header says which bytes of the file are loaded or mapped at which address.
+
+If byte 0 were not \`E9\`, you'd be at the wrong offset, or looking at encrypted flash.`,
       },
       `## Harder application: an extraction threat model for your own product
 
-Given: a product that is an ESP32-C3 sensor node. Its firmware holds a device certificate and private key for a cloud service and the customer's Wi-Fi credentials. Fill in the table for the product as built *without* any security configuration, then with one.
+Let's put both halves of the lesson together on one product. A **threat model** here means a list of what an attacker could try, with what each attempt gets them.
+
+The product is an ESP32-C3 sensor node. Its firmware holds a device certificate and private key for a cloud service, and the customer's Wi-Fi credentials. Fill in the table for the product as built *without* any security configuration, then with one.
 
 | Attacker action | No configuration | With flash encryption (release mode), secure boot, per-device key |
 |---|---|---|
@@ -993,7 +1001,9 @@ Given: a product that is an ESP32-C3 sensor node. Its firmware holds a device ce
 | Flash modified firmware that prints the key | Works | Rejected: signature does not verify |
 | Extract one device by fault injection in a lab | Not needed | Possible in principle; yields that device's key only |
 
-Now write the verification plan: for each row, the exact command you would run against a production unit and the output that counts as a pass. A defence you have not tried to defeat with the attacker's own tools is an assumption.`,
+The right-hand column is what you expect. Now write the verification plan that checks it: for each row, the exact command you would run against a production unit, and the output that counts as a pass.
+
+Don't skip this step. A defence you have not tried to defeat with the attacker's own tools is an assumption.`,
       {
         t: 'refs',
         items: [
@@ -1029,15 +1039,15 @@ Now write the verification plan: for each row, the exact command you would run a
           {
             t: "Compare the board's power and ground pins with the datasheet pinout",
             ok: true,
-            why: 'Power and ground pin positions are fixed by the die and package, quick to measure with the board off, and differ between unrelated parts.',
+            why: `The positions of the power and ground pins are fixed by the die and the package. You can measure them quickly with the board off, and they differ between unrelated parts.`,
           },
           {
             t: 'Check that the package colour and finish match the photo in the datasheet',
-            why: 'Nearly all packages are the same black epoxy. Appearance does not distinguish parts.',
+            why: `Nearly all packages are the same black epoxy, so appearance doesn't tell one part from another.`,
           },
           {
             t: "Measure the chip's supply current and compare it with the typical figure",
-            why: 'Current depends on the firmware and operating mode far more than on the part identity.',
+            why: `Current depends far more on the firmware and the operating mode than on which part it is.`,
           },
         ],
       },
@@ -1048,15 +1058,15 @@ Now write the verification plan: for each row, the exact command you would run a
           {
             t: 'It can be read by clipping onto its pins, bypassing the processor',
             ok: true,
-            why: "The memory chip answers any SPI master. The processor's debug locks and boot settings are not involved.",
+            why: `The memory chip answers any SPI master that talks to it. The processor's debug locks and boot settings never get involved.`,
           },
           {
             t: "SPI flash loses its data sooner than a microcontroller's internal flash",
-            why: 'Retention is not the issue. The issue is who can talk to the memory.',
+            why: `How long the data lasts isn't the issue. The issue is who can talk to the memory.`,
           },
           {
             t: 'External flash cannot be write-protected, so anyone can alter it',
-            why: 'Many SPI flash chips do have write-protection features. The confidentiality problem is that they can be read by anyone with access to the pins.',
+            why: `Many SPI flash chips do have write-protection features. The question is about keeping the contents confidential, and write protection doesn't help with that.`,
           },
         ],
       },
@@ -1067,15 +1077,15 @@ Now write the verification plan: for each row, the exact command you would run a
           {
             t: 'What the bootstrap loader still allows without authentication',
             ok: true,
-            why: 'Each access path has its own lock. Closing one says nothing about the others. On this family the loader is enabled by default and sits behind a 256-bit password, so the concrete checks on a production unit are which password is programmed, who knows it, and what the loader does before and after it is supplied.',
+            why: `Each access path has its own lock, and closing one says nothing about the others. On this family the loader is enabled by default and sits behind a 256-bit password. So the concrete checks on a production unit are: which password is programmed, who knows it, and what the loader does before and after the password is supplied.`,
           },
           {
             t: 'Nothing further: disabling SWD disables all external access',
-            why: 'The debug port and the serial bootloader are separate mechanisms with separate configuration fields.',
+            why: `The debug port and the serial bootloader are separate mechanisms, and each has its own configuration fields.`,
           },
           {
             t: 'Only that the device still boots and runs its application',
-            why: 'Booting shows the configuration did not brick the device. It shows nothing about what an outsider can read.',
+            why: `If it boots, you know the configuration didn't brick the device. That tells you nothing about what an outsider can read.`,
           },
         ],
       },
@@ -1086,15 +1096,15 @@ Now write the verification plan: for each row, the exact command you would run a
           {
             t: 'Flash encryption is enabled and the dump is ciphertext',
             ok: true,
-            why: 'Encrypted data has no structure or text. A raw read returns exactly what is stored.',
+            why: `Encrypted data has no structure and no text, and a raw read returns exactly what is stored. All three symptoms fit.`,
           },
           {
             t: 'The flash is erased, and erased cells read back as noise',
-            why: 'Erased NOR flash reads as 0xFF everywhere, which is the opposite of random-looking.',
+            why: `Erased NOR flash reads as 0xFF everywhere. That's the opposite of random-looking.`,
           },
           {
             t: 'The wrong baud rate was used for the download, garbling every byte',
-            why: 'The download protocol is checksummed, so a rate problem causes failures and retries, not a successfully saved file of noise.',
+            why: `The download protocol is checksummed. A rate problem would cause failures and retries. It wouldn't leave you with a successfully saved file of noise.`,
           },
         ],
       },
@@ -1105,15 +1115,15 @@ Now write the verification plan: for each row, the exact command you would run a
           {
             t: 'So that extracting one device compromises that device only',
             ok: true,
-            why: 'Locks reduce the chance of extraction; per-device keys limit the damage when it happens anyway.',
+            why: `The two defences do different jobs. Locks reduce the chance of extraction. Per-device keys limit the damage when it happens anyway.`,
           },
           {
             t: 'Per-device keys make the firmware smaller, since no key table is needed',
-            why: 'They add provisioning work and storage. The benefit is in limiting the blast radius.',
+            why: `They cost you something: extra provisioning work and storage. What you get in return is a smaller blast radius.`,
           },
           {
             t: 'A shared key cannot be stored in flash without being encrypted',
-            why: 'It can be stored perfectly well, which is the problem: every unit then contains the secret for all of them.',
+            why: `It can be stored perfectly well, and that's the problem: every unit then contains the secret for all of them.`,
           },
         ],
       },
@@ -1124,15 +1134,15 @@ Now write the verification plan: for each row, the exact command you would run a
           {
             t: 'Confirmed a recovery or update path that does not need the debug port',
             ok: true,
-            why: 'One-way settings remove your own access too. If the remaining update path is broken, the board is permanently stuck.',
+            why: `One-way settings remove your own access too. If the update path that's left turns out to be broken, the board is permanently stuck.`,
           },
           {
             t: 'Saved the ELF and the map file, so the board can always be reprogrammed from them',
-            why: 'Keeping the ELF is good practice but does not restore access to a chip that can no longer be programmed.',
+            why: `Keeping the ELF is good practice, but files on your PC don't restore access to a chip that can no longer be programmed.`,
           },
           {
             t: 'Nothing: the setting can always be cleared again by a mass erase',
-            why: 'Whether mass erase is permitted is itself one of the settings, and eFuse-based locks cannot be cleared at all.',
+            why: `Whether mass erase is permitted is itself one of the settings. And eFuse-based locks can't be cleared at all.`,
           },
         ],
       },
@@ -1145,23 +1155,33 @@ Now write the verification plan: for each row, the exact command you would run a
     title: 'Reading a firmware image: triage, disassembly and Ghidra',
     minutes: 70,
     summary:
-      'Find the load address from the vector table, use strings and constants as landmarks, read short disassembly, and set up Ghidra for a raw image.',
+      'You work out the load address from the vector table, use strings and constants as landmarks, read short pieces of disassembly, and set up Ghidra for a raw image.',
     skills: ['dbg-fw-triage', 'dbg-disasm-read'],
     blocks: [
       `## What static analysis of a firmware image involves
 
-Static analysis is reading a firmware image without running it. A raw binary read from a device you own, whether 600 bytes or 600 kilobytes, has no symbols, no sections and no file name that helps. A disassembler pointed at it with default settings produces thousands of lines of nonsense, because it does not know the instruction set, where the image sits in memory, or where code ends and data begins.
+In the last lesson you read a raw binary off a device you own. Whether it's 600 bytes or 600 kilobytes, it has no symbols, no sections and no file name that helps. **Static analysis** is reading an image like that without running it.
 
-Reverse engineering firmware is mostly a matter of answering those three questions with evidence, then letting tools do the bulk work. This is also how you audit your own release: if you can find it this way, so can anyone.`,
-      `## Theory: triage before disassembly
+What happens if you point a disassembler at it with default settings? You get thousands of lines of nonsense. The disassembler is missing three facts: which instruction set the code uses, where the image sits in memory, and where code ends and data begins.
 
-### 1. What architecture?
+Reverse engineering firmware is mostly a matter of answering those three questions with evidence, and then letting the tools do the bulk work. This is also how you audit your own release: if you can find something this way, so can anyone.`,
+      `## Triage: what to find out before you disassemble
 
-Usually you know the chip. If not, the image tells you. A Cortex-M image starts with a vector table whose entries are small odd numbers in the flash range. An ESP32 application image starts with \`0xE9\`. Arm Thumb code is full of two-byte instructions whose high byte is often \`0x4x\`, \`0xBx\`, \`0xDx\` or \`0xFx\`; \`70 47\` (\`bx lr\`, the function return) is everywhere.
+**Triage** means a quick first sorting. Here it's the few checks that answer the three questions above, plus a fourth point about how the same skill applies to a live device.
+
+### 1. What architecture is it?
+
+Usually you know the chip. If you don't, the image tells you, because each kind of image has recognisable features:
+
+- A Cortex-M image starts with a vector table (we'll look at it next) whose entries are small odd numbers in the flash range.
+- An ESP32 application image starts with \`0xE9\`.
+- Arm Thumb code is full of two-byte instructions whose high byte is often \`0x4x\`, \`0xBx\`, \`0xDx\` or \`0xFx\`. The pair \`70 47\` (\`bx lr\`, the function return) is everywhere.
 
 ### 2. Where is it loaded? The Cortex-M vector table
 
-A Cortex-M image begins with a table of 32-bit little-endian words:
+A \`.bin\` carries no address, so you have to work out where it belongs. On a Cortex-M the image itself gives you the evidence, in its first few words.
+
+A Cortex-M image begins with the **vector table**, a table of 32-bit little-endian words that the core reads to find its starting stack pointer and its exception handlers:
 
 | Offset | Entry |
 |---|---|
@@ -1171,78 +1191,88 @@ A Cortex-M image begins with a table of 32-bit little-endian words:
 | 0x0C | HardFault handler |
 | … | Further exceptions, then one entry per interrupt |
 
-Three facts make this a powerful landmark:
+Three facts about this table make it a powerful landmark:
 
-- The **initial SP** points to the top of RAM, so it reveals the RAM base and often its size.
+- The **initial SP** (stack pointer) points to the top of RAM, so it reveals the RAM base and often the RAM size.
 - Every handler address is **odd**, because bit 0 marks Thumb code.
-- All handler addresses lie **inside the image**. Since the reset handler is typically one of the first functions, just after the table, \`reset vector − (small offset)\` rounded down gives the **load address**.
+- All handler addresses lie **inside the image**. The reset handler is typically one of the first functions, placed a little way past the table. So \`reset vector − (small offset)\`, rounded down, gives the **load address**.
 
-Unused entries all point to the same default handler, so a table full of one repeated value with a few different ones is normal.
+Don't be put off if most of the table is one value repeated. Unused entries all point to the same default handler, so a table full of one repeated value with a few different ones is normal.
 
 ### 3. Where does code end and data begin?
 
+Code and data sit side by side in the image, and nothing in a raw file marks the boundary. You find it from four kinds of evidence.
+
 - **Strings** mark \`.rodata\`.
-- **Literal pools**: Thumb code loads 32-bit constants from small tables placed after each function. Those words are data in the middle of code, and they are the addresses the function uses: peripheral registers, RAM variables, strings.
-- **Entropy**: code and text have visible structure. Compressed or encrypted regions look uniformly random. Long runs of \`0xFF\` are erased flash; runs of \`0x00\` are padding.
-- **Known constants**: cryptographic algorithms contain fixed tables. SHA-256's round constants start \`0x428A2F98, 0x71374491\`; AES has its S-box starting \`63 7C 77 7B\`; CRC-32 tables start \`00000000 77073096\`. Finding one tells you what the code nearby does without reading an instruction.
+- **Literal pools** are small tables of 32-bit constants that the compiler places after each Thumb function, for the function to load from. Those words are data in the middle of code. They're also useful to you, because they are the addresses the function uses: peripheral registers, RAM variables, strings.
+- **Entropy** is a measure of how random the bytes look. Code and text have visible structure. Compressed or encrypted regions look uniformly random. Long runs of \`0xFF\` are erased flash, and runs of \`0x00\` are padding.
+- **Known constants** identify algorithms. Cryptographic algorithms contain fixed tables: SHA-256's round constants start \`0x428A2F98, 0x71374491\`, AES has its S-box starting \`63 7C 77 7B\`, and CRC-32 tables start \`00000000 77073096\`. Finding one tells you what the code nearby does without your reading a single instruction.
 
-### 4. Memory inspection is the same activity
+### 4. Inspecting live memory is the same activity
 
-Inspecting a live device's memory with \`x/\` in GDB or \`mdw\` in OpenOCD, and inspecting a dump in a hex viewer, are one skill. The questions are identical: is this word a pointer into flash (code or constant), into RAM (variable), into the peripheral region (register), or just a number? A value such as \`0x20000418\` is almost certainly a RAM address on a Cortex-M; \`0x40001000\` a peripheral; \`0x08000131\` code (odd, in flash).`,
+You've inspected a live device's memory with \`x/\` in GDB or \`mdw\` in OpenOCD. Inspecting a dump in a hex viewer is the same skill.
+
+In both cases you ask the same question of each word. Is it a pointer into flash (code or a constant), into RAM (a variable), into the peripheral region (a register), or is it only a number?
+
+With practice you can tell from the value. On a Cortex-M, \`0x20000418\` is almost certainly a RAM address, \`0x40001000\` is a peripheral, and \`0x08000131\` is code (it's odd, and it's in flash).`,
       `## Worked example: the first sixteen bytes
 
-A dump from a Cortex-M0+ device begins:
+Let's see how much sixteen bytes can tell you. A dump from a Cortex-M0+ device begins:
 
 \`\`\`
 00000000: 00 10 00 20  41 20 00 08  81 20 00 08  83 20 00 08
 \`\`\`
 
-Read as little-endian words:
+Group the bytes in fours and read each group as a little-endian word, which means reversing its bytes:
 
-- \`0x20001000\`: initial SP. RAM is at \`0x2000_0000\` and the stack starts 4 kB above its base.
-- \`0x08002041\`: reset vector. Odd, so Thumb; the handler is at \`0x08002040\`.
-- \`0x08002081\`, \`0x08002083\`: NMI and HardFault handlers at \`0x08002080\` and \`0x08002082\`. Two bytes apart: each is a single 2-byte instruction, an infinite loop \`b .\` (\`fe e7\`).
+- \`0x20001000\` is the initial SP. So RAM is at \`0x2000_0000\`, and the stack starts 4 kB above its base.
+- \`0x08002041\` is the reset vector. It's odd, so it's Thumb code, and the handler itself is at \`0x08002040\`.
+- \`0x08002081\` and \`0x08002083\` are the NMI and HardFault vectors, with handlers at \`0x08002080\` and \`0x08002082\`. Those are two bytes apart, so each handler is a single 2-byte instruction: an infinite loop, \`b .\` (\`fe e7\`).
 
-The vector table of a Cortex-M0+ with 16 exception slots is 0x40 bytes. If the reset handler directly follows it, the image base is \`0x08002040 − 0x40 = 0x08002000\`.
+Now for the load address. The vector table of a Cortex-M0+ with 16 exception slots is 0x40 bytes long. If the reset handler directly follows the table, the handler is 0x40 bytes into the file, and the image base is \`0x08002040 − 0x40 = 0x08002000\`.
 
-That is not the start of flash on a part whose flash begins at \`0x0800_0000\`. The first \`0x2000\` bytes (8 KiB) belong to something else: a **bootloader**. You have learned the device's boot architecture from four words. The eCTF layouts are the same pattern: team firmware linked at \`0x1000_E000\` behind a bootloader at \`0x1000_0000\` (2024, 2025), or at \`0x0000_6000\` (2026).
+Look at that result. On a part whose flash begins at \`0x0800_0000\`, it isn't the start of flash. The first \`0x2000\` bytes (8 KiB) belong to something else: a **bootloader**. You've learned the device's boot architecture from four words.
 
-Check the hypothesis: with base \`0x08002000\`, every literal-pool pointer into flash should land on something sensible, such as the start of a string. If they land mid-string, the base is wrong.
+The eCTF layouts follow the same pattern: team firmware is linked at \`0x1000_E000\` behind a bootloader at \`0x1000_0000\` (2024, 2025), or at \`0x0000_6000\` (2026).
+
+A base worked out this way is a hypothesis, so check it. With base \`0x08002000\`, every literal-pool pointer into flash should land on something sensible, such as the start of a string. If the pointers land mid-string, the base is wrong.
 
 ### The triage order
 
-Do these in order on any raw image, and write each result down before the next:
+Here's the whole procedure as a checklist. Do these in order on any raw image, and write each result down before you start the next:
 
 1. **Size and shape.** How long is the file? Is the end padded with \`FF\` or \`00\`?
 2. **First 16 bytes as four little-endian words.** A RAM address followed by odd flash addresses is a Cortex-M vector table; \`E9\` is an ESP image; \`7F 45 4C 46\` is an ELF you were not expecting.
-3. **Initial SP** → RAM base and a lower bound on RAM size.
-4. **Reset vector** → clear bit 0, subtract its offset in the file → **load address**. Test it: every non-zero vector must fall inside \`base … base + file length\`.
+3. **Initial SP.** It gives you the RAM base and a lower bound on RAM size.
+4. **Reset vector.** Clear bit 0, then subtract the handler's offset in the file. The result is the **load address**. Test it: every non-zero vector must fall inside \`base … base + file length\`.
 5. **Does the base equal the start of flash?** If not, something else boots first.
-6. **Strings**, with offsets. Add the base to get the addresses that code will use to refer to them.
-7. **Constants and entropy**: known tables name the algorithms; high-entropy blocks are compressed or encrypted; flat runs are padding.
+6. **Strings**, with offsets. Add the base to each offset to get the address that code will use to refer to the string.
+7. **Constants and entropy.** Known tables name the algorithms, high-entropy blocks are compressed or encrypted, and flat runs are padding.
 8. Only now **disassemble**, starting from the reset handler and from the code that refers to the interesting strings.
 
-The inspector below gives you a different image from the worked example. Its base is not the one above: derive it.`,
+The inspector below gives you a different image from the worked example. Its base is not the one we found above, so you'll have to derive it.`,
       {
         t: 'widget',
         name: 'firmware-inspector',
         props: { image: 'lockbox' },
         caption:
-          'Do the triage on lockbox.bin in the order above: Vectors view for steps 2–5, Strings view for step 6. The tool checks your load address, the credential, and the memory address the credential lives at.',
+          'Do the triage on lockbox.bin in the order above. Use the Vectors view for steps 2 to 5 and the Strings view for step 6. The tool checks your load address, the credential, and the memory address the credential lives at.',
       },
       `## Reading disassembly
 
-You do not need to write assembly. You need to recognise a handful of shapes. Arguments arrive in \`r0\`–\`r3\` on Arm and \`a0\`–\`a7\` on RISC-V; the return value leaves in \`r0\` or \`a0\`.
+Triage tells you where to look. At some point you have to read the instructions themselves.
 
-### A register write
+You don't need to be able to write assembly for this. You need to recognise a handful of shapes. One piece of background first: arguments arrive in \`r0\` to \`r3\` on Arm and \`a0\` to \`a7\` on RISC-V, and the return value leaves in \`r0\` or \`a0\`.
 
-This listing is from the app's bundled Thumb image, built with clang from the C shown.`,
+### The first shape: a register write
+
+You've written lines like \`GPIO_OUT |= 1u << 5;\` many times. Here's what one looks like from the other side. This listing is from the app's bundled Thumb image, built with clang from the C shown.`,
       {
         t: 'code',
         lang: 'text',
         status: 'reviewed',
         caption:
-          'Thumb (Cortex-M0+) disassembly of led_on() from the bundled synthetic image. C source: void led_on(void) { GPIO_OUT |= 1u << 5; }',
+          'Thumb (Cortex-M0+) disassembly of led_on() from the bundled synthetic image. The C source is: void led_on(void) { GPIO_OUT |= 1u << 5; }',
         code: String.raw`0800011c  4802      ldr   r0, [pc, #0x8]   @ 0x8000128
 0800011e  6801      ldr   r1, [r0]
 08000120  2220      movs  r2, #0x20

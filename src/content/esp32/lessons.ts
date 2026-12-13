@@ -5573,26 +5573,32 @@ lessons.push({
   id: 'esp-l-debug',
   title: 'Serial debugging, panics and crash analysis',
   minutes: 45,
-  summary: 'Reading the boot log, decoding a Guru Meditation backtrace, and knowing why the chip last reset.',
+  summary: `You'll read the boot log, decode a Guru Meditation backtrace, and find out why the chip last reset.`,
   skills: ['esp-panic-decode', 'esp-logging'],
   blocks: [
     `## What a panic dump tells you
 
-When firmware crashes, the monitor fills with \`Guru Meditation Error\`, a table of registers and a line of hexadecimal pairs, and the board reboots. That dump is a precise bug report: it states which instruction failed, what address it touched, and the chain of calls that led there. Reading it takes five minutes to learn, and it should be decoded before any print statements are added. This lesson covers the serial log, the panic dump, the other fatal messages and the reset reason.`,
+When firmware crashes, the monitor fills with \`Guru Meditation Error\`, a table of registers and a line of hexadecimal pairs, and then the board reboots.
+
+That dump looks like noise, but it's a precise bug report. It states which instruction failed, what address it touched, and the chain of calls that led there. Reading it takes five minutes to learn, and you should decode it before you add any print statements.
+
+This lesson covers the serial log, the panic dump, the other fatal messages and the reset reason.`,
 
     `## The serial log, stage by stage
 
-Everything on the console comes from one of three stages, and knowing which stage printed the last line localises a failure:
+Everything on the console comes from one of three stages. If you know which stage printed the last line, you know roughly where a failure happened:
 
-1. **ROM.** First line after reset: the reset reason and boot mode, for example \`rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)\` on an ESP32. A boot value indicating download mode means a strapping pin was low.
-2. **Second-stage bootloader.** Lines tagged \`boot:\`: the partition table and the image being loaded.
-3. **Application.** ESP-IDF start-up lines, then your \`ESP_LOGx\` output.
+1. **ROM.** This prints the first line after reset: the reset reason and boot mode, for example \`rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)\` on an ESP32. A boot value indicating download mode means a strapping pin was low.
+2. **Second-stage bootloader.** These are the lines tagged \`boot:\`. They show the partition table and the image being loaded.
+3. **Application.** First come the ESP-IDF start-up lines, then your \`ESP_LOGx\` output.
 
-\`idf.py monitor\` is more than a terminal. It has the ELF file of your build, so it **decodes code addresses** it sees into function names and source lines, colours log levels, and can reset the chip (Ctrl-T Ctrl-R) or rebuild and flash the application (Ctrl-T Ctrl-A). Exit with Ctrl-]. If the output is unreadable garbage, the baud rate is wrong; if a crash decodes to nonsense, the monitor's ELF does not match the firmware on the chip.`,
+\`idf.py monitor\` is more than a terminal. It has the ELF file of your build, so it **decodes code addresses** it sees into function names and source lines. It also colours log levels, and it can reset the chip (Ctrl-T Ctrl-R) or rebuild and flash the application (Ctrl-T Ctrl-A). You exit with Ctrl-].
+
+Two symptoms are worth recognising. If the output is unreadable garbage, the baud rate is wrong. If a crash decodes to nonsense, the monitor's ELF doesn't match the firmware on the chip.`,
 
     `## Anatomy of a panic
 
-When the CPU hits a fault it cannot handle, ESP-IDF's panic handler prints the state and resets. On an Xtensa chip (ESP32, S3) it looks like this (illustrative values):`,
+When the CPU hits a fault it can't handle, ESP-IDF's panic handler prints the state and resets. On an Xtensa chip (ESP32, S3) the output looks like this (illustrative values):`,
 
     {
       t: 'ascii',
@@ -5604,15 +5610,17 @@ PC      : 0x400d5a3f  PS      : 0x00060630  A0      : 0x800d5b10  A1      : 0x3f
 EXCVADDR: 0x00000004  LBEG    : 0x00000000  LEND    : 0x00000000  LCOUNT  : 0x00000000
 
 Backtrace: 0x400d5a3c:0x3ffb4f50 0x400d5b0d:0x3ffb4f70 0x400d5c21:0x3ffb4f90 0x40088b11:0x3ffb4fb0`,
-      caption: 'An illustrative Xtensa panic. Four facts matter: the cause, PC, EXCVADDR and the backtrace.',
+      caption: `An illustrative Xtensa panic. Four facts in it matter: the cause, PC, EXCVADDR and the backtrace.`,
     },
 
-    `- **Cause** (in parentheses). \`LoadProhibited\` / \`StoreProhibited\`: a read or write through a bad pointer. \`InstrFetchProhibited\`: a jump to a bad address, typically a NULL or corrupted function pointer. \`IllegalInstruction\`: executing data, often after stack corruption. \`IntegerDivideByZero\`. On RISC-V chips (C3, C6) the names differ (\`Load access fault\`, \`Store access fault\`, \`Illegal instruction\`).
-- **PC**: the address of the failing instruction.
-- **EXCVADDR**: the data address that was accessed. A small value such as \`0x00000004\` is the signature of a **NULL pointer**: a field at offset 4 of a struct whose pointer is NULL.
-- **Backtrace**: pairs of \`PC:SP\`, innermost call first. The PCs are the call chain.
+    `Let's take those four facts one at a time:
 
-Use the memory map from the first lesson to sanity-check addresses: \`0x400Dxxxx\` and above is application code in flash, \`0x4008xxxx\` is IRAM, \`0x3FFBxxxx\` is data RAM. A PC that is not in a code region at all means the CPU jumped into the weeds.
+- **Cause** (in parentheses). \`LoadProhibited\` / \`StoreProhibited\` means a read or write through a bad pointer. \`InstrFetchProhibited\` means a jump to a bad address, typically through a NULL or corrupted function pointer. \`IllegalInstruction\` means the CPU executed data, often after stack corruption. There is also \`IntegerDivideByZero\`. On RISC-V chips (C3, C6) the names differ (\`Load access fault\`, \`Store access fault\`, \`Illegal instruction\`).
+- **PC** is the address of the failing instruction.
+- **EXCVADDR** is the data address that was accessed. A small value such as \`0x00000004\` is the signature of a **NULL pointer**: the code reached for a field at offset 4 of a struct whose pointer is NULL.
+- **Backtrace** is a list of \`PC:SP\` pairs, innermost call first. The PCs are the call chain.
+
+You can use the memory map from the first lesson to sanity-check the addresses. \`0x400Dxxxx\` and above is application code in flash, \`0x4008xxxx\` is IRAM, and \`0x3FFBxxxx\` is data RAM. A PC that isn't in a code region at all means the CPU jumped somewhere it should never have been.
 
 To turn the addresses into source lines, let the monitor do it, or run the toolchain's \`addr2line\` on the ELF by hand:
 
@@ -5620,17 +5628,21 @@ To turn the addresses into source lines, let the monitor do it, or run the toolc
 xtensa-esp32-elf-addr2line -pfiaC -e build/myapp.elf 0x400d5a3c 0x400d5b0d 0x400d5c21
 \`\`\`
 
-(For RISC-V targets the tool is \`riscv32-esp-elf-addr2line\`.) The output is a function name, file and line for each address. Read it innermost first: the first line is where it died, the following lines are who called it.
+(For RISC-V targets the tool is \`riscv32-esp-elf-addr2line\`.) The output is a function name, file and line for each address. Read it innermost first: the first line is where the program died, and the following lines are who called it.
 
-RISC-V chips do not print a \`Backtrace:\` line by default. They print the registers and a dump of stack memory, and \`idf.py monitor\` reconstructs the call chain from that using the ELF. Another reason to use the IDF monitor and not a plain terminal.`,
+RISC-V chips don't print a \`Backtrace:\` line by default. They print the registers and a dump of stack memory, and \`idf.py monitor\` reconstructs the call chain from that using the ELF. That's another reason to use the IDF monitor and not a plain terminal.`,
 
     {
       t: 'callout',
       kind: 'why',
-      md: `**Keep the ELF for every build you ship.** The \`.bin\` on the device has no symbols. The \`.elf\` from the *same build* is the only thing that maps addresses back to source. A crash log from the field is useless without it, and an ELF from a rebuild may not match. Archive \`build/<project>.elf\` alongside each released binary.`,
+      md: `**Keep the ELF for every build you ship.** The \`.bin\` on the device has no symbols. The \`.elf\` from the *same build* is the only thing that maps addresses back to source.
+
+A crash log from the field is useless without it, and an ELF from a rebuild may not match. So archive \`build/<project>.elf\` alongside each released binary.`,
     },
 
     `## Other fatal messages
+
+A panic isn't the only way firmware ends. You've met most of these messages in earlier lessons, and here they are in one place:
 
 | You see | Meaning |
 |---|---|
@@ -5641,18 +5653,24 @@ RISC-V chips do not print a \`Backtrace:\` line by default. They print the regis
 | \`Brownout detector was triggered\` | Supply voltage dipped |
 | \`Cache disabled but cached memory region accessed\` | An IRAM-registered ISR touched code or data in flash during a flash operation |
 
-**Core dumps.** For crashes you cannot watch, ESP-IDF can save the state of all tasks to a flash partition (or print it on the UART) at the moment of the panic. Enable it in menuconfig, add a \`coredump\` partition, and after the next crash run \`idf.py coredump-info\` for a summary of every task's backtrace, or \`idf.py coredump-debug\` to open it in GDB. It is the embedded equivalent of a post-mortem debugger session and is how field failures are diagnosed.`,
+**Core dumps.** Some crashes happen when you aren't watching. For those, ESP-IDF can save the state of all tasks to a flash partition (or print it on the UART) at the moment of the panic.
+
+To use it, enable it in menuconfig and add a \`coredump\` partition. After the next crash, run \`idf.py coredump-info\` for a summary of every task's backtrace, or \`idf.py coredump-debug\` to open the dump in GDB. It's the embedded equivalent of a post-mortem debugger session, and it's how field failures are diagnosed.`,
 
     {
       t: 'callout',
       kind: 'security',
-      md: `**Diagnostics are also disclosures.** A verbose log, a panic dump and a core dump reveal addresses, task names, sometimes buffer contents and keys. Useful to you, and to anyone else with a serial cable. For a product, decide deliberately what the console prints, and whether core dumps are stored encrypted. The security section returns to this.`,
+      md: `**Diagnostics are also disclosures.** A verbose log, a panic dump and a core dump reveal addresses, task names, and sometimes buffer contents and keys. That's useful to you, and equally useful to anyone else with a serial cable.
+
+For a product, decide deliberately what the console prints, and whether core dumps are stored encrypted. The security section returns to this.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Debugging by adding prints and reflashing, while ignoring the backtrace.** Each cycle costs minutes and the added logging changes timing and stack use, which can hide the very bug you are chasing. Decode the dump first. In most cases it names the exact line, and the question becomes "why was this pointer NULL", not "where does it crash".`,
+      md: `**Debugging by adding prints and reflashing, while ignoring the backtrace.** Each cycle costs minutes. The added logging also changes timing and stack use, which can hide the very bug you're chasing.
+
+Decode the dump first. In most cases it names the exact line. Then your question is "why was this pointer NULL", and you no longer need to ask "where does it crash".`,
     },
 
     {
@@ -5662,29 +5680,39 @@ RISC-V chips do not print a \`Backtrace:\` line by default. They print the regis
         {
           t: '`dispatch_command` called through a NULL function pointer',
           ok: true,
-          why: 'The CPU tried to fetch an instruction from address 0. The caller in the backtrace is the function that made the bad call.',
+          why: `The CPU tried to fetch an instruction from address 0. The caller in the backtrace is the function that made the bad call.`,
         },
         {
           t: '`dispatch_command` read a struct field through a NULL data pointer',
-          why: 'Reading data through a bad pointer is a load fault with a normal PC inside the function. Here the program counter itself is the bad address.',
+          why: `Reading data through a bad pointer is a load fault, with a normal PC inside the function. Here the program counter itself is the bad address.`,
         },
         {
           t: 'The flash chip is faulty and returned zeros for the code',
-          why: 'A flash fault would not produce a clean jump to exactly address zero from one particular function.',
+          why: `A flash fault wouldn't produce a clean jump to exactly address zero from one particular function.`,
         },
       ],
-      reveal: `\`InstrFetchProhibited\` with PC = 0 means the processor jumped to address 0 and could not fetch code there. The first backtrace entry is the bogus address; the second is the caller. Look in \`dispatch_command\` for a call through a table of function pointers or a callback field, and find which entry was never set. The defence is a check before the call: an unknown command should produce an error reply, not an indirect call.`,
+      reveal: `\`InstrFetchProhibited\` with PC = 0 means the processor jumped to address 0 and couldn't fetch code there. The first backtrace entry is the bogus address, and the second is the caller.
+
+So look in \`dispatch_command\` for a call through a table of function pointers or a callback field, and find which entry was never set.
+
+The defence is a check before the call. An unknown command should produce an error reply, and it should never reach an indirect call.`,
     },
 
     {
       t: 'exercise',
       prompt: `Using the ESP32 memory map (DRAM \`0x3FFAE000–0x40000000\`, IRAM \`0x40080000–0x400AA000\`, IROM \`0x400D0000–0x40400000\`), interpret this illustrative panic: cause \`StoreProhibited\`, \`PC: 0x400d2b14\`, \`EXCVADDR: 0x00000010\`. Which region was executing, what kind of bug is it, and what is the single most likely mistake in the source? Answer the bug type in two words.`,
       hints: [
-        `Place the PC in a region first. Is this application code, RAM code, or not code at all?`,
+        `Start by placing the PC in a region. Is this application code, RAM code, or not code at all?`,
         `\`StoreProhibited\` is a failed **write**. Look at the address being written: is \`0x10\` a plausible address for a variable?`,
-        `A write to a small offset from zero is a write to a field of a struct through a pointer whose value is zero.`,
+        `A write to a small offset from zero is a write to a field of a struct, through a pointer whose value is zero.`,
       ],
-      solution: `The PC is in **IROM**: ordinary application code in flash, so the program counter is sane and the fault is in what that instruction did. It attempted to **write** to address \`0x10\`, which is not RAM. That is a **NULL pointer** dereference: something like \`cfg->timeout = 5;\` where \`timeout\` is 16 bytes into the struct and \`cfg\` is NULL. The usual origins are an allocation or handle-creation call whose failure was not checked, or a handle used before initialisation (a queue or driver handle that is still NULL because the init order is wrong). Decode \`0x400d2b14\` with addr2line to get the line, then ask where that pointer was supposed to be set.`,
+      solution: `Start with the PC. It's in **IROM**, which is ordinary application code in flash. So the program counter is sane, and the fault is in what that instruction did.
+
+What it did was attempt to **write** to address \`0x10\`, which isn't RAM. That's a **NULL pointer** dereference: something like \`cfg->timeout = 5;\` where \`timeout\` is 16 bytes into the struct and \`cfg\` is NULL.
+
+There are two usual origins. One is an allocation or handle-creation call whose failure wasn't checked. The other is a handle used before initialisation (a queue or driver handle that is still NULL because the init order is wrong).
+
+Decode \`0x400d2b14\` with addr2line to get the line, then ask where that pointer was supposed to be set.`,
       answer: {
         type: 'text',
         accept: ['null\\s*-?\\s*pointer', 'null\\s+deref', 'nullptr'],
@@ -5721,19 +5749,29 @@ void job_finish(int id)
       hints: [
         `EXCVADDR is the address the instruction tried to read. Which field of \`job_t\` sits 8 bytes from the start?`,
         `The address is the pointer's value plus the field's offset. If the sum is 8 and the offset is 8, what was the pointer?`,
-        `For part (b) use the same sum with the offset of \`timeout_ms\`.`,
+        `For part (b), use the same sum with the offset of \`timeout_ms\`.`,
       ],
-      solution: `(a) \`j\` was NULL: \`find_job\` found no job with that id and returned NULL, and \`job_finish\` used the result unchecked. The CPU faulted while **loading** the function pointer \`on_done\` from address 0 + 8. It never got as far as calling it, which is why the cause is \`LoadProhibited\` and the PC is still inside \`job_finish\`. (Had \`j\` been valid and \`on_done\` itself NULL, you would see \`InstrFetchProhibited\` with PC = 0, as in the prediction above.)
+      solution: `(a) \`j\` was NULL. \`find_job\` found no job with that id and returned NULL, and \`job_finish\` used the result unchecked.
+
+Notice where the CPU faulted. It was **loading** the function pointer \`on_done\` from address 0 + 8, and it never got as far as calling it. That's why the cause is \`LoadProhibited\` and the PC is still inside \`job_finish\`. (Had \`j\` been valid and \`on_done\` itself NULL, you would see \`InstrFetchProhibited\` with PC = 0, as in the prediction above.)
 
 (b) \`timeout_ms\` is at offset 4, so the failed write is to address **4** (\`0x00000004\`).
 
-The repair is in the caller: \`if (j == NULL) { /* unknown id: report it */ return; }\`. The offset in EXCVADDR tells you which field, and therefore which line, even when two dereferences share a function.`,
+The repair is in the caller: \`if (j == NULL) { /* unknown id: report it */ return; }\`. The offset in EXCVADDR tells you which field was touched, and therefore which line, even when two dereferences share a function.`,
       answer: { type: 'number', value: 4, tol: 0 },
     },
 
-    `## Harder: a crash you plant yourself
+    `## A harder task: plant a crash yourself
 
-In any working project, add a function that writes through a NULL struct pointer, call it three levels deep from a task you created, and trigger it from a button or after ten seconds. Before running it, write down what you expect: the cause, the approximate EXCVADDR (compute the field offset), the order of functions in the backtrace, and the reset reason reported at the next boot. Then flash, capture the dump, decode it with \`addr2line\` by hand without the monitor's help, and compare each prediction with what you see. Repeat with a 2 kB local array in a task with a 2048-byte stack and predict which message appears instead. Planting known faults is how you learn to trust, and to read, the tools before a real crash arrives.`,
+In any working project, add a function that writes through a NULL struct pointer. Call it three levels deep from a task you created, and trigger it from a button or after ten seconds.
+
+Before you run it, write down what you expect: the cause, the approximate EXCVADDR (compute the field offset), the order of functions in the backtrace, and the reset reason reported at the next boot.
+
+Then flash it and capture the dump. Decode it with \`addr2line\` by hand, without the monitor's help, and compare each prediction with what you see.
+
+Repeat with a 2 kB local array in a task with a 2048-byte stack, and predict which message appears this time.
+
+Planting known faults is how you learn to read the tools, and to trust them, before a real crash arrives.`,
 
     {
       t: 'refs',
@@ -5765,15 +5803,15 @@ In any working project, add a function that writes through a NULL struct pointer
         {
           t: 'Reading a struct field through a NULL pointer',
           ok: true,
-          why: 'A read from an address a few bytes above zero is a field offset added to a pointer whose value is zero.',
+          why: `A read from an address a few bytes above zero is a field offset added to a pointer whose value is zero.`,
         },
         {
           t: 'A stack overflow in the running task',
-          why: 'ESP-IDF reports a detected stack overflow with its own message naming the task. A tiny fault address points at a zero-valued pointer.',
+          why: `ESP-IDF reports a detected stack overflow with its own message, naming the task. This dump has a different cause and a tiny fault address.`,
         },
         {
           t: 'A wrong baud rate corrupting received data',
-          why: 'A baud mismatch garbles the text you see but cannot cause a CPU exception.',
+          why: `A baud mismatch garbles the text you see, but it can't cause a CPU exception.`,
         },
       ],
     },
@@ -5784,15 +5822,15 @@ In any working project, add a function that writes through a NULL struct pointer
         {
           t: "Only that ELF maps the dump's addresses to the right functions and lines",
           ok: true,
-          why: 'Any change in code or compiler options moves functions, so a different build decodes the same addresses to the wrong places.',
+          why: `Any change in code or compiler options moves functions, so a different build decodes the same addresses to the wrong places.`,
         },
         {
           t: "The ELF file contains the device's log history up to the moment of the crash",
-          why: 'The ELF is a build product on the PC. It holds code, data and symbols, not anything recorded at run time.',
+          why: `The ELF is a build product on the PC. It holds code, data and symbols, and nothing recorded at run time.`,
         },
         {
           t: 'The device cannot boot again until the matching ELF is flashed',
-          why: 'Only the binary images are flashed. The ELF never leaves the development machine.',
+          why: `Only the binary images are flashed. The ELF never leaves the development machine.`,
         },
       ],
     },
@@ -5803,15 +5841,15 @@ In any working project, add a function that writes through a NULL struct pointer
         {
           t: 'A call on line 42 returned an error and the macro aborted',
           ok: true,
-          why: 'This is a software-initiated stop with the cause, file and line already printed. Look at what line 42 called and why it could fail.',
+          why: `This is a stop that the software started, with the cause, file and line already printed. Look at what line 42 called and why that call could fail.`,
         },
         {
           t: 'The CPU hit an illegal instruction while executing line 42 of main.c',
-          why: 'An illegal instruction is a hardware exception with its own panic cause. Here the program chose to stop.',
+          why: `An illegal instruction is a hardware exception with its own panic cause. Here the program chose to stop.`,
         },
         {
           t: 'The flash is corrupted near address 0x105, where the item should be',
-          why: '0x105 is the numeric error code, not an address in memory or flash.',
+          why: `0x105 is the numeric error code. It isn't an address in memory or flash.`,
         },
       ],
     },
@@ -5822,15 +5860,15 @@ In any working project, add a function that writes through a NULL struct pointer
         {
           t: 'That the monitor baud rate matches the console baud rate',
           ok: true,
-          why: 'Consistent garbage from the first character is the signature of a bit-time mismatch.',
+          why: `Consistent garbage from the first character is the signature of a bit-time mismatch.`,
         },
         {
           t: 'That the partition table offset matches the bootloader',
-          why: 'A bad partition table produces readable error text from the bootloader, not unreadable bytes.',
+          why: `A bad partition table produces readable error text from the bootloader. Here not even the first line is readable.`,
         },
         {
           t: 'That every task stack is large enough for logging',
-          why: 'Stack problems appear later, during application execution, and are reported in readable text.',
+          why: `Stack problems appear later, while the application runs, and they're reported in readable text.`,
         },
       ],
     },
@@ -5841,15 +5879,15 @@ In any working project, add a function that writes through a NULL struct pointer
         {
           t: 'Use `idf.py monitor`, which rebuilds it from the stack dump and the ELF',
           ok: true,
-          why: 'RISC-V targets print registers and stack memory by default; the IDF monitor does the unwinding on the host.',
+          why: `RISC-V targets print registers and stack memory by default, and the IDF monitor does the unwinding on the host.`,
         },
         {
           t: 'It is impossible, because RISC-V chips keep no return addresses on the stack',
-          why: 'The information is in the stack dump. It needs host-side processing, which the IDF tooling provides.',
+          why: `The return addresses are there, in the stack dump. They need processing on the host before you can read them as a call chain.`,
         },
         {
           t: 'Switch the project to the Xtensa toolchain, which emits a backtrace',
-          why: 'The toolchain must match the CPU in the chip. A C3 cannot run Xtensa code.',
+          why: `The toolchain must match the CPU in the chip. A C3 can't run Xtensa code.`,
         },
       ],
     },

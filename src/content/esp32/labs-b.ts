@@ -381,7 +381,7 @@ Plug in USB so the board supplies 3.3 V.`,
             },
           ],
           reveal:
-            "Whatever you see, write it down, then power-cycle twice and compare. An undefined power-up state is a design problem, and when the outputs drive something that matters you solve it in hardware: a pull-up on OE that the firmware later overrides.",
+            'Whatever you see, write it down, then power-cycle twice and compare. An undefined power-up state is a design problem, and when the outputs drive something that matters you solve it in hardware: a pull-up on OE that the firmware later overrides.',
         },
       ],
     },
@@ -402,7 +402,7 @@ You can answer that on your PC. The model below is the chip reduced to two bytes
             },
             {
               t: 'D7 on QH',
-              why: "That would be true if bit 0 were sent first, because the seven bits that follow would push it along. Here the order is MSB first, so work out which bit enters last.",
+              why: 'That would be true if bit 0 were sent first, because the seven bits that follow would push it along. Here the order is MSB first, so work out which bit enters last.',
             },
             {
               t: 'None until a second byte is sent',
@@ -759,7 +759,7 @@ The capture gave it away: one clock pulse per transaction, where a byte needs ei
           hints: [
             'The clock idles high. That alone tells you CPOL.',
             'With CPOL = 1, the first edge after CS falls is a falling edge. So is the sampling edge the first one or the second?',
-            "In the wrong mode, when does the controller change MOSI, compared with the edge the peripheral samples on?",
+            'In the wrong mode, when does the controller change MOSI, compared with the edge the peripheral samples on?',
           ],
           answer: {
             type: 'text',
@@ -903,8 +903,7 @@ So when the capture is right and the LEDs are wrong, move the probes to the 74HC
     },
     {
       symptom: '`spi_bus_initialize` returns `ESP_ERR_INVALID_STATE`',
-      cause:
-        'The host has already been initialised, either by your own code running twice or by another component.',
+      cause: 'The host has already been initialised, either by your own code running twice or by another component.',
       fix: 'Initialise the bus once at start-up, and add devices to it as you need them.',
     },
     {
@@ -944,7 +943,7 @@ There's no solution given for this one. Your evidence is the passing model test,
         },
         {
           t: 'Mode 2',
-          why: "Mode 2 does sample on a falling edge, but its clock idles high. For this part, that would put the edge count after CS falls off by one edge.",
+          why: 'Mode 2 does sample on a falling edge, but its clock idles high. For this part, that would put the edge count after CS falls off by one edge.',
         },
         {
           t: 'Mode 3',
@@ -1006,11 +1005,11 @@ There's no solution given for this one. Your evidence is the passing model test,
         },
         {
           t: 'The sensor acknowledged the write, as every SPI peripheral must',
-          why: "An acknowledge bit is a feature of I2C. SPI has no line a peripheral could use to signal that it received something.",
+          why: 'An acknowledge bit is a feature of I2C. SPI has no line a peripheral could use to signal that it received something.',
         },
         {
           t: 'The sensor is present, because otherwise the transfer would time out',
-          why: "A time-out needs something to wait for. At no point in an SPI transfer does the controller wait for the peripheral.",
+          why: 'A time-out needs something to wait for. At no point in an SPI transfer does the controller wait for the peripheral.',
         },
       ],
     },
@@ -1975,14 +1974,12 @@ For \`0xA5\` (1010 0101) the line shows: start 0, then 1 0 1 0 0 1 0 1, then sto
     },
     {
       symptom: 'Boot log or strange characters appear on the link',
-      cause:
-        'The link has been put on the UART0 pins, which also carry the ROM boot messages and the application log.',
+      cause: 'The link has been put on the UART0 pins, which also carry the ROM boot messages and the application log.',
       fix: 'Use UART1 on remapped pins as shown, and keep UART0 for the console.',
     },
     {
       symptom: 'Board resets with a panic mentioning the flash, or will not boot, after `uart_driver_install`',
-      cause:
-        "UART1 has been left on its default pins. On the original ESP32 those are wired to the module's flash.",
+      cause: "UART1 has been left on its default pins. On the original ESP32 those are wired to the module's flash.",
       fix: 'Call `uart_set_pin` with free GPIOs before you use the port.',
     },
     {
@@ -2196,7 +2193,7 @@ const p8: Lab = {
     'Write Wi-Fi and IP event handlers that never block, and make the device reconnect with exponential backoff.',
     'Serve a JSON endpoint and a small page with `esp_http_server`.',
     "Use Kconfig to keep credentials out of the repository, and explain what that protects and what it doesn't.",
-    "Make an HTTPS request that verifies the server certificate, and explain what you lose if verification is turned off.",
+    'Make an HTTPS request that verifies the server certificate, and explain what you lose if verification is turned off.',
     'Build bounded strings safely, and treat every length that reaches a send call as a security boundary.',
   ],
   hardware: [
@@ -3190,7 +3187,7 @@ const p9: Lab = {
   objectives: [
     'Decide how to divide work into tasks, and assign priorities from deadlines, not from importance.',
     'Pass data between tasks by value through a queue, and explain why that removes most sharing problems.',
-    "Signal a task from an interrupt with the `FromISR` API, and explain why you must not use the ordinary API there.",
+    'Signal a task from an interrupt with the `FromISR` API, and explain why you must not use the ordinary API there.',
     'Protect a shared structure with a mutex, keep the locked region short, and say what priority inheritance does.',
     "Measure each task's stack headroom, and size the stacks from those measurements.",
     'Use the task watchdog to turn a silent hang into a reset you can diagnose.',
@@ -3903,8 +3900,7 @@ Testing isn't enough by itself, so reason about it as well. For every variable t
     },
     {
       symptom: 'ADC reading is noisy or stuck at 0 or 4095',
-      cause:
-        "The wiper isn't connected, both ends of the pot are on the same rail, or the pin isn't on ADC1.",
+      cause: "The wiper isn't connected, both ends of the pot are on the same rail, or the pin isn't on ADC1.",
       fix: 'Measure the wiper voltage with a multimeter. Confirm the channel-to-GPIO mapping for your chip.',
     },
     {
@@ -4557,7 +4553,7 @@ bool alarm_buzzer_on(alarm_state_t st) { return st == AL_ALARM; }`,
             },
             {
               lines: '24',
-              md: "A sensor error leads to FAULT from any state. Because the check comes before the `switch`, no state can forget to handle it.",
+              md: 'A sensor error leads to FAULT from any state. Because the check comes before the `switch`, no state can forget to handle it.',
             },
             {
               lines: '31-34',
@@ -5261,7 +5257,7 @@ There's no solution given for this one. What you hand in is the updated design d
         },
         {
           t: 'NVS returns random data on every read unless the values are validated first',
-          why: "NVS returns what was stored. The danger is that what was stored may not be what the current firmware expects.",
+          why: 'NVS returns what was stored. The danger is that what was stored may not be what the current firmware expects.',
         },
         {
           t: 'Validation is needed only if NVS encryption is enabled, to detect a wrong key',
@@ -5295,91 +5291,91 @@ There's no solution given for this one. What you hand in is the updated design d
 const glossary: GlossaryTerm[] = [
   {
     term: 'SPI mode',
-    def: 'One of four combinations of clock polarity (CPOL, the level SCLK rests at) and clock phase (CPHA, whether data is sampled on the first or second edge). Controller and peripheral must use a mode in which data changes on the edge opposite to the one it is sampled on.',
+    def: 'One of four combinations of two settings. Clock polarity (CPOL) is the level SCLK rests at, and clock phase (CPHA) is whether data is sampled on the first or the second edge. The controller and the peripheral must use a mode in which data changes on the edge opposite to the one it is sampled on.',
   },
   {
     term: 'Chip select',
-    def: 'The active-low line (CS, also SS or nCS) with which an SPI controller selects one peripheral and marks the start and end of a transaction.',
+    def: 'The active-low line (CS, also written SS or nCS) that an SPI controller uses to select one peripheral. It also marks the start and the end of a transaction.',
   },
   {
     term: 'Shift register',
-    def: 'A chain of flip-flops that moves each stored bit one stage along on every clock edge. A serial-in, parallel-out part such as the 74HC595 turns a serial bit stream into several output pins.',
+    def: 'A chain of flip-flops that moves each stored bit one stage along on every clock edge. A serial-in, parallel-out part such as the 74HC595 takes a serial bit stream and turns it into several output pins.',
   },
   {
     term: 'JEDEC ID',
-    def: 'Three bytes (manufacturer, memory type, capacity) that an SPI NOR flash chip returns in response to command `0x9F`. Reading it is a standard first test of an SPI bus, because the expected value is in the datasheet.',
+    def: 'Three bytes (manufacturer, memory type, capacity) that an SPI NOR flash chip returns when you send it command `0x9F`. Reading the ID is a standard first test of an SPI bus, because the datasheet tells you the value to expect.',
   },
   {
     term: 'Loopback test',
-    def: 'Connecting a transmitter to its own receiver so that one device can verify its configuration and pins without a second device.',
+    def: 'A test in which you connect a transmitter to its own receiver, so that one device can verify its configuration and its pins without needing a second device.',
   },
   {
     term: 'Framing',
-    def: 'The rules that divide a stream of bytes into messages: typically a start marker, a length, the payload and a check value.',
+    def: 'The rules that divide a stream of bytes into separate messages. A frame typically has a start marker, a length, the payload and a check value.',
   },
   {
     term: 'CRC',
-    def: 'Cyclic redundancy check. The remainder of dividing a message, treated as a binary polynomial, by a fixed generator polynomial. It detects accidental corruption very well and offers no protection against deliberate forgery, since it uses no secret.',
+    def: 'Cyclic redundancy check. You treat the message as a binary polynomial, divide it by a fixed generator polynomial, and keep the remainder. A CRC detects accidental corruption very well. It offers no protection against deliberate forgery, since it uses no secret.',
   },
   {
     term: 'Logic-level compatibility',
-    def: "Whether one part's output voltages are valid inputs for another: output-high above the receiver's VIH, output-low below its VIL, and nothing above the receiver's absolute maximum input voltage.",
+    def: "Whether one part's output voltages are valid inputs for another part. The output-high level must be above the receiver's VIH, the output-low level must be below its VIL, and nothing may exceed the receiver's absolute maximum input voltage.",
   },
   {
     term: 'Station mode',
-    def: 'The Wi-Fi role in which a device joins an existing access point as a client, as opposed to acting as an access point itself.',
+    def: 'The Wi-Fi role in which a device joins an existing access point as a client. The other role is acting as an access point itself.',
   },
   {
     term: 'Event loop',
-    def: 'In ESP-IDF, a queue plus a task that delivers posted events to registered handler functions one at a time. A handler that blocks delays every other event on that loop.',
+    def: 'In ESP-IDF, a queue plus a task that delivers posted events to registered handler functions, one at a time. If a handler blocks, it delays every other event on that loop.',
   },
   {
     term: 'Exponential backoff',
-    def: 'Doubling the wait between retries after each failure, up to a cap, so that short faults recover quickly and long ones cause little load.',
+    def: 'Doubling the wait between retries after each failure, up to a cap. Short faults then recover quickly, and long ones cause little load.',
   },
   {
     term: 'Certificate verification',
-    def: "The TLS client's check that the server's certificate chains to a trusted root, names the intended host and is backed by the matching private key. Without it, TLS encrypts the connection to whoever answers.",
+    def: "The TLS client's check that the server's certificate chains to a trusted root, names the intended host and is backed by the matching private key. Without this check, TLS still encrypts the connection, but to whoever answers.",
   },
   {
     term: 'Kconfig',
-    def: 'The configuration system used by ESP-IDF. Options declared in `Kconfig` files are set with `idf.py menuconfig`, stored in `sdkconfig` and exposed to C code as `CONFIG_…` macros.',
+    def: 'The configuration system used by ESP-IDF. Options are declared in `Kconfig` files. You set them with `idf.py menuconfig`, they are stored in `sdkconfig`, and your C code sees them as `CONFIG_…` macros.',
   },
   {
     term: 'Binary semaphore',
-    def: 'An RTOS object with two states, available or not, used to signal that an event happened. It has no owner, so an interrupt may give it; it is not suitable for protecting data.',
+    def: "An RTOS object with two states, available or not, used to signal that an event happened. It has no owner, so an interrupt may give it. For the same reason, it isn't suitable for protecting data.",
   },
   {
     term: 'Mutex',
-    def: 'An RTOS lock with an owner, used to ensure that only one task at a time uses a resource. FreeRTOS mutexes apply priority inheritance to the holder.',
+    def: 'An RTOS lock with an owner. You use it to make sure that only one task at a time uses a resource. FreeRTOS mutexes apply priority inheritance to the holder.',
   },
   {
     term: 'Priority inheritance',
-    def: "Temporarily raising a mutex holder's priority to that of the highest-priority task waiting for the mutex, which bounds how long that task can be kept waiting.",
+    def: "Temporarily raising a mutex holder's priority to that of the highest-priority task waiting for the mutex. This puts a bound on how long that task can be kept waiting.",
   },
   {
     term: 'Stack high-water mark',
-    def: 'The smallest amount of free stack a task has had since it started, as recorded by the kernel. In ESP-IDF it is reported in bytes.',
+    def: 'The smallest amount of free stack that a task has had since it started, as recorded by the kernel. In ESP-IDF, the figure is reported in bytes.',
   },
   {
     term: 'Task watchdog',
-    def: 'An ESP-IDF timer that subscribed tasks must reset periodically. A task that fails to do so is reported by name, and the chip can be made to reset.',
+    def: 'An ESP-IDF timer that subscribed tasks must reset periodically. If a task fails to reset it, that task is reported by name, and the chip can be made to reset.',
   },
   {
     term: 'Deadlock',
-    def: 'A state in which two or more tasks each wait for a resource another of them holds, so none can proceed. Taking locks in one fixed global order prevents it.',
+    def: 'A state in which two or more tasks each wait for a resource that another of them holds, so none of them can proceed. You prevent it by taking locks in one fixed global order.',
   },
   {
     term: 'Hysteresis',
-    def: 'Using different thresholds for switching on and switching off, so that noise smaller than the gap cannot cause repeated transitions.',
+    def: "Using one threshold for switching on and a different one for switching off, so that noise smaller than the gap between them can't cause repeated transitions.",
   },
   {
     term: 'Pin budget',
-    def: "A table assigning every signal of a design to a pin, checked against the chip's restrictions (strapping pins, flash pins, input-only pins, peripheral conflicts) before any hardware is built.",
+    def: "A table that assigns every signal of a design to a pin. You check it against the chip's restrictions (strapping pins, flash pins, input-only pins, peripheral conflicts) before any hardware is built.",
   },
   {
     term: 'NVS',
-    def: "Non-volatile storage: ESP-IDF's key–value store kept in a flash partition. It survives resets and power loss, is wear-levelled, and is readable by anyone with the device unless encryption is enabled.",
+    def: "Non-volatile storage. This is ESP-IDF's key-value store, kept in a flash partition. It survives resets and power loss, and it is wear-levelled. Anyone who has the device can read it unless encryption is enabled.",
   },
 ];
 
@@ -5421,8 +5417,7 @@ const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Device never rejoins Wi-Fi after the access point restarts',
     area: 'Wi-Fi',
-    causes:
-      "The disconnected event isn't handled, the handler blocks the event loop, or a retry timer isn't re-armed.",
+    causes: "The disconnected event isn't handled, the handler blocks the event loop, or a retry timer isn't re-armed.",
     fix: 'Handle `WIFI_EVENT_STA_DISCONNECTED` by scheduling `esp_wifi_connect()` with backoff from a timer. Then test it with a deliberate outage.',
   },
   {

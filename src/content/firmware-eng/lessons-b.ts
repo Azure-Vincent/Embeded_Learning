@@ -692,26 +692,28 @@ bool uart0_read_byte(uint8_t *out)
       explain: [
         {
           lines: '5',
-          md: 'An overrun means bytes were lost *in the hardware*, before the ISR ran. Counting it separately from FIFO drops tells you which of two different problems you have: interrupts masked too long, or the main loop too slow.',
+          md: 'An overrun means bytes were lost *in the hardware*, before the ISR ran. It is counted separately from FIFO drops because the two counts point at different problems. Overruns mean interrupts were masked for too long. FIFO drops mean the main loop is too slow.',
         },
         {
           lines: '6-9',
-          md: 'Drain in a loop: several bytes may be waiting, and leaving one behind can mean no further interrupt on some UARTs.',
+          md: 'The ISR drains in a loop because several bytes may be waiting. On some UARTs, leaving one behind can mean you get no further interrupt.',
         },
       ],
     },
 
-    `### The five rules
+    `### Five rules for a driver you can trust
 
-**1. Every function that can fail returns a status, and callers check it.** \`void\` is for functions that cannot fail. If \`init\` can fail (device absent, wrong ID), it returns a status.
+Go back to the logger that hung in an endless loop. These five rules are what would have prevented it, along with its close relatives.
 
-**2. Every wait has a timeout.** No \`while (!flag) {}\` without a second exit. This applies to polling loops, to waiting for an interrupt-set flag, and to RTOS calls (\`portMAX_DELAY\` is a hang with a nicer name).
+**1. Every function that can fail returns a status, and callers check it.** \`void\` is for functions that can't fail. If \`init\` can fail (device absent, wrong ID), it returns a status.
 
-**3. Outputs are untouched on failure.** If \`adc_read\` fails, \`*out\` keeps its old value. Half-written results get used.
+**2. Every wait has a timeout.** No \`while (!flag) {}\` without a second exit. This applies to polling loops, to waiting for a flag that an interrupt sets, and to RTOS calls (\`portMAX_DELAY\` is a hang with a nicer name).
 
-**4. State the reentrancy rule.** For each function, say whether it may be called from an ISR, from several tasks, or only from one context, and enforce what you can (a busy flag, a mutex).
+**3. Outputs are untouched on failure.** If \`adc_read\` fails, \`*out\` keeps its old value. The reason is that half-written results get used.
 
-**5. Validate what comes from outside**: arguments from callers, lengths and IDs from devices. A device on a bus is outside.`,
+**4. State the reentrancy rule.** For each function, say whether it may be called from an ISR, from several tasks, or only from one context. Then enforce what you can, with a busy flag or a mutex.
+
+**5. Validate what comes from outside.** That means arguments from callers, and lengths and IDs from devices. A device on a bus counts as outside.`,
     { t: 'widget', name: 'c-lab', props: clTimeout },
     {
       t: 'predict',

@@ -422,11 +422,11 @@ The loader is the code that reads an image and acts on it. A sound image format 
 | Payload length, load address, entry point | The loader uses these to copy and jump |
 | Payload | The code |
 
-Checks happen in a fixed order, cheapest and safest first:
+That covers what is signed. The order of the checks matters as much. They happen in a fixed order, cheapest and safest first:
 
-1. Parse the header with strict bounds checks. Nothing is trusted, and nothing is acted on.
+1. Parse the header with strict bounds checks. At this point nothing is trusted, and nothing is acted on.
 2. Verify the signature over header and payload.
-3. Only now read header fields as facts: compare product ID, compare the security version with the floor.
+3. Only now read header fields as facts: compare the product ID, and compare the security version with the floor (the minimum version the device accepts, which we'll get to shortly).
 4. Mark the slot as a candidate. The bootloader verifies it again at boot, because flash can be changed between download and reset.`,
 
     {
@@ -439,27 +439,27 @@ Checks happen in a fixed order, cheapest and safest first:
       explain: [
         {
           lines: '25-29',
-          md: "Fields are assembled byte by byte. Casting the buffer to a struct pointer would depend on the buffer's alignment and the CPU's byte order, and on some cores an unaligned 32-bit load faults.",
+          md: "The fields are assembled byte by byte. You might be tempted to cast the buffer to a struct pointer instead. That would depend on the buffer's alignment and the CPU's byte order, and on some cores an unaligned 32-bit load faults.",
         },
         {
           lines: '39',
-          md: 'The first check is that the header itself is present. Until this passes, no byte of the buffer is read.',
+          md: 'The first check is that the header itself is present. Until this passes, the code reads no byte of the buffer.',
         },
         {
           lines: '48',
-          md: 'Unknown flag bits are rejected, not ignored. A parser that ignores what it does not understand lets a future or hostile image mean something different to different versions of the code.',
+          md: 'Unknown flag bits are rejected. They are not ignored. A parser that ignores what it does not understand lets a future or hostile image mean something different to different versions of the code.',
         },
         {
           lines: '50-54',
-          md: 'The untrusted `payload_len` stands alone on one side of the comparison and the trusted limit is computed on the other. The tempting form `16 + payload_len + 64 <= SLOT_SIZE` wraps to a small number for `payload_len` near `0xFFFFFFFF`, and the check passes.',
+          md: 'Look at how the comparison is arranged. The untrusted `payload_len` stands alone on one side, and the trusted limit is computed on the other. The tempting form `16 + payload_len + 64 <= SLOT_SIZE` wraps to a small number when `payload_len` is near `0xFFFFFFFF`, and then the check passes.',
         },
         {
           lines: '55',
-          md: 'A second, separate question: are that many bytes actually in the buffer? `avail - IMG_HEADER_LEN` cannot wrap because line 39 already established `avail >= IMG_HEADER_LEN`.',
+          md: 'This is a second, separate question: are that many bytes really in the buffer? `avail - IMG_HEADER_LEN` cannot wrap, because line 39 already established `avail >= IMG_HEADER_LEN`.',
         },
         {
           lines: '57-58',
-          md: 'Outputs are written only on success, so a caller that forgets to check the return value does not get half-filled data that looks plausible.',
+          md: 'The outputs are written only on success. So a caller that forgets to check the return value does not get half-filled data that looks plausible.',
         },
       ],
     },

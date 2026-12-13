@@ -99,13 +99,13 @@ bool rb_get(uint8_t *b)
     rbMain,
   tests: [{ name: 'fill, drain, wrap', stdout: 'accepted=7\nabc\ndefgXYZ\nempty=1 b=?\nhead=2 tail=2\n' }],
   hints: [
-    'Empty is `head == tail`. If "full" were also `head == tail` you could not tell them apart, which is why one slot is sacrificed.',
-    'Full means: *if I advanced head by one, it would equal tail*. Compute `next = (head + 1) & RB_MASK` and compare that with `rb_tail`.',
-    'In `rb_put`, write `rb_buf[head] = b` **before** `rb_head = next`. In `rb_get`, read the byte before advancing `rb_tail`.',
+    'Start with the empty case: empty is `head == tail`. If "full" were also `head == tail`, you could not tell the two apart. That is why one slot is given up.',
+    'So full has to mean something else: *if I advanced head by one, it would equal tail*. Compute `next = (head + 1) & RB_MASK` and compare that with `rb_tail`.',
+    'In `rb_put`, write `rb_buf[head] = b` **before** `rb_head = next`. In `rb_get`, read the byte before you advance `rb_tail`.',
   ],
-  explain: `The order inside \`rb_put\` matters once the producer is an interrupt: the consumer decides "there is data" by looking at \`rb_head\`. If you published the new head first and were interrupted before storing the byte, the consumer would read a slot that still holds stale data. Store, then publish.
+  explain: `Why does the order inside \`rb_put\` matter? It starts to matter once the producer is an interrupt. The consumer decides "there is data" by looking at \`rb_head\`. If you published the new head first and were interrupted before storing the byte, the consumer would read a slot that still holds stale data. So the rule is: store the byte first, then publish the new head.
 
-The final line shows \`head=2 tail=2\`: ten puts were accepted in total (7 + 3), and 10 & 7 = 2. The indices went past the end of the array and came back, and the data stayed in order.`,
+Now look at the final line, which shows \`head=2 tail=2\`. Ten puts were accepted in total (7 + 3), and 10 & 7 = 2. The indices went past the end of the array and came back round, and the data stayed in order.`,
 };
 
 /* ------------------------------------------------------------------ 2. off-by-one in full / count */
@@ -197,13 +197,15 @@ static int rb_count(void)
     { name: 'burst and wrapped count', stdout: 'A: accepted=7 count=7\nA: data=1234567\nB: head=1 tail=6 count=3\n' },
   ],
   hints: [
-    'Trace scenario A by hand: after 7 puts, `head` is 7 and `tail` is 0. What does `rb_head + 1u == rb_tail` evaluate to?',
-    '`7 + 1` is 8, and no index is ever 8. The comparison must use the *wrapped* next index. After the bad eighth put, head wraps to 0 = tail, which is the definition of empty: seven good bytes vanish.',
-    'In scenario B, head (1) is numerically smaller than tail (6). `1 - 6` is −5, and dropping the sign gives 5, which is the number of *free* positions, not the 3 bytes stored. Wrap the difference instead: `(head - tail) & RB_MASK`.',
+    'Trace scenario A by hand. After 7 puts, `head` is 7 and `tail` is 0. What does `rb_head + 1u == rb_tail` evaluate to?',
+    '`7 + 1` is 8, and no index is ever 8, so the comparison never sees "full". It has to use the *wrapped* next index. After the bad eighth put, head wraps to 0 = tail, which is the definition of empty, and seven good bytes vanish.',
+    'In scenario B, head (1) is numerically smaller than tail (6). `1 - 6` is −5, and dropping the sign gives 5. That is the number of *free* positions, when you wanted the 3 bytes stored. Wrap the difference instead: `(head - tail) & RB_MASK`.',
   ],
-  explain: `The first bug is the dangerous one. A missing mask in the full check does not lose one byte: it lets head catch up with tail, and \`head == tail\` means *empty*, so everything queued is silently discarded. It only shows when the head is at the last index at the moment the buffer fills, which is why it survives casual testing.
+  explain: `The first bug is the dangerous one. You might expect a missing mask in the full check to lose one byte. It does something worse: it lets head catch up with tail, and \`head == tail\` means *empty*, so everything queued is silently discarded.
 
-Both fixes are the same idea: every index computation ends with the wrap. Unsigned subtraction followed by the mask gives the right count even when head is behind tail.`,
+It only shows when the head is at the last index at the moment the buffer fills. That's why it survives casual testing.
+
+Both fixes come from one idea: every index computation ends with the wrap. Unsigned subtraction followed by the mask gives the right count even when head is behind tail.`,
 };
 
 /* ------------------------------------------------------------------ 3. length-prefixed frame */

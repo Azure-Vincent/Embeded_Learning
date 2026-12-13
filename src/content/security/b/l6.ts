@@ -84,29 +84,42 @@ Three channels matter for microcontrollers:
 | **Power** | supply current over time | which instructions execute and the bits of the data they process |
 | **Electromagnetic** | field near the chip or its decoupling network | the same switching currents, observed locally |
 
-CWE-208 covers timing discrepancies; CWE-1300 covers physical side channels.
+CWE-208 covers timing discrepancies, and CWE-1300 covers physical side channels.
 
 ## How it arises
 
-**Timing.** A processor executes one instruction after another, each taking a number of clock cycles. If a secret decides *which* instructions run (an early \`return\` in a comparison, an \`if (key_bit)\` in a loop, a division or multiplication that takes a data-dependent number of cycles on some cores, a table lookup whose access time depends on the address), then the cycle count is a function of the secret. The seventeen groups in the MAC example above are 0 to 16 leading bytes matching in an early-exit comparison.
+Each channel has its own physical cause, so we'll take them one at a time.
 
-**Power.** In CMOS logic, significant current flows from the supply only when a node changes state: charging a gate and wire capacitance to the supply voltage takes energy of roughly ½CV² per transition. When a 32-bit register is loaded, the number of bits that flip (and for precharged buses, the number of ones, the [[Hamming weight]]) sets how much charge moves in that clock cycle. The supply current therefore carries a small component proportional to the data being processed, superimposed on a large component that depends on the instruction sequence.
+**Timing.** A processor executes one instruction after another, and each takes a number of clock cycles. So the total time is set by which instructions ran. If a secret decides *which* instructions run, then the cycle count is a function of the secret. That can happen in several ways:
 
-Two consequences follow, at concept level:
+- an early \`return\` in a comparison,
+- an \`if (key_bit)\` in a loop,
+- a division or multiplication that takes a data-dependent number of cycles on some cores,
+- a table lookup whose access time depends on the address.
+
+That explains the seventeen groups in the MAC example above. They are 0 to 16 leading bytes matching in an early-exit comparison.
+
+**Power.** Why would the supply current know anything about your data? In CMOS logic, significant current flows from the supply only when a node changes state. Charging a gate and wire capacitance to the supply voltage takes energy of roughly ½CV² per transition.
+
+Now think about loading a 32-bit register. The number of bits that flip sets how much charge moves in that clock cycle. (For precharged buses it's the number of ones, which is called the [[Hamming weight]].) So the supply current carries a small component proportional to the data being processed. It sits on top of a large component that depends on the instruction sequence.
+
+Two consequences follow. We'll keep both at concept level:
 
 - A **single trace** can show the instruction sequence. If the code does different work for a 1 bit and a 0 bit of a key (as naïve modular exponentiation does), the bits can be read from the shape of one recording. This is called simple power analysis.
-- With **many traces** and known inputs, statistics can pick the data-dependent component out of the noise. For each guess of one key byte, the analyst predicts the Hamming weight of an intermediate value for every recorded input and checks which guess correlates with the measurements. This is differential, or correlation, [[Power analysis]]. Its significance for a designer is that it attacks one key byte at a time, so the cost grows linearly with key length, not exponentially, and it works against a mathematically flawless cipher implemented without countermeasures.
+- With **many traces** and known inputs, statistics can pick the data-dependent component out of the noise. For each guess of one key byte, the analyst predicts the Hamming weight of an intermediate value for every recorded input, and checks which guess correlates with the measurements. This is differential, or correlation, [[Power analysis]].
 
-**Electromagnetic.** The same currents flow through bond wires and power rails and radiate. A small probe near the package observes them without modifying the board, and can be positioned to favour one part of the die.
+The second one matters to you as a designer for two reasons. It attacks one key byte at a time, so the cost grows linearly with key length and not exponentially. And it works against a mathematically flawless cipher that was implemented without countermeasures.
+
+**Electromagnetic.** The same currents flow through bond wires and power rails, and they radiate. A small probe near the package observes them without modifying the board, and it can be positioned to favour one part of the die.
 
 ## What an adversary gains
 
-The secret that the computation depends on: a PIN or MAC tag from a comparison, a key from a cipher. Conditions, which you should weigh in the threat model:
+They gain the secret that the computation depends on: a PIN or MAC tag from a comparison, a key from a cipher. Each channel has conditions, and you should weigh them in the threat model:
 
-- **Timing:** the ability to submit inputs and measure response time. Coarse measurements over a network need large differences or many samples; a logic analyser on a local interface resolves single clock cycles.
-- **Power and EM:** physical possession, measurement equipment, the ability to trigger many operations with known inputs or outputs, and time. This is a laboratory activity, and in an attack-and-defend competition or for a product whose value lies in its keys (a payment terminal, a pay-TV decoder, an HSM), a laboratory is exactly what the adversary has.
+- **Timing:** the ability to submit inputs and measure response time. Coarse measurements over a network need large differences or many samples. A logic analyser on a local interface resolves single clock cycles.
+- **Power and EM:** physical possession, measurement equipment, the ability to trigger many operations with known inputs or outputs, and time. This is a laboratory activity. But in an attack-and-defend competition, or for a product whose value lies in its keys (a payment terminal, a pay-TV decoder, an HSM), a laboratory is exactly what the adversary has.
 
-A software-only countermeasure that is perfect against timing does not stop power analysis; the channels need separate answers.`,
+Keep the channels separate in your head. A software-only countermeasure that is perfect against timing doesn't stop power analysis, so each channel needs its own answer.`,
     {
       t: 'predict',
       q: 'In the timing model below, each matching byte adds 8 time units to a comparison and each measurement has random noise with a spread of about 6 units. With one measurement per candidate, the right candidate is often not the slowest. What does averaging 25 measurements per candidate do?',

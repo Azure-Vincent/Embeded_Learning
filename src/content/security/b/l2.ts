@@ -79,20 +79,24 @@ export default {
   title: 'Integer overflows and length handling',
   minutes: 45,
   summary:
-    'Fixed-width arithmetic wraps. When the wrapped value feeds a bounds check or an allocation, the check passes and the copy does not fit.',
+    'Fixed-width arithmetic wraps round. When a wrapped value feeds a bounds check or an allocation, the check passes and the copy that follows doesn\'t fit.',
   skills: ['sec-b-safe-length', 'sec-b-sanitizer-tests'],
   blocks: [
-    `## What the weakness is
+    `## What goes wrong when arithmetic doesn't fit
 
-Every C integer type has a fixed number of bits. When a result does not fit, something other than the mathematical answer is stored:
+The previous lesson ended with a rule: compare the length with the destination size before you copy. This lesson is about how that comparison can itself give the wrong answer.
+
+Every C integer type has a fixed number of bits. When a result doesn't fit, something other than the mathematical answer is stored. What gets stored depends on the kind of operation:
 
 - **Unsigned** arithmetic is defined to wrap modulo 2ⁿ. \`65530 + 10\` in 16 bits is \`4\`.
-- **Signed** overflow is [[Undefined behaviour]]. The hardware usually wraps in two's complement, but the compiler is entitled to assume it never happens and may delete checks that could only be true after an overflow.
-- **Conversions** to a narrower type discard high bits; conversions between signed and unsigned keep the bit pattern and change the meaning, so \`-1\` becomes the largest unsigned value.
+- **Signed** overflow is [[Undefined behaviour]]. The hardware usually wraps in two's complement, but the compiler is entitled to assume it never happens, and it may delete checks that could only be true after an overflow.
+- **Conversions** to a narrower type discard the high bits. Conversions between signed and unsigned keep the bit pattern and change its meaning, so \`-1\` becomes the largest unsigned value.
 
-The weakness (CWE-190, integer overflow or wraparound; CWE-191 for underflow) is not the wrap itself. It is that the wrapped value is then *trusted* as a length, an index or a size. The usual end result is the buffer overflow of the previous lesson, reached through a check that looks correct.
+MITRE catalogues this as CWE-190 (integer overflow or wraparound), with CWE-191 for underflow. The weakness isn't the wrap on its own, though. The weakness is that the wrapped value is then *trusted* as a length, an index or a size. The usual end result is the buffer overflow of the previous lesson, reached through a check that looks correct.
 
-For example, a firmware update handler receives \`offset\` and \`len\` in each packet and writes \`len\` bytes at \`offset\` into a 256-byte staging buffer, behind this bounds check:
+### An example: a bounds check that passes when it shouldn't
+
+A firmware update handler receives \`offset\` and \`len\` in each packet. It writes \`len\` bytes at \`offset\` into a 256-byte staging buffer, behind this bounds check:
 
 \`\`\`c
 uint16_t end = offset + len;
@@ -100,18 +104,22 @@ if (end > 256) return ERR_RANGE;
 memcpy(&staging[offset], data, len);
 \`\`\`
 
-With \`offset = 65530\` and \`len = 10\` the check passes, and the copy starts 65 kilobytes past the buffer.
+Try it with \`offset = 65530\` and \`len = 10\`. The 16-bit sum is 4, as we saw above, and 4 is not greater than 256. So the check passes, and the copy starts 65 kilobytes past the buffer.
 
-## How it arises
+## How it arises: the C rules behind the wrap
 
-The processor's adder is 32 bits wide on a Cortex-M or RV32 core. It sets a carry flag when an unsigned result does not fit and an overflow flag for signed results, but compiled C code does not look at those flags after ordinary arithmetic. The rules that decide what your expression computes are in the language:
+You might expect the processor to notice. On a Cortex-M or RV32 core the adder is 32 bits wide. It sets a carry flag when an unsigned result doesn't fit and an overflow flag for signed results. But compiled C code doesn't look at those flags after ordinary arithmetic.
 
-1. **Integer promotion.** Operands narrower than \`int\` (\`uint8_t\`, \`uint16_t\`, \`char\`, \`short\`) are converted to \`int\` before arithmetic. On a 32-bit MCU, \`uint16_t a = 65530, b = 10; a + b\` is the \`int\` 65540. No wrap yet.
+So what your expression computes is decided by the rules of the language. Four of them matter here:
+
+1. **Integer promotion.** Operands narrower than \`int\` (\`uint8_t\`, \`uint16_t\`, \`char\`, \`short\`) are converted to \`int\` before arithmetic. On a 32-bit MCU, \`uint16_t a = 65530, b = 10; a + b\` is the \`int\` 65540. Nothing has wrapped yet.
 2. **The wrap happens on the conversion back.** Assigning 65540 to a \`uint16_t\`, or casting it, keeps the low 16 bits: 4.
 3. **Usual arithmetic conversions.** If one operand is unsigned and at least as wide as \`int\`, a signed operand is converted to unsigned. \`if (len < sizeof buf)\` with \`int len = -1\` compares 4294967295 with the size.
-4. **Promotion can create signed overflow.** \`uint16_t x = 65535; x * x\` multiplies two \`int\`s; 4294836225 does not fit in a 32-bit \`int\`, so this unsigned-looking expression is undefined behaviour.
+4. **Promotion can create signed overflow.** \`uint16_t x = 65535; x * x\` multiplies two \`int\`s. The product, 4294836225, doesn't fit in a 32-bit \`int\`, so this expression is undefined behaviour even though every variable in it looks unsigned.
 
-Four patterns produce most real defects:
+### The four patterns to look for
+
+Those rules show up in real code as four patterns, and between them they produce most real defects:
 
 | Pattern | Example | What goes wrong |
 |---|---|---|

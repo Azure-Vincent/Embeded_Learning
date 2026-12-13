@@ -788,232 +788,244 @@ For each row, write the number you measured next to the expectation. Where the t
 const glossary: GlossaryTerm[] = [
   {
     term: 'Superloop',
-    def: 'A bare-metal program structure: one infinite loop in `main()` calling each job in turn. The worst-case wait for any job is one full pass of the loop.',
+    def: 'A way to structure a bare-metal program: one infinite loop in `main()` that calls each job in turn. The longest any job can wait is one full pass of the loop.',
   },
   {
     term: 'Foreground/background',
-    def: 'A bare-metal structure where interrupt handlers (foreground) record events and a main loop (background) processes them.',
+    def: 'A bare-metal structure with two layers. Interrupt handlers (the foreground) record events, and a main loop (the background) processes them.',
   },
   {
     term: 'Time-triggered scheduler',
-    def: 'A dispatcher driven by a periodic timer that runs each job at its own fixed period; jobs run to completion.',
+    def: 'A dispatcher driven by a periodic timer. It runs each job at its own fixed period, and each job runs to completion.',
   },
   {
     term: 'RTOS',
-    def: 'Real-time operating system: a kernel that schedules tasks with predictable, bounded timing. Predictable, not necessarily fast.',
+    def: "Real-time operating system: a kernel that schedules tasks with predictable, bounded timing. The point is that it's predictable, which doesn't necessarily mean fast.",
   },
   {
     term: 'Kernel',
-    def: 'The part of an operating system that schedules tasks and implements objects such as queues and mutexes. In FreeRTOS it is a library linked into the application.',
+    def: "The part of an operating system that schedules tasks and implements objects such as queues and mutexes. In FreeRTOS it's a library that gets linked into your application.",
   },
   {
     term: 'Task',
-    def: 'An independent thread of execution with its own stack and priority, usually a function containing an infinite loop.',
+    def: 'An independent thread of execution with its own stack and priority. In practice it is usually a function that contains an infinite loop.',
   },
   {
     term: 'Task control block',
-    def: "The kernel's record for one task (TCB): saved stack pointer, priority, state-list links, name. FreeRTOS keeps the saved stack pointer as its first field.",
+    def: "The kernel's record for one task, TCB for short. It holds the saved stack pointer, the priority, the state-list links and the name. FreeRTOS keeps the saved stack pointer as its first field.",
   },
   {
     term: 'Scheduler',
-    def: 'The kernel code that decides which ready task runs. FreeRTOS uses fixed priorities: the highest-priority ready task runs.',
+    def: 'The kernel code that decides which ready task runs. FreeRTOS uses fixed priorities, so the highest-priority ready task is the one that runs.',
   },
   {
     term: 'Preemption',
-    def: "The kernel taking the CPU from a running task, at an interrupt, to run a higher-priority one, without the task's cooperation.",
+    def: "When the kernel takes the CPU away from a running task, at an interrupt, to run a higher-priority one. The task doesn't have to cooperate.",
   },
   {
     term: 'Cooperative scheduling',
-    def: 'Scheduling in which a task keeps the CPU until it yields or blocks. Simple to reason about; one slow task delays all.',
+    def: "Scheduling in which a task keeps the CPU until it yields or blocks. It's simple to reason about, but one slow task delays all the others.",
   },
-  { term: 'Time slicing', def: 'Rotating among ready tasks of equal priority at each tick (round-robin).' },
+  {
+    term: 'Time slicing',
+    def: 'Rotating among ready tasks of equal priority at each tick, so that they take turns (round-robin).',
+  },
   {
     term: 'Tick',
-    def: 'The periodic timer interrupt that advances kernel time. All delays and timeouts are whole numbers of ticks.',
+    def: 'The periodic timer interrupt that advances kernel time. Every delay and timeout is a whole number of ticks.',
   },
   {
     term: 'Idle task',
-    def: "The lowest-priority task, created by the kernel, which runs when nothing else is ready. Frees deleted tasks' memory and may enter low-power sleep. ESP-IDF has one per core.",
+    def: "The lowest-priority task. The kernel creates it, and it runs when nothing else is ready. It frees the memory of deleted tasks and may enter low-power sleep. ESP-IDF has one per core.",
   },
   {
     term: 'Ready list',
-    def: 'A per-priority list of tasks that could run now. The scheduler takes the next task from the highest non-empty list.',
+    def: 'A list of the tasks that could run now, with one list per priority. The scheduler takes the next task from the highest list that is not empty.',
   },
   {
     term: 'Blocked state',
-    def: 'A task waiting for an event or a time. It uses no CPU and is woken by the event or its timeout.',
+    def: 'The state of a task that is waiting for an event or a time. It uses no CPU, and it is woken by the event or by its timeout.',
   },
   {
     term: 'Suspended state',
-    def: 'A task parked by `vTaskSuspend()` (or waiting indefinitely) until explicitly resumed or signalled.',
+    def: 'The state of a task parked by `vTaskSuspend()` (or waiting indefinitely). It stays there until it is explicitly resumed or signalled.',
   },
   {
     term: 'Context switch',
-    def: "Saving the running task's CPU registers on its stack and restoring another task's, so execution continues in the other task.",
+    def: "Saving the running task's CPU registers on its stack and restoring another task's registers, so that execution continues in the other task.",
   },
   {
     term: 'PendSV',
-    def: 'A Cortex-M exception that software can pend. FreeRTOS runs it at the lowest priority to perform context switches after all other handlers finish.',
+    def: 'A Cortex-M exception that software can pend. FreeRTOS runs it at the lowest priority, so the context switch happens after all the other handlers have finished.',
   },
-  { term: 'SysTick', def: 'A 24-bit timer inside Cortex-M cores, commonly used to generate the RTOS tick.' },
+  {
+    term: 'SysTick',
+    def: 'A 24-bit timer built into Cortex-M cores. It is commonly used to generate the RTOS tick.',
+  },
   {
     term: 'MSP / PSP',
-    def: 'Cortex-M Main and Process Stack Pointers. Handlers use MSP; FreeRTOS tasks run on PSP, giving one interrupt stack and one stack per task.',
+    def: 'The Main and Process Stack Pointers on Cortex-M. Handlers use MSP and FreeRTOS tasks run on PSP. That gives you one interrupt stack and one stack per task.',
   },
   {
     term: 'Port layer',
-    def: 'The CPU- and compiler-specific part of FreeRTOS: context save/restore, tick setup, critical sections, starting the first task.',
+    def: 'The part of FreeRTOS that is specific to the CPU and the compiler. It covers context save and restore, tick setup, critical sections, and starting the first task.',
   },
   {
     term: 'ISR',
-    def: 'Interrupt service routine: the function the CPU runs in response to an interrupt. It preempts every task and cannot block.',
+    def: "Interrupt service routine: the function the CPU runs in response to an interrupt. It preempts every task, and it can't block.",
   },
   {
     term: 'Interrupt latency',
-    def: 'The time from an interrupt request to the first instruction of its handler. Lengthened by critical sections and higher-priority handlers.',
+    def: 'The time from an interrupt request to the first instruction of its handler. Critical sections and higher-priority handlers make it longer.',
   },
   {
     term: 'Deferred interrupt handling',
-    def: 'Keeping the ISR minimal and waking a task to do the bulk of the work, so the work can block and is prioritised by the scheduler.',
+    def: 'Keeping the ISR minimal and waking a task to do the bulk of the work. The work can then block, and the scheduler prioritises it like any other task.',
   },
   {
     term: 'FromISR API',
-    def: 'FreeRTOS functions safe to call in an interrupt handler: they never block and report through an out-parameter whether a context switch is needed.',
+    def: 'The FreeRTOS functions that are safe to call in an interrupt handler. They never block, and they report through an out-parameter whether a context switch is needed.',
   },
   {
     term: 'configMAX_SYSCALL_INTERRUPT_PRIORITY',
-    def: 'On Cortex-M ports, the highest interrupt priority that kernel critical sections mask. Only interrupts at or logically below it may call FromISR functions.',
+    def: 'On Cortex-M ports, the highest interrupt priority that kernel critical sections mask. Only interrupts at that priority or logically below it may call FromISR functions.',
   },
   {
     term: 'Queue',
-    def: 'A fixed-length FIFO of fixed-size items that are copied in and out. Senders and receivers can block with a timeout.',
+    def: 'A fixed-length FIFO of fixed-size items. Items are copied in and copied out, and senders and receivers can block with a timeout.',
   },
   {
     term: 'Binary semaphore',
-    def: 'A kernel object with a count of 0 or 1, used for signalling between contexts. No owner and no priority inheritance.',
+    def: 'A kernel object with a count of 0 or 1, used for signalling between contexts. It has no owner and no priority inheritance.',
   },
   {
     term: 'Counting semaphore',
-    def: 'A semaphore whose count ranges up to a maximum; used to count events or to guard a pool of identical resources.',
+    def: 'A semaphore whose count can go up to a maximum. You use it to count events or to guard a pool of identical resources.',
   },
   {
     term: 'Task notification',
-    def: 'A 32-bit value built into every FreeRTOS task that can be used as a lightweight semaphore, counter or flag set aimed at one specific task.',
+    def: 'A 32-bit value built into every FreeRTOS task. You can use it as a lightweight semaphore, counter or flag set that is aimed at one specific task.',
   },
   {
     term: 'Event group',
-    def: 'A set of flag bits on which tasks can block until any or all of a chosen subset are set.',
+    def: 'A set of flag bits. Tasks can block on it until any, or all, of a chosen subset of the bits are set.',
   },
   {
     term: 'Stream buffer',
-    def: 'A byte-stream buffer for exactly one writer and one reader, efficient for ISR-to-task data. A message buffer is the variant for discrete variable-length messages.',
+    def: 'A byte-stream buffer for exactly one writer and one reader. It is efficient for passing data from an ISR to a task. A message buffer is the variant for discrete messages of variable length.',
   },
   {
     term: 'Mutex',
-    def: 'A lock for mutual exclusion with an owning task and priority inheritance. Taken and given by the same task; never used from an ISR.',
+    def: 'A lock for mutual exclusion that has an owning task and priority inheritance. The same task takes it and gives it, and it is never used from an ISR.',
   },
   {
     term: 'Recursive mutex',
-    def: 'A mutex its holder may take again; it is released when given as many times as it was taken.',
+    def: 'A mutex that its holder may take again. It is released once it has been given as many times as it was taken.',
   },
-  { term: 'Hold time', def: 'How long a lock is held. It bounds how long other users of the lock can be blocked.' },
+  {
+    term: 'Hold time',
+    def: 'How long a lock is held. It sets the bound on how long other users of the lock can be blocked.',
+  },
   {
     term: 'Race condition',
-    def: 'A bug where the result depends on the relative timing of two execution contexts touching shared state.',
+    def: 'A bug where the result depends on the relative timing of two execution contexts that touch the same shared state.',
   },
   {
     term: 'Atomic',
-    def: 'Indivisible with respect to other contexts: no other context can observe or interrupt the operation part-way.',
+    def: 'Indivisible as far as other contexts are concerned. No other context can observe the operation part-way through or interrupt it.',
   },
   {
     term: 'Torn read',
-    def: 'Reading multi-word or multi-field data while it is being updated, yielding a mixture of old and new parts.',
+    def: 'Reading multi-word or multi-field data while it is being updated, so that you get a mixture of old and new parts.',
   },
   {
     term: 'Check-then-act',
-    def: 'A race shape in which a condition is tested and then acted on as two separate steps, allowing another context to invalidate the test in between.',
+    def: 'A shape of race in which a condition is tested and then acted on as two separate steps. Another context can make the test invalid in between.',
   },
   {
     term: 'Critical section',
-    def: 'A code region made indivisible, usually by masking interrupts (`taskENTER_CRITICAL`). Must be short and bounded. On ESP-IDF it also takes a spinlock.',
+    def: 'A region of code made indivisible, usually by masking interrupts (`taskENTER_CRITICAL`). It must be short and bounded. On ESP-IDF it also takes a spinlock.',
   },
   {
     term: 'Spinlock',
-    def: 'A lock a core acquires by busy-waiting. ESP-IDF critical sections use one (`portMUX_TYPE`) so that the other core is excluded as well.',
+    def: 'A lock that a core acquires by busy-waiting. ESP-IDF critical sections use one (`portMUX_TYPE`) so that the other core is kept out as well.',
   },
   {
     term: 'Reentrant',
-    def: 'Safe to be executing in more than one context at once, because the function uses no unprotected shared state.',
+    def: 'Safe to be executing in more than one context at once. A function is reentrant when it uses no unprotected shared state.',
   },
   {
     term: 'Deadlock',
-    def: 'Tasks each waiting for something only another of them can release. Requires mutual exclusion, hold-and-wait, no preemption and circular wait together.',
+    def: 'A set of tasks each waiting for something that only another of them can release. It needs four conditions together: mutual exclusion, hold-and-wait, no preemption and circular wait.',
   },
   {
     term: 'Livelock',
-    def: 'Tasks that keep running and reacting to each other without making progress, for example retrying in lock-step.',
+    def: 'Tasks that keep running and reacting to each other without making progress. Retrying in lock-step is an example.',
   },
   {
     term: 'Starvation',
-    def: 'A ready task getting no (or too little) CPU because higher-priority tasks are always ready.',
+    def: 'When a ready task gets no CPU time (or too little) because higher-priority tasks are always ready.',
   },
   {
     term: 'Priority inversion',
-    def: 'A high-priority task waiting for a lower-priority one. Unbounded when a medium-priority task preempts the lock holder.',
+    def: 'A high-priority task waiting for a lower-priority one. It becomes unbounded when a medium-priority task preempts the lock holder.',
   },
   {
     term: 'Priority inheritance',
-    def: "Temporarily raising a mutex holder's priority to that of the highest task waiting for the mutex, bounding inversion to the hold time.",
+    def: "Temporarily raising a mutex holder's priority to that of the highest task waiting for the mutex. This bounds the inversion to the hold time.",
   },
   {
     term: 'Priority ceiling',
-    def: 'A locking protocol in which each lock has a ceiling: the highest priority of any task that uses it. In the immediate form a task runs at the ceiling from the moment it takes the lock. On one core it limits blocking to one critical section per activation and prevents deadlock among the tasks using such locks. Not provided by FreeRTOS.',
+    def: 'A locking protocol in which each lock has a ceiling: the highest priority of any task that uses it. In the immediate form, a task runs at the ceiling from the moment it takes the lock. On one core, this limits blocking to one critical section per activation, and it prevents deadlock among the tasks that use such locks. FreeRTOS does not provide it.',
   },
   {
     term: 'Hard real-time',
-    def: 'A timing requirement where missing a deadline is a system failure. Firm: a late result is worthless. Soft: lateness degrades value.',
+    def: 'A timing requirement where missing a deadline is a system failure. Compare firm, where a late result is worthless, and soft, where lateness degrades the value of the result.',
   },
-  { term: 'Latency', def: 'The delay between an event and the response to it.' },
-  { term: 'Jitter', def: 'Variation in a latency or period from one occurrence to the next.' },
+  { term: 'Latency', def: 'The delay between an event and the response to that event.' },
+  {
+    term: 'Jitter',
+    def: 'How much a latency or a period varies from one occurrence to the next.',
+  },
   {
     term: 'WCET',
-    def: 'Worst-case execution time: the longest a piece of code can take to run uninterrupted on the target.',
+    def: 'Worst-case execution time: the longest that a piece of code can take to run uninterrupted on the target.',
   },
   {
     term: 'Response time',
-    def: "Time from a task's release to its completion, including preemption and blocking. Deadlines constrain response time.",
+    def: "The time from a task's release to its completion, including any preemption and blocking. Deadlines are constraints on response time.",
   },
   {
     term: 'Utilisation',
-    def: 'The fraction of CPU time a task needs: execution time divided by period. Summed over tasks to test schedulability.',
+    def: 'The fraction of CPU time a task needs, which is its execution time divided by its period. You add it up over all tasks to test schedulability.',
   },
   {
     term: 'Rate-monotonic',
-    def: 'Fixed-priority assignment in which a shorter period means a higher priority. Optimal among fixed assignments when deadlines equal periods.',
+    def: 'A fixed-priority assignment in which a shorter period means a higher priority. It is optimal among fixed assignments when deadlines equal periods.',
   },
   {
     term: 'EDF',
-    def: 'Earliest deadline first: a dynamic-priority policy that always runs the task with the nearest deadline. Not provided by FreeRTOS.',
+    def: 'Earliest deadline first: a dynamic-priority policy that always runs the task with the nearest deadline. FreeRTOS does not provide it.',
   },
   {
     term: 'Back-pressure',
-    def: 'What a full queue does to its producer: block it, or force it to drop, overwrite or coalesce. Must be chosen deliberately.',
+    def: 'What a full queue does to its producer: it blocks the producer, or forces it to drop, overwrite or coalesce. You must choose which one deliberately.',
   },
   {
     term: 'High-water mark',
-    def: 'The smallest amount of stack that has ever been free for a task, from `uxTaskGetStackHighWaterMark()`. Bytes on ESP-IDF, words upstream.',
+    def: 'The smallest amount of stack that has ever been free for a task. You read it with `uxTaskGetStackHighWaterMark()`. It is in bytes on ESP-IDF and in words on upstream FreeRTOS.',
   },
   {
     term: 'Watchdog',
-    def: "A timer that resets (or reports on) the system unless it is fed in time. ESP-IDF's task watchdog applies this per task and to the idle tasks.",
+    def: "A timer that resets the system (or reports on it) unless it is fed in time. ESP-IDF's task watchdog applies this to individual tasks and to the idle tasks.",
   },
   {
     term: 'SMP',
-    def: 'Symmetric multiprocessing: one kernel scheduling tasks across several identical cores, as on the dual-core ESP32.',
+    def: 'Symmetric multiprocessing: one kernel that schedules tasks across several identical cores, as on the dual-core ESP32.',
   },
   {
     term: 'Core affinity',
-    def: 'A restriction on which core(s) a task may run on, set with `xTaskCreatePinnedToCore` on ESP-IDF.',
+    def: 'A restriction on which core or cores a task may run on. On ESP-IDF you set it with `xTaskCreatePinnedToCore`.',
   },
 ];
 

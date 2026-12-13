@@ -467,24 +467,27 @@ void app_main(void)
         explain: [
           {
             lines: '10',
-            md: '`IRAM_ATTR` places the handler in internal RAM so it can run even while the flash cache is disabled (during a flash write). ESP-specific; a Cortex-M handler needs no such attribute.',
+            md: "`IRAM_ATTR` places the handler in internal RAM, so it can run even while the flash cache is disabled (during a flash write). This is specific to ESP chips. A Cortex-M handler needs no such attribute.",
           },
-          { lines: '12', md: 'Must start as `pdFALSE`. The kernel only ever sets it to `pdTRUE`; it never clears it.' },
+          {
+            lines: '12',
+            md: 'This must start as `pdFALSE`. The kernel only ever sets it to `pdTRUE` and never clears it.',
+          },
           {
             lines: '13',
-            md: "Increments the task's notification value and, if the task was blocked waiting for it, moves the TCB to its ready list. If that task has a higher priority than the one that was interrupted, `woken` becomes `pdTRUE`.",
+            md: "This increments the task's notification value. If the task was blocked waiting for it, the call also moves the TCB to its ready list. And if that task has a higher priority than the one that was interrupted, `woken` becomes `pdTRUE`.",
           },
           {
             lines: '14',
-            md: 'If `woken` is true, requests a context switch so the interrupt returns straight into `button_task` instead of the task that was interrupted. Without this line the woken task waits until the next tick or the next blocking call — up to a whole tick of extra latency.',
+            md: 'If `woken` is true, this requests a context switch, so that the interrupt returns straight into `button_task` instead of the task that was interrupted. Without this line the woken task waits until the next tick or the next blocking call, which is up to a whole tick of extra latency.',
           },
           {
             lines: '20',
-            md: 'The task is Blocked here and uses no CPU. `pdTRUE` clears the count on exit, so edges that arrived before the task got here collapse into one wake-up.',
+            md: 'The task is Blocked here and uses no CPU. `pdTRUE` clears the count on exit, so any edges that arrived before the task got here collapse into one wake-up.',
           },
           {
             lines: '21-22',
-            md: 'A bouncing contact produces more falling edges during the 20 ms wait, and each one sets the notification again. The second take, with a timeout of 0, clears them without blocking. Leave it out and the loop comes round, finds a notification already pending, waits 20 ms, sees the button still held and reports the same press a second time.',
+            md: "A bouncing contact produces more falling edges during the 20 ms wait, and each one sets the notification again. The second take, with a timeout of 0, clears them without blocking. If you leave it out, the loop comes round, finds a notification already pending, waits 20 ms, sees the button still held and reports the same press a second time.",
           },
           {
             lines: '39-42',
@@ -492,19 +495,21 @@ void app_main(void)
           },
         ],
       },
-      `This is **[[Deferred interrupt handling]]**: the ISR does only what must happen at interrupt level — acknowledge the hardware, capture volatile data — and hands the rest to a task. The task's *task priority* then decides how soon the rest runs relative to other tasks, which puts the decision back under the scheduler's control. A deferred handler given a high task priority runs immediately after the ISR, almost as if it were part of it, but it is allowed to block.`,
+      `What you've read is **[[Deferred interrupt handling]]**. The ISR does only what must happen at interrupt level (acknowledge the hardware, capture volatile data) and hands the rest to a task.
+
+Why is that better than doing everything in the ISR? Because the task's *task priority* now decides how soon the rest runs relative to other tasks, and that puts the decision back under the scheduler's control. A deferred handler with a high task priority runs immediately after the ISR, almost as if it were part of it, but it's allowed to block.`,
       {
         t: 'widget',
         name: 'rtos-scheduler',
         props: { scenario: 'isr-defer' },
         title: 'ISR, then the task it wakes',
         caption:
-          'The simulator starts with the deferred handler wrongly placed: Handler has priority 1, below a Worker (priority 2) that never blocks. Run it, then raise Handler above Worker and compare with the trace below.',
+          'The simulator starts with the deferred handler in the wrong place: Handler has priority 1, below a Worker (priority 2) that never blocks. Run it, then raise Handler above Worker and compare what you see with the trace below.',
       },
       {
         t: 'ascii',
         caption:
-          "The simulator's two outcomes, tick by tick. ! = the ISR (1 tick), H = Handler (2 ticks of work per byte), W = Worker. The interrupt fires at ticks 4, 12, 20 and 28.",
+          "These are the simulator's two outcomes, tick by tick. ! is the ISR (1 tick), H is Handler (2 ticks of work per byte) and W is Worker. The interrupt fires at ticks 4, 12, 20 and 28.",
         text: `tick:               0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22
 
 Handler priority 1 (below Worker): the ISR runs, the handling never does

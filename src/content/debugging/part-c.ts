@@ -565,7 +565,9 @@ Use \`size\` instead, or \`size -A\` for a per-section list. Then make two compa
       },
       `## Harder application: what a stranger learns from each file
 
-Given: a firmware update is about to be published on a website. For each artefact, list what someone who downloads it can learn. Then decide what you would publish.
+So far you've looked at these files as their owner. Now look at them as someone who has only downloaded them.
+
+Here's the situation: a firmware update is about to be published on a website. For each artefact, list what someone who downloads it can learn. Then decide what you would publish.
 
 | Artefact | What it reveals |
 |---|---|
@@ -574,7 +576,11 @@ Given: a firmware update is about to be published on a website. For each artefac
 | \`.bin\` or \`.hex\` | All code and data. The load address must be inferred, which the next lessons show takes minutes |
 | Encrypted update package | Nothing directly, *if* the key is not in an earlier unencrypted release and cannot be read from a device |
 
-The conclusion is that **stripping and raw formats are not protection**. They remove convenience, not information. Every string and constant in \`fw.bin\` was found above with one command. If something must stay secret, it must not be in the image in recoverable form, or the image must be encrypted with a key that is itself protected by hardware. Verification is the same exercise from the other side: run \`strings\` and a hex viewer over your own release file and look for anything you would not want read.`,
+The conclusion is that **stripping and raw formats are not protection**. They take away convenience and leave all the information. You saw that earlier: one command found every string and constant in \`fw.bin\`.
+
+So what do you do with something that must stay secret? There are two options. Either it isn't in the image in recoverable form, or the image is encrypted with a key that is itself protected by hardware.
+
+Checking your own release is the same exercise from the other side. Run \`strings\` and a hex viewer over the file you're about to publish, and look for anything you wouldn't want read.`,
       {
         t: 'refs',
         items: [

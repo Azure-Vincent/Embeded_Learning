@@ -950,7 +950,13 @@ Core registers (\`reg\`) are different. They require the core to be halted.`,
         t: 'callout',
         kind: 'mistake',
         title: 'Blaming the target for a configuration problem',
-        md: `Read the first error in the OpenOCD log, not the last. "unable to find a matching CMSIS-DAP device" and "LIBUSB_ERROR_ACCESS" are about the probe and USB permissions. "Error connecting DP: cannot read IDR" is about wiring, power or a locked chip. "Unknown flash device" or "invalid command name" means this OpenOCD build does not include your chip, so you need the vendor's build or a newer one. Each has a different fix, and only one of them involves the target.`,
+        md: `Read the first error in the OpenOCD log, not the last. Later errors are often only consequences of the first one. Then work out which part of the chain the message is about:
+
+- "unable to find a matching CMSIS-DAP device" and "LIBUSB_ERROR_ACCESS" are about the probe and USB permissions.
+- "Error connecting DP: cannot read IDR" is about wiring, power or a locked chip.
+- "Unknown flash device" or "invalid command name" means this OpenOCD build doesn't include your chip, so you need the vendor's build or a newer one.
+
+Each has a different fix, and only one of them involves the target.`,
       },
       {
         t: 'callout',

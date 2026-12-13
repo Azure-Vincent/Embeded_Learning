@@ -593,7 +593,7 @@ After the change, repeat the same capture. The trigger should no longer fire.`,
           },
           {
             t: 'You want to read 4,000 bytes of UART log from a boot',
-            why: 'That is a long protocol capture. A logic analyser with a UART decoder, or simply a serial adapter, handles it.',
+            why: `That's a long protocol capture. A logic analyser with a UART decoder handles it, and so does a plain serial adapter.`,
           },
         ],
       },

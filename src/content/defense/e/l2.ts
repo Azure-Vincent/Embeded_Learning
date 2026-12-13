@@ -293,27 +293,28 @@ NIST SP 800-193, *Platform Firmware Resiliency Guidelines*, organises the same i
         {
           t: 'No mismatch, because the region being hashed has not changed',
           ok: true,
-          why: 'The check answers the question it was asked: is the flash image intact? It is. Injected code in RAM, hijacked return addresses and altered data are outside what a code-region hash observes.',
+          why: `The check answers the question it was asked: is the flash image intact? It is. Injected code in RAM, hijacked return addresses and altered data are all outside what a code-region hash observes.`,
         },
         {
           t: 'A mismatch within 60 seconds, because any compromise changes the code that is running',
-          why: 'The code that is *stored* is what gets hashed. Execution can be redirected to bytes elsewhere without altering a single stored byte.',
+          why: `What gets hashed is the code that is *stored*. Execution can be redirected to bytes somewhere else without altering a single stored byte.`,
         },
         {
           t: 'A mismatch, because the hash covers the whole address space including RAM',
-          why: 'RAM contents change continuously in normal operation, so a fixed reference digest over RAM could never match even on a healthy device.',
+          why: `RAM contents change all the time in normal operation, so a fixed reference digest over RAM could never match, even on a healthy device.`,
         },
         {
           t: 'A mismatch only if the attacker forgets to disable the watchdog first',
-          why: 'The watchdog observes whether it is being serviced. It has no view of what the hash task computes or of where the processor is executing.',
+          why: `The watchdog observes whether it's being serviced. It can't see what the hash task computes or where the processor is executing.`,
         },
       ],
-      reveal:
-        'Each detector has a defined field of view. Listing, for every check, what it observes and what it cannot is the difference between a monitoring design and a collection of mechanisms. Here the complementary detectors are a fault-handler record (many injection attempts crash first), a stack canary, fleet signals such as a new network destination, and attestation after the next reboot.',
+      reveal: `Each detector has a defined field of view. A monitoring design lists, for every check, what it observes and what it can't. Without that list you have a collection of mechanisms and no idea what falls between them.
+
+Here, the detectors that cover what the hash misses are a fault-handler record (many injection attempts crash first), a stack canary, fleet signals such as a new network destination, and attestation after the next reboot.`,
     },
     `## Worked example: reading a fleet report
 
-A fleet server holds, for each gateway, the last telemetry record and the stored history. The release list says the only accepted application is 3.2.0 with digest ending \`…a91c\`. Five devices stand out in the current report:
+Let's read a report the way an operator would. A fleet server holds, for each gateway, the last telemetry record and the stored history. The release list says the only accepted application is 3.2.0 with digest ending \`…a91c\`. Five devices stand out in the current report:
 
 | Unit | Reported version | Image digest (from attestation) | Resets, last 7 days (fleet median 0) | Log seq (previous → now) | Destinations seen at site firewall |
 |---|---|---|---|---|---|

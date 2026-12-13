@@ -451,22 +451,37 @@ A corrected function has the shape of the \`sign_entry\` listing. It validates t
     },
     `## How you detect a weak boundary
 
-- List every entry point from the linker map or the import library. Does each have an owner, a purpose and a review record?
+When you review someone's TEE design, or your own, these five checks find most of the weak spots:
+
+- List every entry point, using the linker map or the import library. Does each one have an owner, a purpose and a review record?
 - Inspect the NSC region in the secure image's disassembly. It should contain veneers and nothing else.
-- Compare the attribution configuration in the boot code with the linker scripts of both images. Every secure section must fall inside a secure region, with no gap left non-secure by a rounding of region bounds.
-- For each entry function: where is each pointer checked, for what length, and is anything read from non-secure memory more than once?
-- For each peripheral and interrupt: which world owns it, and can it master the bus?
+- Compare the attribution configuration in the boot code with the linker scripts of both images. Every secure section must fall inside a secure region. Watch for a gap left non-secure because region bounds were rounded.
+- For each entry function, ask where each pointer is checked and for what length, and whether anything is read from non-secure memory more than once.
+- For each peripheral and interrupt, ask which world owns it, and whether it can master the bus.
 
 ## Verifying the defence
 
-- **Host tests of the service logic**, as above, at the boundaries: first and last byte of the window, one past, wrapping length, zero length. Build them with the sanitizers from the Buffer overflows lesson.
-- **Fuzz the secure API** on the host with the entry functions' argument structures as the input. The secure side is small, so this is cheap.
-- **Negative tests on a development board you own:** from non-secure code, read a secure address, branch to a secure address that is not a gateway, and call each entry with secure pointers for input and output. Each must end in a fault handled by the secure side or a clean error. You should see the non-secure image stopped or the error returned, never data.
-- **Timing check** of key-dependent services from the non-secure side, with the two-class method of the Side channels lesson.
+Review tells you what the design intends. Tests tell you what it does. Use four kinds:
 
-## Harder application
+- **Host tests of the service logic**, like the ones above, at the boundaries: the first and last byte of the window, one past it, a wrapping length, a zero length. Build them with the sanitizers from the Buffer overflows lesson.
+- **Fuzz the secure API** on the host, with the entry functions' argument structures as the input. The secure side is small, so this is cheap.
+- **Negative tests on a development board you own.** From non-secure code, read a secure address, branch to a secure address that isn't a gateway, and call each entry with secure pointers for input and output. Each attempt must end in a fault handled by the secure side, or in a clean error. You should see the non-secure image stopped or the error returned, never data.
+- **Timing check** of key-dependent services from the non-secure side, using the two-class method from the Side channels lesson.
 
-Port the connected sensor to a RISC-V microcontroller that offers M-mode, U-mode and eight PMP entries, with no world-style extension. Sketch the design: which code runs in M-mode, how the RTOS kernel is affected by running in U-mode, which PMP entries you would lock at boot and what each covers, and how a signing request travels from an application task to the key and back. Then compare the result with the Armv8-M design on three points: the size of the trusted code, what a kernel bug in the normal world can reach, and what stays the same in the review of the request interface. State what you would look up in the chip manual before committing to the design.`,
+## Harder application: the same sensor on RISC-V
+
+This one is for you to work through. Port the connected sensor to a RISC-V microcontroller that offers M-mode, U-mode and eight PMP entries, with no world-style extension.
+
+First sketch the design. It should say:
+
+- which code runs in M-mode;
+- how running in U-mode affects the RTOS kernel;
+- which PMP entries you would lock at boot, and what each one covers;
+- how a signing request travels from an application task to the key and back.
+
+Then compare your result with the Armv8-M design on three points: the size of the trusted code, what a kernel bug in the normal world can reach, and what stays the same in the review of the request interface.
+
+Finally, state what you would look up in the chip manual before committing to the design.`,
     {
       t: 'refs',
       items: [

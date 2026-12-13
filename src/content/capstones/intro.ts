@@ -58,14 +58,16 @@ const introLesson: Lesson = {
   title: 'How to run an open-ended project',
   minutes: 40,
   summary:
-    'Requirements, design, test plan, build, verify: the five steps, worked through once on a miniature project before you apply them to a real one.',
+    'The five steps you\'ll use on every capstone (requirements, design, test plan, build, verify), worked through once on a miniature project before you apply them to a real one.',
   skills: ['cap-method'],
   blocks: [
     `## What an open-ended project requires
 
-An open-ended project starts from a brief of about one paragraph, for example "a device that logs temperature and shows it on a screen", "two boards that talk reliably over one wire" or "a lock nobody can bypass". Unlike the earlier lessons, it has no known-good answer to check against. The usual first failure is building the wrong thing, or building the right thing with no way to tell whether it works. Soldering faults are a much rarer cause.
+An open-ended project starts from a **brief**: about one paragraph that says what's wanted. For example, "a device that logs temperature and shows it on a screen", "two boards that talk reliably over one wire" or "a lock nobody can bypass".
 
-A capstone is deliberately under-specified so that *turning the brief into something buildable and testable* is part of the work. This lesson describes the method that all six capstones use.`,
+In the earlier lessons there was always a known-good answer to check your work against. Here there isn't one, and that changes how projects go wrong. The usual first failure is building the wrong thing, or building the right thing with no way to tell whether it works. Soldering faults are a much rarer cause.
+
+A capstone is under-specified on purpose, so that *turning the brief into something buildable and testable* is part of the work. This lesson describes the method that all six capstones use.`,
 
     {
       t: 'callout',

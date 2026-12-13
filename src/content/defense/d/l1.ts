@@ -471,19 +471,19 @@ Then state what you'd propose instead if the answers aren't available.`,
         {
           t: 'Identify which upstream release the directory holds, as advisories use upstream versions',
           ok: true,
-          why: 'Until the copy is identified, the advisory cannot be matched to the product at all. Comparing file hashes with candidate upstream releases is the usual method.',
+          why: "Until you've identified the copy, you can't match the advisory to the product at all. The usual method is to compare file hashes with candidate upstream releases.",
         },
         {
           t: 'Nothing, because code that has not changed in four years is stable and therefore unaffected',
-          why: 'Unchanged local files mean no fixes were taken either. Age of the local copy says nothing about whether it falls in the affected range.',
+          why: "If the local files haven't changed, no fixes were taken either. How old the local copy is tells you nothing about whether it falls in the affected range.",
         },
         {
           t: 'Replace the directory with the newest upstream release today, because newest is always safest',
-          why: 'A blind jump across years of releases changes behaviour in untested ways, and the team still would not know whether shipped units are affected.',
+          why: "Jumping blind across years of releases changes behaviour in ways nobody has tested. And the team still wouldn't know whether the units already shipped are affected.",
         },
         {
           t: 'Scan the directory with a manifest-based SBOM tool, because the tool will report the version',
-          why: 'Such tools read package metadata. A bare directory of C files with no manifest gives them nothing to read.',
+          why: 'Tools of that kind read package metadata. A bare directory of C files with no manifest gives them nothing to read.',
         },
       ],
     },
@@ -494,11 +494,11 @@ Then state what you'd propose instead if the answers aren't available.`,
         {
           t: 'A full commit hash, because it is derived from the content it names',
           ok: true,
-          why: 'The hash is derived from the content and history, so it cannot be re-pointed at different files the way a name can.',
+          why: "The hash is derived from the content and history, so nobody can re-point it at different files the way they can with a name.",
         },
         {
           t: 'A release tag such as `v2.1.0`, because tags are permanent by design in git',
-          why: 'A tag is a named pointer. Convention says not to move it, but whoever controls the repository can delete and recreate it.',
+          why: 'A tag is a named pointer. The convention is that you leave it where it is, but whoever controls the repository can delete it and recreate it somewhere else.',
         },
         {
           t: 'The `stable` branch, because that branch only receives tested commits',

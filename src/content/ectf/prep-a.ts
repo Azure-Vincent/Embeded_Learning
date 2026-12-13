@@ -23,14 +23,18 @@ const workflow: Lesson = {
     FRAMING,
     `## Why the work starts from numbered requirements
 
-The input to a design phase is a specification and a working but deliberately insecure reference design. The output is a system that still does everything the specification asks and that other engineers will then examine for weaknesses. The usual cause of failure is loss of traceability, more often than inability to write firmware: late in the phase, nobody can say which sentence of the specification a given line of code satisfies, or which requirement has no test.
+Picture the start of a design phase. You're handed two things: a specification, and a reference design that works but is deliberately insecure. By the end you have to hand back a system that still does everything the specification asks, and other engineers will then examine it for weaknesses.
 
-The remedy is to convert the specification into a numbered list of requirements on day one, and to make every later artefact (design decision, code, test, paragraph of documentation) point back at a number.`,
-    `## Two phases
+What usually goes wrong? You might expect the answer to be "the team couldn't write the firmware", but that's the less common cause. More often the team loses **traceability**, which means being able to follow a line from each sentence of the specification to the code and the test that cover it. Late in the phase, nobody can say which sentence of the specification a given line of code satisfies, or which requirement has no test.
 
-MITRE's eCTF is publicly organised around two kinds of work. In the first, each team **designs and builds** a system that meets a published functional specification and a set of security requirements, starting from an insecure example. In the second, the submitted designs are **examined for weaknesses** (MITRE calls this the attack phase). This course treats the second phase as what it is in professional practice: a security review. You learn to review so that you can find and fix the weaknesses in your own design before anyone else looks at it.
+The remedy is something you do on day one: convert the specification into a numbered list of requirements. From then on, every later artefact (a design decision, a piece of code, a test, a paragraph of documentation) points back at a number.`,
+    `## The two phases of the competition
 
-What the public repositories show (see the platform lessons in this section for the hardware detail):
+MITRE's eCTF is publicly organised around two kinds of work. In the first, each team **designs and builds** a system that meets a published functional specification and a set of security requirements, starting from an insecure example. In the second, the submitted designs are **examined for weaknesses** (MITRE calls this the attack phase).
+
+This course treats the second phase as what it is in professional practice: a security review. You learn to review so that you can find and fix the weaknesses in your own design before anyone else looks at it.
+
+Here is what the public repositories show for three recent years (the platform lessons in this section have the hardware detail):
 
 | Year | System in the insecure example | What a team's build produces |
 |---|---|---|

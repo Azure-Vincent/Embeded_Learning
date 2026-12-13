@@ -4049,15 +4049,15 @@ There's no solution given for this one. What you hand in is the task table (name
         {
           t: 'Waiting would tie the sampling period to the consumer; dropping keeps the timing',
           ok: true,
-          why: "A periodic producer that blocks on its consumer inherits the consumer's delays. Counting the failure matters as much as dropping: a drop counter turns a hidden timing fault into a visible number.",
+          why: "A periodic producer that blocks on its consumer inherits the consumer's delays. Counting the failure matters as much as dropping the sample does, because a drop counter turns a hidden timing fault into a number you can see.",
         },
         {
           t: 'A timeout of 0 makes the queue lossless, because the send is retried on the next tick',
-          why: 'Nothing retries the send. A timeout of 0 does the opposite: it allows loss, deliberately, and reports it through the return value.',
+          why: 'Nothing retries the send. A timeout of 0 does the opposite of lossless: it allows loss on purpose, and reports it through the return value.',
         },
         {
           t: 'FreeRTOS does not allow a high-priority task to block on a queue a lower one reads',
-          why: 'Any task may block on a queue. The choice here is a design decision about what should give way under overload.',
+          why: 'Any task may block on a queue. What you see here is a design decision about what should give way when the system is overloaded.',
         },
       ],
     },

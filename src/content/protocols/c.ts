@@ -366,8 +366,7 @@ A piece of code that works this way is a **state machine**. It has one state per
         t: 'widget',
         name: 'packet-explorer',
         props: { challenge: 'find-length-bug' },
-        caption:
-          'Here a receiver trusts LEN. Make it write past its buffer, then choose the fix that closes the hole.',
+        caption: 'Here a receiver trusts LEN. Make it write past its buffer, then choose the fix that closes the hole.',
       },
       `## Getting back in step after garbage
 When the parser detects an error (a bad length, a bad check or a timeout), it has to get back in step with the sender. Four rules make that work:
@@ -668,7 +667,7 @@ Each rule costs a few lines of code.`,
           },
           {
             t: 'Nothing changes, because memcpy preserves the value on any CPU',
-            why: "What memcpy preserves is the bytes in memory order, and that order is the thing that differs between the two machines.",
+            why: 'What memcpy preserves is the bytes in memory order, and that order is the thing that differs between the two machines.',
           },
           {
             t: 'The bits within each byte are reversed, so 0x01 becomes 0x80',
@@ -683,7 +682,7 @@ Each rule costs a few lines of code.`,
           {
             t: 'Immediately when it is received, before any payload byte is stored',
             ok: true,
-            why: "The length controls how many bytes get written. If you check it any later, the overflow has already happened.",
+            why: 'The length controls how many bytes get written. If you check it any later, the overflow has already happened.',
           },
           {
             t: 'After the CRC has been verified, since an unverified field should not be acted on',
@@ -1349,7 +1348,7 @@ These are the elements CAN is built from, and here we've derived them from the p
           {
             t: 'Read the bus during every bit and stop at once if it sent 1 but reads 0',
             ok: true,
-            why: "Reading back is how a node detects that another node overrode its bit. Because it withdraws before it disturbs anything further, the winning frame stays intact.",
+            why: 'Reading back is how a node detects that another node overrode its bit. Because it withdraws before it disturbs anything further, the winning frame stays intact.',
           },
           {
             t: 'Wait a random time before each transmission so that two nodes rarely start together',

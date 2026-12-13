@@ -339,7 +339,9 @@ static void log_task(void *arg)                    /* priority 2, period 1 s */
       },
       {
         title: 'Add the button ISR with deferred handling, and app_main',
-        md: `The ISR does one thing: notify the button task. The task debounces by waiting 30 ms and re-reading the pin, then resets the stats under the mutex. Kernel objects and tasks are created **before** the interrupt is enabled.`,
+        md: `The ISR does one thing: it notifies the button task. The task does the rest. It debounces by waiting 30 ms and reading the pin again, then resets the stats under the mutex.
+
+Notice the order in \`app_main\`. The kernel objects and tasks are created **before** the interrupt is enabled.`,
         lang: 'c',
         status: 'idf-checked',
         code: C`static void IRAM_ATTR button_isr(void *arg)

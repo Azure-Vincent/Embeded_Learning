@@ -4190,25 +4190,29 @@ A single burst read from 0xF7 gives you a consistent set. Look for the datasheet
     {
       title: 'Look at it on the wire',
       blocks: [
-        `If you have a logic analyser: channel 0 on SDA, channel 1 on SCL, ground to GND, sample at 2 MHz or more, add the I2C protocol decoder and capture one measurement cycle.
+        `The driver works. Now look at what it puts on the bus, so that the sequences you've been reading about become something you've seen.
 
-**You should see**, decoded:
-1. \`Start, 0x76 Write, ACK, 0xF4, ACK, 0x25, ACK, Stop\`: the trigger.
+If you have a logic analyser, put channel 0 on SDA, channel 1 on SCL and the ground clip on GND. Sample at 2 MHz or more, add the I2C protocol decoder, and capture one measurement cycle.
+
+**You should see** three things, decoded:
+1. The trigger: \`Start, 0x76 Write, ACK, 0xF4, ACK, 0x25, ACK, Stop\`. That's the 0x25 you worked out in step 4, being written to \`ctrl_meas\`.
 2. One or more status polls: \`Start, 0x76 Write, ACK, 0xF3, ACK, Repeated start, 0x76 Read, ACK, <status>, NACK, Stop\`.
-3. The burst read: \`... 0xF7, ACK, Repeated start, 0x76 Read, ACK,\` eight data bytes each followed by ACK except the last, which is followed by **NACK**, then \`Stop\`.
+3. The burst read: \`... 0xF7, ACK, Repeated start, 0x76 Read, ACK,\` and then eight data bytes. Each is followed by ACK except the last, which is followed by **NACK**, and then \`Stop\`.
 
-Measure the SCL period with the cursors: 10 µs at 100 kHz. Look at the shape of a rising edge at the highest sample rate you have: it is a curve, because the pull-up is charging the bus capacitance. That curve is what limits I2C speed.`,
+Measure the SCL period with the cursors. At 100 kHz it should be 10 µs.
+
+Then look at the shape of a rising edge, at the highest sample rate you have. It's a curve, because the pull-up is charging the bus capacitance. That curve is what limits how fast I2C can go.`,
         {
           t: 'widget',
           name: 'logic-analyzer',
           props: { capture: 'i2c-read' },
-          caption: 'No analyser? Practise decoding a simulated I2C read by hand.',
+          caption: "If you don't have an analyser, practise here by decoding a simulated I2C read by hand.",
         },
         {
           t: 'widget',
           name: 'protocol-debug',
           props: { scenario: 'no-pullups' },
-          caption: 'Diagnose a simulated bus with the pull-ups missing.',
+          caption: 'Diagnose a simulated bus that has its pull-ups missing.',
         },
       ],
     },

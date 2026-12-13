@@ -98,22 +98,26 @@ Three consequences follow directly from that table.
         t: 'callout',
         kind: 'mistake',
         title: 'Leads left in the current jack',
-        md: `Most meters have a separate socket for current. If the red lead stays in that socket after a current measurement and the probes are then put across the 5 V rail, the meter is still a near-short and it is now connected across the supply. At best the meter's fuse blows. At worst the rail collapses, the regulator overheats, or a USB port shuts down.\n\nMake it a habit: the red lead goes back to the V jack the moment a current measurement ends.`,
+        md: `Most meters have a separate socket for current. Suppose you finish a current measurement, leave the red lead in that socket, and then put the probes across the 5 V rail to check its voltage. The dial may say volts, but the lead is still wired to the shunt, so the meter is still a near-short and it's now connected across the supply.\n\nAt best the meter's fuse blows. At worst the rail collapses, the regulator overheats, or a USB port shuts down.\n\nMake it a habit: the red lead goes back to the V jack the moment a current measurement ends.`,
       },
       `## Worked example: a rail that is "fine"
 
-Given: a sensor board resets whenever its radio transmits, and a multimeter reads **3.29 V** on the 3V3 rail. That reading does not clear the power supply, because the meter averages over a few hundred milliseconds. Suppose the rail really drops to 2.6 V for 300 µs at the start of each transmission, once per second. The average of 3.30 V for 999.7 ms and 2.60 V for 0.3 ms is
+Here's the situation. A sensor board resets whenever its radio transmits, and a multimeter reads **3.29 V** on the 3V3 rail. Does that reading clear the power supply?
+
+It doesn't, because the meter averages over a few hundred milliseconds. To see how much that hides, suppose the rail really drops to 2.6 V for 300 µs at the start of each transmission, once per second. In each second the rail then spends 999.7 ms at 3.30 V and 0.3 ms at 2.60 V. Weight each voltage by its time and divide by the full 1000 ms:
 
 \`(3.30 × 999.7 + 2.60 × 0.3) / 1000 = 3.2998 V\`
 
-The meter displays 3.30 V and is telling the truth about the average. The brown-out detector, which reacts in microseconds, resets the chip anyway. A multimeter can prove a rail is **wrong**. It cannot prove a rail is **always right**. That needs an oscilloscope, which is the next lesson.`,
+The meter displays 3.30 V, and it's telling the truth about the average. The dip changed the result by a fifth of a millivolt. Meanwhile the brown-out detector, the circuit in the chip that resets it when the supply falls too low, reacts in microseconds and resets the chip anyway.
+
+So a multimeter can prove a rail is **wrong**. It can't prove a rail is **always right**. For that you need an oscilloscope, which is the next lesson.`,
       {
         t: 'predict',
         q: 'A 10 kΩ pull-up resistor connects an I2C line to 3V3. With the board unpowered, you put the meter in resistance mode across the resistor, in circuit. The board also has two other devices on that line. What do you expect to read?',
         choices: [
           {
             t: 'Exactly 10 kΩ, because that is the resistor between the probes',
-            why: 'The meter cannot tell which path its test current took. It measures every route from one probe to the other, and the resistor is only one of them.',
+            why: `The meter can't tell which path its test current took. It measures every route from one probe to the other, and the resistor is only one of those routes.`,
           },
           {
             t: '10 kΩ or less',

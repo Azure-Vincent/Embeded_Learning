@@ -34,7 +34,8 @@ export interface MdBlock {
   md: string;
 }
 
-export type CalloutKind = 'why' | 'warn' | 'mistake' | 'note' | 'security' | 'sim' | 'hw' | 'decision';
+/** `safe`: how to try or apply this on real hardware without damaging a part or locking yourself out. */
+export type CalloutKind = 'why' | 'warn' | 'mistake' | 'note' | 'security' | 'sim' | 'hw' | 'decision' | 'safe';
 export interface CalloutBlock {
   t: 'callout';
   kind: CalloutKind;
@@ -141,6 +142,39 @@ export interface WidgetBlock {
   challenge?: boolean;
 }
 
+/**
+ * A short multiple-choice check in the middle of a lesson, placed right after the idea it tests. It does not count
+ * toward the practice total or the lesson quiz score, so adding one never changes a learner's saved progress.
+ */
+export interface CheckBlock {
+  t: 'check';
+  /** Replaces the default heading "Quick check". */
+  title?: string;
+  /** One to three questions, written to the same rules as quiz questions. */
+  questions: QuizQuestion[];
+}
+
+/** One step of a worked example. `ask` is a question the learner answers in their head before revealing `md`. */
+export interface WorkedStep {
+  ask?: string;
+  md: string;
+}
+/**
+ * A worked example revealed one step at a time, so the learner can try each step before seeing it. Not a practice
+ * item: it never affects saved progress.
+ */
+export interface WorkedBlock {
+  t: 'worked';
+  title: string;
+  /** Markdown. The problem, with every number the steps use. */
+  problem: string;
+  steps: WorkedStep[];
+  /** Markdown shown after the last step: the result and what carries over to other problems. */
+  takeaway?: string;
+  code?: string;
+  lang?: string;
+}
+
 export interface FigureBlock {
   t: 'figure';
   /** Inline SVG markup with a viewBox. */
@@ -171,7 +205,9 @@ export type BlockObject =
   | WidgetBlock
   | FigureBlock
   | AsciiBlock
-  | RefsBlock;
+  | RefsBlock
+  | CheckBlock
+  | WorkedBlock;
 /** A block is a Markdown string or one of the objects above, told apart by `t`. */
 export type Block = string | BlockObject;
 /** The blocks that count toward a lesson's practice total (see isPractice in keys.ts). */

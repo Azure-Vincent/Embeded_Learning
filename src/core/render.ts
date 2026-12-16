@@ -16,6 +16,8 @@ import type {
   Lab,
   LabContent,
   PredictBlock,
+  CheckBlock,
+  WorkedBlock,
   QuizQuestion,
   WidgetBlock,
 } from './types.ts';
@@ -30,6 +32,7 @@ const CALLOUT: Record<CalloutKind, string> = {
   sim: 'Simulated',
   hw: 'On real hardware',
   decision: 'Engineering decision',
+  safe: 'Without breaking anything',
 };
 export const CODE_STATUS: Record<CodeStatus, string> = {
   'host-tested': 'Compiled and run with GCC on Linux when this lesson was written.',
@@ -218,6 +221,85 @@ export function quiz(
   };
   run();
   return wrap;
+}
+
+/** A mid-lesson check: the quiz question renderer, without scoring. */
+function check(b: CheckBlock): HTMLElement {
+  let solved = 0;
+  const status = h('div', { class: 'check-status', 'aria-live': 'polite' });
+  const set = () => {
+    status.textContent =
+      solved < b.questions.length
+        ? b.questions.length > 1
+          ? `${solved} of ${b.questions.length} answered`
+          : ''
+        : 'Done. If any of these took more than one try, reread the part just above before moving on.';
+  };
+  set();
+  return h(
+    'section',
+    { class: 'check', 'aria-label': b.title || 'Quick check' },
+    h('div', { class: 'tag' }, b.title || 'Quick check'),
+    b.questions.map((q, i) =>
+      question(q, i, () => {
+        solved++;
+        set();
+      }),
+    ),
+    status,
+  );
+}
+
+/** A worked example revealed step by step. */
+function worked(b: WorkedBlock): HTMLElement {
+  let shown = 0;
+  const list = h('ol', { class: 'worked-steps' });
+  const takeaway = b.takeaway
+    ? h('div', { class: 'reveal worked-takeaway', hidden: true, html: md(b.takeaway) })
+    : null;
+  const next = h('button', { type: 'button', class: 'btn small' });
+  const all = h('button', { type: 'button', class: 'btn small ghost' }, 'Show all steps');
+  const label = () => {
+    const s = b.steps[shown];
+    next.textContent = s ? (shown === 0 ? 'Show the first step' : 'Show the next step') : '';
+    next.hidden = all.hidden = !s;
+  };
+  const ask = h('div', { class: 'worked-ask', 'aria-live': 'polite' });
+  const showAsk = () => {
+    const s = b.steps[shown];
+    ask.hidden = !s?.ask;
+    ask.innerHTML = s?.ask ? md('**Before you look:** ' + s.ask) : '';
+  };
+  const reveal = () => {
+    const s = b.steps[shown];
+    if (!s) return;
+    const li = h('li', {});
+    if (s.ask) li.append(h('div', { class: 'worked-q', html: md(s.ask) }));
+    li.append(h('div', { html: md(s.md) }));
+    list.append(li);
+    shown++;
+    if (shown === b.steps.length && takeaway) takeaway.hidden = false;
+    label();
+    showAsk();
+  };
+  next.onclick = reveal;
+  all.onclick = () => {
+    while (shown < b.steps.length) reveal();
+  };
+  label();
+  showAsk();
+  return h(
+    'section',
+    { class: 'worked', 'aria-label': 'Worked example: ' + b.title },
+    h('div', { class: 'tag' }, 'Worked example'),
+    h('h3', { class: 'worked-title' }, b.title),
+    h('div', { html: md(b.problem) }),
+    b.code ? codeBlock(b.code, b.lang || 'c') : null,
+    list,
+    ask,
+    h('div', { class: 'worked-bar' }, next, all),
+    takeaway,
+  );
 }
 
 function predict(b: PredictBlock): HTMLDivElement {
@@ -463,6 +545,10 @@ export function renderBlock(b: Block, ctx?: Partial<WidgetContext>): HTMLElement
       return codeBlock(b.code, b.lang || 'c', b);
     case 'predict':
       return predict(b);
+    case 'check':
+      return check(b);
+    case 'worked':
+      return worked(b);
     case 'exercise':
       return exercise(b, ctx);
     case 'widget':

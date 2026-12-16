@@ -42,11 +42,13 @@ const E = (w: string, m: string): void => {
   };
 // Typed loosely: these lists check values read from content, which may be anything or missing.
 const STATUS: unknown[] = ['host-tested', 'interp', 'idf-built', 'idf-checked', 'reviewed', 'hw', 'pseudo'];
-const CALL: unknown[] = ['why', 'warn', 'mistake', 'note', 'security', 'sim', 'hw', 'decision'];
+const CALL: unknown[] = ['why', 'warn', 'mistake', 'note', 'security', 'sim', 'hw', 'decision', 'safe'];
 let nLessons = 0,
   nLabs = 0,
   nQ = 0,
-  nCLab = 0;
+  nCLab = 0,
+  nCheck = 0,
+  nWorked = 0;
 
 function checkQs(where: string, qs: QuizQuestion[], min: number): void {
   if (!Array.isArray(qs) || qs.length < min)
@@ -102,6 +104,21 @@ function checkBlocks(where: string, blocks: LabContent): void {
         if (!WIDGETS[b.name]) E(w, `unknown widget "${b.name}"`);
         else if (!haveWidget(b.name)) W(w, `widget file src/widgets/${b.name}.ts not present yet`);
         if (b.name === 'c-lab') checkCLab(w, b.props || {});
+        break;
+      case 'check':
+        if (!Array.isArray(b.questions) || b.questions.length < 1 || b.questions.length > 3)
+          E(w, 'check needs 1-3 questions');
+        else {
+          nCheck += b.questions.length;
+          checkQs(w, b.questions, 1);
+          nQ -= b.questions.length; // counted as check questions, not quiz questions
+        }
+        break;
+      case 'worked':
+        nWorked++;
+        if (!b.title || !b.problem) E(w, 'worked example needs title and problem');
+        if (!Array.isArray(b.steps) || b.steps.length < 2) E(w, 'worked example needs at least 2 steps');
+        else b.steps.forEach((st, j) => !st.md && E(w, `worked step ${j + 1} missing md`));
         break;
       case 'figure':
         if (!b.svg || !/viewBox/.test(b.svg)) E(w, 'figure needs svg with viewBox');
@@ -222,8 +239,14 @@ if (!only.length) {
     let n = 0,
       longest = 0,
       clear = 0;
+    const checkQsOf = (bl: LabContent | undefined): QuizQuestion[] =>
+      Array.isArray(bl) ? bl.flatMap((b) => (typeof b === 'object' && b.t === 'check' ? b.questions : [])) : [];
     for (const unit of [...(sec.lessons || []), ...(sec.labs || [])])
-      for (const q of unit.quiz || []) {
+      for (const q of [
+        ...(unit.quiz || []),
+        ...checkQsOf('blocks' in unit ? unit.blocks : undefined),
+        ...('steps' in unit ? unit.steps.flatMap((st) => checkQsOf(st.blocks)) : []),
+      ]) {
         const ok = q.choices.find((c) => c.ok);
         if (!ok) continue;
         const maxO = Math.max(...q.choices.filter((c) => !c.ok).map((c) => c.t.length));
@@ -243,7 +266,7 @@ if (!only.length) {
 for (const w of warns) console.log('warn  ' + w);
 for (const e of errs) console.log('ERROR ' + e);
 console.log(
-  `${nLessons} lessons, ${nLabs} labs, ${nQ} questions, ${nCLab} C labs` +
+  `${nLessons} lessons, ${nLabs} labs, ${nQ} questions, ${nCheck} quick-check questions, ${nWorked} worked examples, ${nCLab} C labs` +
     (cinterp ? '' : ' (C interpreter not present: C lab solutions not executed)'),
 );
 console.log(errs.length ? `FAILED with ${errs.length} error(s)` : 'OK');

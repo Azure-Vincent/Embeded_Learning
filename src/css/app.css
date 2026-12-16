@@ -1735,6 +1735,74 @@ pre.code code {
   content: 'ⓘ';
 }
 
+.c-safe {
+  border-left-color: var(--ok);
+  background: var(--ok-soft);
+}
+.c-safe .tag {
+  color: var(--ok);
+}
+.c-safe .tag::before {
+  content: '✓';
+  font-weight: 700;
+}
+
+.check,
+.worked {
+  border: 1px solid color-mix(in srgb, var(--mask) 45%, var(--line));
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5);
+  max-width: 80ch;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.check {
+  background: var(--mask-soft);
+}
+.check > .tag,
+.worked > .tag {
+  color: var(--mask);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: var(--fs-xs);
+}
+.check .q {
+  margin-top: var(--space-3);
+}
+.check-status {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.worked-title {
+  margin: var(--space-1) 0 var(--space-2);
+}
+.worked-steps {
+  margin: var(--space-3) 0 0;
+  padding-left: 1.4em;
+}
+.worked-steps > li {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-1);
+}
+.worked-q {
+  color: var(--muted);
+  font-style: italic;
+  margin-bottom: var(--space-1);
+}
+.worked-ask {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--mask);
+}
+.worked-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 .predict,
 .exercise {
   border: 1px solid color-mix(in srgb, var(--copper) 55%, var(--line));

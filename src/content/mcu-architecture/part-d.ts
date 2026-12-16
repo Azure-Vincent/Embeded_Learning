@@ -177,7 +177,7 @@ interrupt happens to land in the deepest function.`,
           "The overflow from the example above, not to scale: format_reply's frame runs 8 bytes past the reserved stack and onto baud_rate at 0x2020_7EFC.",
         svg: `<svg viewBox="0 0 640 285" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
   <rect x="200" y="180" width="200" height="90" fill="var(--surface)" stroke="currentColor" stroke-dasharray="4 4"/>
-  <rect x="200" y="180" width="200" height="20" fill="var(--bad)" fill-opacity="0.35" stroke="none"/>
+  <rect x="200" y="180" width="200" height="20" fill="var(--bad)" fill-opacity="0.3" stroke="none"/>
   <g fill="none" stroke-width="1.5">
     <rect x="200" y="30" width="200" height="30" stroke="var(--sig1)"/>
     <rect x="200" y="60" width="200" height="40" stroke="var(--sig2)"/>

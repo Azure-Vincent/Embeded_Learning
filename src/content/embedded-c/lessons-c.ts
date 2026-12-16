@@ -1269,6 +1269,82 @@ int main(void)
       },
     ),
     {
+      t: 'figure',
+      caption:
+        'Byte maps of loose_t and tight_t from the program above, one cell width per byte: the declared order leaves 4 padding bytes (dashed), and largest-first ordering leaves none.',
+      svg: `<svg viewBox="0 0 700 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<g fill="var(--muted)" text-anchor="middle" font-size="13">
+<text x="80" y="30">0</text><text x="280" y="30">4</text><text x="480" y="30">8</text><text x="680" y="30">12</text>
+<text x="80" y="112">0</text><text x="280" y="112">4</text><text x="480" y="112">8</text>
+</g>
+<g fill="currentColor">
+<text x="10" y="60">loose_t</text>
+<text x="10" y="142">tight_t</text>
+</g>
+<g fill="var(--muted)" font-size="13">
+<text x="10" y="78">12 bytes</text>
+<text x="10" y="160">8 bytes</text>
+</g>
+<g fill="var(--surface)" stroke="currentColor">
+<rect x="80" y="40" width="50" height="40"/>
+<rect x="280" y="40" width="200" height="40"/>
+<rect x="480" y="40" width="50" height="40"/>
+<rect x="580" y="40" width="100" height="40"/>
+<rect x="80" y="122" width="200" height="40"/>
+<rect x="280" y="122" width="100" height="40"/>
+<rect x="380" y="122" width="50" height="40"/>
+<rect x="430" y="122" width="50" height="40"/>
+</g>
+<g fill="none" stroke="var(--muted)" stroke-dasharray="5 4">
+<rect x="130" y="40" width="150" height="40"/>
+<rect x="530" y="40" width="50" height="40"/>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="105" y="65">id</text>
+<text x="380" y="65">timestamp</text>
+<text x="505" y="65">flags</text>
+<text x="630" y="65">value</text>
+<text x="180" y="147">timestamp</text>
+<text x="330" y="147">value</text>
+<text x="405" y="147">id</text>
+<text x="455" y="147">flags</text>
+</g>
+<g fill="var(--muted)" text-anchor="middle">
+<text x="205" y="65">pad</text>
+<text x="555" y="65">pad</text>
+</g>
+<text x="80" y="192" fill="var(--muted)">Dashed cells are padding: bytes that belong to no field.</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a 32-bit MCU, what is `sizeof(struct { uint8_t flag; uint16_t len; uint8_t kind; })`?',
+          kind: 'code',
+          choices: [
+            {
+              t: '6',
+              ok: true,
+              why: '`flag` is at 0, one padding byte puts `len` at offset 2, `kind` is at 4, and one trailing byte rounds the size up to a multiple of 2, the alignment of the struct.',
+            },
+            {
+              t: '4',
+              why: 'That is the sum of the field sizes. `len` needs an even offset, and the end needs padding as well.',
+            },
+            {
+              t: '8',
+              why: 'The struct takes the alignment of its strictest field, a `uint16_t`, so its size is rounded up to a multiple of 2, not of 4.',
+            },
+            {
+              t: '5',
+              why: 'That counts the padding before `len` but leaves out the trailing byte that keeps every element of an array aligned.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'widget',
       name: 'struct-layout',
       props: {
@@ -1289,6 +1365,34 @@ that's the first cost. The rest are traps:
 - **Taking the address of a packed field** (\`uint32_t *p = &pkt.timestamp;\`) produces an ordinary pointer, and the compiler assumes an ordinary pointer is aligned. Dereferencing it elsewhere is a misaligned access again. GCC warns with \`-Waddress-of-packed-member\`.
 - Packing fixes padding but **not byte order**. A packed struct still stores its fields in the CPU's own endianness.
 - The attribute spelling and exact behaviour are compiler-specific.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a Cortex-M0+, a `packed_t p;` from the program above has `timestamp` at offset 1. Which line can fault?',
+          kind: 'arch',
+          choices: [
+            {
+              t: '`uint32_t *t = &p.timestamp; *t = 5;`',
+              ok: true,
+              why: '`t` is an ordinary `uint32_t *`, so the compiler emits a plain word store, and the address can be misaligned. Armv6-M cores such as the M0+ fault on that.',
+            },
+            {
+              t: '`p.timestamp = 5;` written directly on the struct',
+              why: 'Through the packed struct type, the compiler knows the field may be misaligned and generates code that works at any address, byte by byte if needed.',
+            },
+            {
+              t: '`uint32_t v = p.timestamp;` read into a local',
+              why: 'This is also an access through the packed type, so the compiler generates code that does not depend on the alignment.',
+            },
+            {
+              t: '`uint8_t f = p.flags;` one byte at offset 5',
+              why: 'A byte has alignment 1, so it can be read from any address.',
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'callout',
       kind: 'mistake',
@@ -1354,6 +1458,34 @@ int main(void)
         ],
       },
     ),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Which of these reads is allowed by the effective-type rule?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Reading `uint32_t w` through `(const uint8_t *)&w`',
+              ok: true,
+              why: 'Character types may alias any object, so a byte pointer may inspect the bytes of a `uint32_t`. The bytes come out in the CPU\'s own order.',
+            },
+            {
+              t: 'Reading `uint8_t b[4]` through `*(uint32_t *)b`',
+              why: 'The character-type exception runs one way only. Bytes may inspect a `uint32_t`, but a `uint32_t` lvalue may not read an array declared as bytes.',
+            },
+            {
+              t: 'Reading `uint32_t w` through `*(uint16_t *)&w`',
+              why: '`uint16_t` is neither the type of the object nor a character type. That is the case the program above showed going wrong at `-O2`.',
+            },
+            {
+              t: 'Reading `float f` through `*(uint32_t *)&f`',
+              why: 'A `uint32_t` is not the type of a `float` object and not a character type. Reinterpreting a value needs a union or `memcpy`.',
+            },
+          ],
+        },
+      ],
+    },
     `Here's a summary of what is and is not allowed:
 
 | You want to… | Allowed? | Write |

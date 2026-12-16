@@ -698,6 +698,15 @@ What if the target doesn't match the chip on the board? Then the image is for th
       ],
     },
 
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Know your way back before you flash',
+      md: `With no security features turned on, flashing an application is a step you can undo: you flash the previous build back. That only works if you still have it, so before you flash a board you care about, commit the source that built the image that's on it now (the next lesson shows how to record exactly what you flashed).
+
+The same tools can also do things that can't be undone. ESP-IDF's tools include commands that write **eFuses**, the chip's one-time-programmable bits, and enabling secure boot or flash encryption burns eFuses, which can't be reversed. Never run a flashing or eFuse command you found in a tutorial until you know what it writes, and try anything new on a spare development board first. The Security section covers those features and how to enable them without locking yourself out.`,
+    },
+
     `## PlatformIO as an alternative
 
 You'll often see ESP32 projects built with a different tool. **PlatformIO** is a build and package manager that
@@ -793,7 +802,7 @@ System headers such as \`stdio.h\` are left out (that is the difference between 
         },
         {
           ask: 'What does -MP add, and what problem does it prevent?',
-          md: `It adds an empty rule for each header, \`blink_math.h:\`, to the \`.d\` file. Without it, if you later delete or rename a header, Make reads the old \`.d\` file, finds a prerequisite with no rule to make it, and stops with an error. With it, the missing header counts as a target with nothing to do, and the build carries on and recompiles.`,
+          md: `It adds an empty rule for each header, \`blink_math.h:\`, to the \`.d\` file. Without it, if you later delete or rename a header and update the sources to match, Make reads the old \`.d\` file, finds a prerequisite with no rule to make it, and stops with an error. With it, the missing header counts as a target with nothing to do, and the build carries on and recompiles.`,
         },
         {
           ask: 'Why is the include written as -include, with a dash?',
@@ -874,6 +883,31 @@ Do not edit the harness below the marked line. Before you change anything, press
 
 None of this needed a board, a cable or a flashing step, and each run took well under a second. Logic that does not touch hardware should be tested this way first; the board is for the parts that only a board can show. One limit of this function is left for you to find later: for a \`blink_hz\` above about 2.1 billion, \`2u * blink_hz\` no longer fits in 32 bits. The Embedded C section covers that kind of wraparound.`,
       },
+    },
+
+    {
+      t: 'worked',
+      title: 'How far off is a truncated blink?',
+      problem: `You call the fixed \`half_period_ticks\` with a 1000 Hz tick and a 3 Hz blink. Integer division truncates, so the LED won't blink at exactly 3 Hz. Work out the blink frequency you actually get, the error in percent, and what changes if the tick runs at 32768 Hz instead.`,
+      steps: [
+        {
+          ask: 'What does the function return for a 1000 Hz tick and a 3 Hz blink?',
+          md: `\`1000 / (2 × 3)\` = 1000 / 6 = 166.67, which truncates to **166 ticks**. Each tick is 1 ms, so the LED stays on for 166 ms and off for 166 ms.`,
+        },
+        {
+          ask: 'What blink frequency does that produce?',
+          md: `One full period is 2 × 166 = 332 ticks = 332 ms. The frequency is 1000 / 332 ≈ **3.012 Hz**.`,
+        },
+        {
+          ask: 'How big is the error?',
+          md: `(3.012 − 3) / 3 ≈ **0.40%** fast. Truncation always rounds the half period down, so the blink always comes out fast, never slow, and by less than one tick per half period.`,
+        },
+        {
+          ask: 'What happens with a 32768 Hz tick?',
+          md: `32768 / 6 = 5461.33, which truncates to 5461 ticks. The frequency is 32768 / (2 × 5461) ≈ 3.0002 Hz, an error of about **0.006%**. The truncation still loses less than one tick, but one tick is now a much smaller fraction of the half period.`,
+        },
+      ],
+      takeaway: `For an indicator LED, 0.4% is invisible and the 1000 Hz tick is fine. The method matters where timing does: compute the integer the code will really use, convert it back to the quantity you care about, and compare. A faster tick shrinks the error; so does rounding to nearest instead of truncating, if you write the arithmetic for it.`,
     },
 
     `## Reading a build you didn't write
@@ -1143,10 +1177,88 @@ application image and prints it in the boot log as the app version. Look for it 
 boot. A board that announces \`-dirty\` at boot is telling you its source can't be recovered.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: `A notebook entry from last week, written from \`git describe --tags --always --dirty\`, reads \`bench-2026-11-14-3-g1a2b3c4\`. What does that tell you about the build that was flashed?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: 'It is the tagged commit itself, and the board was flashed with it three times.',
+              why: `\`git describe\` knows nothing about flashing. The number after the tag name counts commits in the history, not events on the bench.`,
+            },
+            {
+              t: 'Three commits past the tag, at commit 1a2b3c4, from a clean tree.',
+              ok: true,
+              why: `The tag name, the count of commits since it, and the abbreviated commit ID after \`g\` identify the source exactly. No \`-dirty\` suffix means there were no uncommitted changes.`,
+            },
+            {
+              t: 'It was built from the tag with three uncommitted files, so the exact source is lost.',
+              why: `Uncommitted changes would show as a \`-dirty\` suffix, and there isn't one. The \`3\` counts commits made after the tag.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Flashing from a dirty tree, then committing something else',
       md: `Suppose you flash a working build, then tidy the code "without changing anything" and commit. Now the commit isn't what's on the board. If the tidy-up introduced a fault, you'll hunt for it in hardware that's running different code. Commit first, flash second, and flash again after any edit.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'From a boot log back to the source',
+      problem: `A board on your bench has started misbehaving. Its boot log shows the app version \`bench-2026-11-14-3-g1a2b3c4\`, and your repository has moved on since. Get the exact source that board is running, and reproduce the fault without touching the board in its current state.`,
+      steps: [
+        {
+          ask: 'Which part of the string identifies the commit?',
+          md: `The part after \`-g\`: \`1a2b3c4\` is an abbreviated commit ID. \`bench-2026-11-14\` and \`3\` tell you it is three commits after that tag, which is a useful cross-check but not needed to find it. There's no \`-dirty\`, so the commit alone describes the source.`,
+        },
+        {
+          ask: 'How do you get that source without losing your current work?',
+          md: `Commit or stash what you're working on, so \`git status --short\` prints nothing. Then \`git switch --detach 1a2b3c4\` puts the working tree at that exact commit, without moving any branch.`,
+        },
+        {
+          ask: 'How do you check you have the right state?',
+          md: `Run \`git describe --tags --always --dirty\` again. It must print \`bench-2026-11-14-3-g1a2b3c4\`, exactly the string from the boot log. If it prints something else, you are on the wrong commit or the tree has changes.`,
+        },
+        {
+          ask: 'Where do you build and test it?',
+          md: `Build it the same way it was built the first time, ideally in the project's pinned container, so the compiler and SDK match too. Flash the result to a spare development board and try to reproduce the fault there. The original board stays as it is, as evidence.`,
+        },
+        {
+          md: `When you're done, \`git switch main\` takes you back to your work. Write the boot-log string, the commit and the result of the reproduction in your notebook.`,
+        },
+      ],
+      takeaway: `A version string that comes from \`git describe\` is a pointer back to the source. Check it matches before you trust it, rebuild in the same environment, and reproduce on a spare board so the device that showed the fault isn't changed while you investigate. If the string had ended in \`-dirty\`, this trail would have stopped at step 1.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Trying a risky change with a way back',
+      problem: `Board A runs a build that works, and you want to try a faster I2C clock. Set things up so that, if the experiment goes wrong, you can put board A back to exactly the build it runs now.`,
+      steps: [
+        {
+          ask: 'What do you record before changing anything?',
+          md: `The known-good state. With a clean tree, tag it: \`git tag -a bench-good -m "Board A, I2C at 100 kHz, works"\`. Write down the app version board A prints at boot, and copy the image files that build produced into a folder named after the tag, so you can flash them back without rebuilding.`,
+        },
+        {
+          ask: 'Where does the experiment live?',
+          md: `On a branch: \`git switch -c try-faster-i2c\`. Change the one setting, commit it, build, and note the \`git describe\` string. \`main\` and the tag are untouched.`,
+        },
+        {
+          ask: 'How do you know which build is on the board during the test?',
+          md: `Flash the experiment and read the app version in the boot log. It should show the experiment's \`git describe\` string, not the known-good version you wrote down. Record the result against that string.`,
+        },
+        {
+          ask: 'The experiment fails. How do you get back?',
+          md: `Flash the saved known-good image (or \`git switch main\`, rebuild and flash). Then read the boot log: the version must match the known-good one you wrote down. Only when it is, and the board behaves as before, is the board back where it started.`,
+        },
+      ],
+      takeaway: `Tag and save the known-good build, experiment on a branch, and confirm each flash from the boot log. Changing one setting per experiment means that a failure points at that setting, and the way back is a step you've planned instead of a search.`,
     },
 
     `## Docker: the same build on every machine
@@ -1246,6 +1358,65 @@ Because of these limits, many teams build in the container and flash from the ho
 **Alternative:** flashing from the container with \`--device\` is fine for a single board that stays plugged in, and it saves you installing anything on the host.`,
     },
 
+    {
+      t: 'figure',
+      caption:
+        'The split from the decision above. Everything inside the dashed box comes out the same on every machine; the flashing step stays on the host, where USB devices appear and disappear.',
+      svg: `<svg viewBox="0 0 720 190" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<rect x="4" y="20" width="426" height="96" rx="8" fill="none" stroke="var(--ok)" stroke-dasharray="6 4"/>
+<g fill="var(--surface)" stroke="var(--line)" stroke-width="1.5">
+<rect x="14" y="40" width="120" height="56" rx="6"/><rect x="159" y="40" width="120" height="56" rx="6"/><rect x="304" y="40" width="116" height="56" rx="6"/>
+<rect x="445" y="40" width="120" height="56" rx="6"/><rect x="590" y="40" width="120" height="56" rx="6"/>
+</g>
+<g text-anchor="middle">
+<text x="74" y="64">tagged</text><text x="74" y="84">commit</text>
+<text x="219" y="64">container:</text><text x="219" y="84">pinned tools</text>
+<text x="362" y="64">build_out/</text><text x="362" y="84">.bin and .elf</text>
+<text x="505" y="64">host flash</text><text x="505" y="84">tool</text>
+<text x="650" y="64">board</text><text x="650" y="84" font-family="monospace" font-size="13">/dev/ttyUSB0</text>
+</g>
+<g stroke="var(--sig1)" stroke-width="2" fill="none"><path d="M134 68h18M279 68h18M420 68h18M565 68h18"/></g>
+<g fill="var(--sig1)"><path d="M159 68l-7-4v8zM304 68l-7-4v8zM445 68l-7-4v8zM590 68l-7-4v8z"/></g>
+<g text-anchor="middle" font-size="13">
+<text x="217" y="140">build: the same result on every machine</text>
+<text x="577" y="140">flash: on the host</text>
+<text x="577" y="160" fill="var(--muted)">USB devices come and go</text>
+</g>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Two teammates both build with \`docker run ... espressif/idf idf.py build\`, without a tag on the image name, from the same commit. Why might their binaries still differ?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Without a tag, each pulled whatever "latest" was on the day, so their SDKs may differ.',
+              ok: true,
+              why: `An image name with no tag means \`latest\`, which moves as new releases are published. Pinning a tag such as \`:v6.1\` is what makes the toolchain the same for both of them.`,
+            },
+            {
+              t: "Docker containers use the host computer's compiler, so each laptop builds with its own gcc.",
+              why: `A container brings its own file system, compiler included. That is the whole point of building in one, so the host's compiler is never used.`,
+            },
+            {
+              t: 'The mounted project directory is copied at a random moment, so each build sees a different snapshot.',
+              why: `A \`-v\` mount isn't a copy. The container sees the host directory as it is while the build runs.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Mount only what the build needs',
+      md: `Each \`-v host:container\` gives the build read and write access to that host directory. A clean step or a script bug inside the container can delete files there, as it could on the host. So mount the project directory and the output directory, not your home directory or \`/\`. When a build only needs to read something, Docker lets you add \`:ro\` to the mount to make it read-only.`,
+    },
+
     `## Python for tooling
 
 Embedded projects use Python on the host for everything around the firmware: flashing, generating secrets and
@@ -1317,6 +1488,40 @@ One side effect to know about: opening a port can also toggle the DTR and RTS li
     },
 
     `Run it as \`python read_port.py /dev/ttyUSB0 115200 | tee boot.log\` and you can watch the output and save it at the same time.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `A board has run a soak test for three hours with nothing attached to its USB serial port. You start \`read_port.py\` on that port to see how it's doing, and the first lines it prints are a boot log. What is the most likely explanation?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: 'The board has been crashing and rebooting every few minutes, and you caught one restart.',
+              why: `That is possible, but the boot log arrived at the exact moment you opened the port. A coincidence is less likely than a cause you created yourself, so check that one first.`,
+            },
+            {
+              t: 'Opening the port toggled DTR/RTS and reset the board.',
+              ok: true,
+              why: `On many ESP32 dev boards those lines are wired to reset, and opening a port can toggle them. Your look at the test ended it, and the reset reason in the boot log is the place to confirm it.`,
+            },
+            {
+              t: "The kernel kept the board's output from three hours ago and delivers the oldest lines first.",
+              why: `Bytes that arrive while no program has the port open aren't kept for hours. What you see is output sent after you opened the port.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Attaching to a board that is already running',
+      md: `Because opening the port can reset many ESP32 dev boards, connecting a logger to a long test, or to a device that's doing real work, can end what it was doing. Start the logger before the test starts and leave it running, so the opening reset happens when it costs nothing.
+
+If you need to listen to a board that must not restart, use a separate USB-to-UART adapter with only three wires: its RX to the board's TX, its TX to the board's RX, and ground to ground (leave out its TX if you only need to listen). With no DTR or RTS wire to the board, opening the adapter's port can't reach the reset line.`,
+    },
 
     `## Serial terminals, and how to get out of them
 
@@ -1710,6 +1915,59 @@ Often you can avoid current mode entirely: measure the voltage across a known re
        red     black`,
     },
 
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Probing a powered board without shorting it',
+      md: `On a powered board, a probe tip that slips off a header pin can touch the pin next to it and join the two. If those are 5 V and 3V3, or an output and ground, you've made the short the meter was supposed to help you avoid.
+
+Clip or hold the black lead on a ground pin first so you only move one probe. Probe header pins and component legs, not the closely spaced pins of a chip. Look at the tip, not the meter, while you place it, and read the display only once the tip is steady. Before you switch functions, lift the probes off the circuit, and check which socket the red lead is in.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You measure a board's 3V3 rail and the meter reads −3.29 V. What does that reading tell you?`,
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'The rail is fine; the probes are the other way round.',
+              ok: true,
+              why: `The magnitude is the expected 3.3 V, and the sign only reports which probe is more positive. Red on ground and black on the rail gives exactly this reading.`,
+            },
+            {
+              t: 'The regulator has failed and is driving the rail below ground, which will damage the chips on it.',
+              why: `A failed regulator usually gives a wrong magnitude, such as 0 V or the full input voltage. A reading of the right size with the opposite sign points at how the probes were placed.`,
+            },
+            {
+              t: 'The meter is set to AC volts, which shows a steady DC rail as a negative number.',
+              why: `On a steady rail the AC setting reads close to zero, as the lesson says. It doesn't flip the sign of a correct reading.`,
+            },
+          ],
+        },
+        {
+          q: `With the power off, you measure a 10 kΩ resistor still in the breadboard and read 6.88 kΩ. A 22 kΩ resistor also connects the same two rows. What explains the reading, and what do you do?`,
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'The 10 kΩ part is out of tolerance; replace it with a new one from the kit.',
+              why: `A 31% error is far outside any normal tolerance, and the reading has a simpler cause: the meter's test current isn't going only through the part you are looking at.`,
+            },
+            {
+              t: 'The two resistors are in parallel (≈ 6.875 kΩ); lift one leg and measure again.',
+              ok: true,
+              why: `1 / (1/10 kΩ + 1/22 kΩ) ≈ 6.875 kΩ, which matches the reading. With one leg out of the breadboard, the meter sees the 10 kΩ part alone.`,
+            },
+            {
+              t: 'The circuit still holds charge, so leave it unplugged for a minute and measure again.',
+              why: `Stored charge would make the reading drift or jump, not settle on a value that matches a parallel combination. Waiting won't remove the second resistor from the path.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Worked example: expected values for an LED circuit
 
 Let's apply "predict, then measure" to a circuit you'll build soon: a red LED with a forward voltage of about
@@ -1758,6 +2016,66 @@ Use the tool below to set the values and see the expected current.`,
       props: { v: 1.3, r: 330 },
       caption:
         'The resistor sees 1.3 V. Change the resistance, and watch what happens to the current and the power dissipated.',
+    },
+
+    {
+      t: 'figure',
+      caption:
+        'Voltage from each point of the LED circuit to the board ground, using the readings in the table above. With no current flowing, the voltage stays at the supply value until you pass the break. The anode with an open resistor may drift, and is drawn at 0 V.',
+      svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<g stroke="currentColor" stroke-width="1.5" fill="none">
+<path d="M200 36h45M295 36h90M435 36h185"/>
+<rect x="245" y="26" width="50" height="20" fill="var(--surface)"/>
+<rect x="385" y="26" width="50" height="20" fill="var(--surface)"/>
+</g>
+<g fill="currentColor"><circle cx="200" cy="36" r="4"/><circle cx="340" cy="36" r="4"/><circle cx="480" cy="36" r="4"/><circle cx="620" cy="36" r="4"/></g>
+<g text-anchor="middle" font-size="13">
+<text x="270" y="18">R</text><text x="410" y="18">LED</text><text x="550" y="28">ground wire</text>
+<text x="200" y="64">pin</text><text x="340" y="64">anode</text><text x="480" y="64">cathode</text><text x="620" y="64">GND</text>
+</g>
+<g stroke="var(--line)" stroke-width="1" fill="none"><path d="M200 130h420M200 205h420M200 280h420"/></g>
+<g font-size="13">
+<text x="10" y="115">working</text>
+<text x="10" y="190">ground wire missing</text>
+<text x="10" y="265">resistor open</text>
+</g>
+<g stroke="var(--sig1)" stroke-width="2.5" fill="none">
+<path d="M200 94L340 108L480 130H620"/>
+<path d="M200 169H550V205H620"/>
+<path d="M200 244H270V280H620"/>
+</g>
+<g stroke="var(--bad)" stroke-width="2.5"><path d="M543 180l14 14M557 180l-14 14M263 255l14 14M277 255l-14 14"/></g>
+<g text-anchor="middle" font-size="13" fill="var(--muted)">
+<text x="200" y="86">3.3</text><text x="340" y="100">2.0</text><text x="480" y="122">0</text><text x="620" y="122">0</text>
+<text x="200" y="161">3.3</text><text x="340" y="161">3.3</text><text x="480" y="161">3.3</text><text x="620" y="197">0</text>
+<text x="200" y="236">3.3</text><text x="340" y="272">≈ 0</text><text x="480" y="272">0</text><text x="620" y="272">0</text>
+</g>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `A push button connects an input pin to ground, with a 10 kΩ pull-up from the pin to 3.3 V. The pin always reads 1. With the button held down and the board powered, you measure 3.3 V from the pin to GND and 3.3 V from the button's lower leg to GND. Where is the break?`,
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Inside the button: its contacts never close.',
+              why: `If the contacts were open but the lower leg were wired to ground, that leg would read 0 V. A full 3.3 V on the far side of the button means the voltage hasn't dropped yet, so the break is further along.`,
+            },
+            {
+              t: 'The pull-up resistor is not connected, so the pin floats.',
+              why: `A floating pin wouldn't hold a steady 3.3 V, and the button's lower leg would have nothing pulling it up either. The readings show a path from the supply that is intact all the way through the button.`,
+            },
+            {
+              t: "Between the button's lower leg and ground.",
+              ok: true,
+              why: `The voltage stays at the supply value along an unbroken path that carries no current, and it's still 3.3 V after the button. So the path is intact up to that leg, and the missing link is its connection to ground.`,
+            },
+          ],
+        },
+      ],
     },
 
     {
@@ -1829,6 +2147,31 @@ You'll use the same loop on a breadboard, in a debugger and in a security analys
       md: `When wiggling a wire brings a circuit to life, it's tempting to move on. But all you've learned is that *something* near that wire is intermittent, and intermittent faults return at the worst time. Find the specific cause (a jumper with a broken strand, a pin not fully seated, a worn breadboard contact), replace it, and confirm with the continuity tester.`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Your hypothesis was a jumper with a broken strand. The continuity tester stays silent on the old jumper, you replace it, and the LED now blinks. Which step does the method still ask for?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: 'None: the LED blinks, so the hypothesis is confirmed and you can move on.',
+              why: `The fault going away after a change is what you'd see from the real cause and from a coincidence, such as a wire nudged while you swapped the jumper. One more step tells them apart.`,
+            },
+            {
+              t: 'Rebuild and re-flash the firmware, to rule out a software fault before you move on.',
+              why: `That changes a second thing after the fact. The method tests one change at a time, and the change you made was to the wiring.`,
+            },
+            {
+              t: 'Put the old jumper back and check the fault returns.',
+              ok: true,
+              why: `If undoing the fix brings the fault back, the jumper was the cause and not a coincidence. Then swap the good one back in and record both results.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `### Practise on a faulty circuit
 
 The circuit below has one fault. Use the virtual probes as you would real ones: decide what a healthy circuit would
@@ -1883,6 +2226,56 @@ This indirect method is how current is usually measured on a bench. The meter st
 Its accuracy is limited by the resistor's tolerance (typically 5% or 1%). If that matters, measure the resistor out of circuit first.
 
 The reading also confirms the model: 3.3 V − 1.32 V leaves 1.98 V across the LED, which matches its expected forward voltage.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Choosing a resistor that keeps a pin inside its limit',
+      problem: `You want the same red LED (forward voltage about 2.0 V) as bright as the pin allows, driven from a 3.3 V output of the fictional part from the first lesson, whose output levels are specified at 8 mA. Your resistor kit holds the standard values 150 Ω, 180 Ω and 220 Ω. Choose the resistor, predict the readings, and decide how you'll confirm the current on the bench.`,
+      steps: [
+        {
+          ask: 'What is the smallest resistance that keeps the current at or below 8 mA?',
+          md: `The resistor sees 3.3 V − 2.0 V = 1.3 V. R = V / I = 1.3 V / 0.008 A = **162.5 Ω**. Any resistor smaller than that lets more than 8 mA through.`,
+        },
+        {
+          ask: 'Which kit value do you pick, and why that direction?',
+          md: `Round **up**, to 180 Ω. 150 Ω would give 1.3 V / 150 Ω ≈ 8.7 mA, over the limit. With 180 Ω the current is 1.3 V / 180 Ω ≈ **7.2 mA**.`,
+        },
+        {
+          ask: 'What if this particular LED drops only 1.9 V?',
+          md: `Forward voltage varies between LEDs, so check the worst case. The resistor then sees 1.4 V, and 1.4 V / 180 Ω ≈ **7.8 mA**: still under 8 mA. A lower forward voltage always means more current, so that's the side to check.`,
+        },
+        {
+          ask: 'What do you measure to confirm it, without using the current range?',
+          md: `With the circuit powered, measure the voltage across the 180 Ω resistor. A reading near 1.3 V means about 7.2 mA; anything up to 1.44 V (8 mA × 180 Ω) is still inside the limit. A reading above that means stop and recheck the LED and the resistor value.`,
+        },
+      ],
+      takeaway: `180 Ω, giving about 7.2 mA. When a limit is a maximum, round the resistor up, check the worst-case forward voltage, and confirm with a voltage reading across the resistor. The same steps size any series resistor against any pin limit you read from a datasheet.`,
+    },
+
+    {
+      t: 'worked',
+      title: "Measuring a module's current without the current range",
+      problem: `You want to know how much current a sensor module draws from a 3.3 V rail, and you'd rather not put the meter in current mode. You add a 10 Ω resistor in series with the module's supply wire, as a **shunt**: a small known resistor whose voltage tells you the current. With the module running, you read 0.05 V across it. The module's datasheet says it needs at least 3.0 V.`,
+      steps: [
+        {
+          ask: 'How do you insert the shunt safely?',
+          md: `Power off. Break the module's supply wire at one point and bridge the gap with the 10 Ω resistor, exactly where a meter in current mode would have gone. Check the wiring, then power on. The meter stays in voltage mode the whole time.`,
+        },
+        {
+          ask: 'What current does 0.05 V across 10 Ω mean?',
+          md: `I = V / R = 0.05 V / 10 Ω = 0.005 A = **5 mA**.`,
+        },
+        {
+          ask: 'Does the shunt change what the module sees?',
+          md: `It takes 0.05 V for itself, so the module gets 3.3 V − 0.05 V = **3.25 V**, above its 3.0 V minimum. The resistor dissipates 0.05 V × 0.005 A = 0.25 mW, far below what any quarter-watt resistor can take.`,
+        },
+        {
+          ask: 'What if the module sometimes draws 50 mA, for example while a radio transmits?',
+          md: `The same 10 Ω would then drop 10 Ω × 0.05 A = **0.5 V**, leaving the module 2.8 V, below its minimum. It could reset because of your measurement. A 1 Ω shunt would drop only 0.05 V at 50 mA, at the cost of a smaller reading (5 mV at 5 mA) that's harder to read precisely.`,
+        },
+      ],
+      takeaway: `The module draws about 5 mA. A shunt lets you measure current in voltage mode, but it always takes some voltage from the load: choose it so the drop at the *highest* current you expect still leaves the load inside its supply range.`,
     },
 
     `## A fault that isn't where the symptom is

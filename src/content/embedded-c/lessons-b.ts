@@ -2245,7 +2245,32 @@ wait_for_data:
       t: 'figure',
       caption:
         'The two listings above on one timeline (spacing illustrative): without volatile the flag is read once before the loop; with volatile it is read on every pass, so the first read after the handler runs sees 1.',
-      svg: __FIG7A__,
+      svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<text x="10" y="16">Without volatile (-O2): one read before the loop</text>
+<text x="10" y="67" fill="var(--muted)">main</text>
+<path d="M60 62 H660" fill="none" stroke="var(--line)" stroke-width="2"/>
+<path d="M400 24 V76" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="410" y="16" fill="var(--warn)">ISR sets flag = 1</text>
+<rect x="75" y="52" width="10" height="20" fill="var(--link)"/>
+<text x="80" y="46" text-anchor="middle">0</text>
+<text x="110" y="92" fill="var(--bad)">jmp to itself: the flag is never read again</text>
+<text x="10" y="136">With volatile: a read on every pass</text>
+<text x="10" y="187" fill="var(--muted)">main</text>
+<path d="M60 182 H660" fill="none" stroke="var(--line)" stroke-width="2"/>
+<path d="M400 144 V196" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="410" y="136" fill="var(--warn)">ISR sets flag = 1</text>
+<rect x="75" y="172" width="10" height="20" fill="var(--link)"/>
+<text x="80" y="166" text-anchor="middle">0</text>
+<rect x="155" y="172" width="10" height="20" fill="var(--link)"/>
+<text x="160" y="166" text-anchor="middle">0</text>
+<rect x="235" y="172" width="10" height="20" fill="var(--link)"/>
+<text x="240" y="166" text-anchor="middle">0</text>
+<rect x="315" y="172" width="10" height="20" fill="var(--link)"/>
+<text x="320" y="166" text-anchor="middle">0</text>
+<rect x="465" y="172" width="10" height="20" fill="var(--link)"/>
+<text x="470" y="166" text-anchor="middle">1</text>
+<text x="490" y="212" fill="var(--ok)">loop exits</text>
+</svg>`,
     },
     {
       t: 'check',
@@ -2400,6 +2425,92 @@ int main(void)
         ],
       },
     ),
+    {
+      t: 'figure',
+      caption:
+        'Where the objects from the example end up on a typical MCU. The order of the sections inside each memory is illustrative; the linker script decides it.',
+      svg: `<svg viewBox="0 0 680 262" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<text x="140" y="22" text-anchor="middle">Flash</text>
+<text x="540" y="22" text-anchor="middle">RAM</text>
+<rect x="10" y="36" width="260" height="40" fill="var(--surface)" stroke="var(--copper)"/>
+<text x="24" y="62">.text: code</text>
+<rect x="410" y="36" width="260" height="40" fill="var(--surface)" stroke="var(--link)"/>
+<text x="424" y="62">stack: version, editable[]</text>
+<rect x="10" y="92" width="260" height="40" fill="var(--surface)" stroke="var(--copper)"/>
+<text x="24" y="118">.rodata: sine_lut, literals</text>
+<rect x="410" y="92" width="260" height="40" fill="var(--surface)" stroke="var(--link)"/>
+<text x="424" y="118">.bss: sample_count = 0</text>
+<rect x="10" y="148" width="260" height="40" fill="var(--surface)" stroke="var(--copper)"/>
+<text x="24" y="174">.data image: 1, 2, 4, 8</text>
+<rect x="410" y="148" width="260" height="40" fill="var(--surface)" stroke="var(--link)"/>
+<text x="424" y="174">.data: gain_table</text>
+<path d="M274 168 H398" fill="none" stroke="currentColor" stroke-width="2"/>
+<path d="M406 168 l-10 -5 v10 z" fill="currentColor"/>
+<text x="340" y="160" text-anchor="middle">copied before</text>
+<text x="340" y="188" text-anchor="middle">main runs</text>
+<text x="340" y="226" text-anchor="middle">const data is read in place from flash.</text>
+<text x="340" y="250" text-anchor="middle">Initialised variables cost flash (the image) and RAM (the copy).</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A message table is defined at file scope as `const char *msgs[] = { "ok", "fail" };` and never changed. Where does a typical MCU toolchain put the array of pointers itself?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'In RAM, with a copy of its initial values in flash',
+              ok: true,
+              why: 'Read it right to left: `msgs` is an array of pointers to `const char`. The characters are constant but the pointers are not, so the array is writable initialised data. `const char *const msgs[]` makes the pointers constant too, and then the whole table can stay in flash.',
+            },
+            {
+              t: 'In flash, because the declaration contains `const`',
+              why: 'Here `const` applies to the characters the pointers point at. The pointers themselves are writable, so the toolchain has to give them RAM.',
+            },
+            {
+              t: 'On the stack, because the table is built when it is first used',
+              why: 'An object defined at file scope has static storage duration. Nothing builds it at run time; it exists for the whole run of the program.',
+            },
+            {
+              t: 'In `.bss`, because pointers are zero until start-up fills them in',
+              why: '`.bss` holds objects with no initialiser. This array has initial values, and those have to be kept in non-volatile memory and copied.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Adding up flash and RAM from four definitions',
+      problem: `A module on a 32-bit MCU has these four file-scope definitions. The program never writes to \`cal\`. How much flash
+and how much RAM do they cost (leaving out code), and what changes if you make \`cal\` const?`,
+      code: `static const uint16_t lut[256] = { /* ... */ };
+static uint8_t        log_buf[1024];
+static uint32_t       cal[16] = { /* ... */ };
+const char            banner[] = "Sensor v2.1";`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'Which section does each object go to, and how big is it?',
+          md: '`lut`: `.rodata`, 256 × 2 = 512 bytes of flash. `log_buf`: `.bss`, 1 024 bytes of RAM and no flash, because start-up code only has to zero it. `cal`: `.data`, 16 × 4 = 64 bytes of RAM plus a 64-byte image in flash. `banner`: `.rodata`, 11 characters plus the terminating zero, 12 bytes of flash.',
+        },
+        {
+          ask: 'What are the totals?',
+          md: 'Flash: 512 + 64 + 12 = 588 bytes. RAM: 1 024 + 64 = 1 088 bytes.',
+        },
+        {
+          ask: 'What changes when cal becomes const?',
+          md: '`cal` moves to `.rodata`. Flash stays at 588 bytes, because its 64 bytes are now the table itself instead of an image of it. RAM drops to 1 024 bytes, and the start-up code has 64 fewer bytes to copy.',
+        },
+        {
+          ask: 'How do you confirm the numbers for a real build?',
+          md: 'Read the section sizes from the map file or the `size` tool. Compiling these four definitions on the PC with `gcc -fno-pic -c` and listing the symbols with `objdump -t` shows the same sizes in the same sections: 0x200, 0x400, 0x40 and 0xc bytes.',
+        },
+      ],
+      takeaway:
+        'Count `.rodata` once in flash, `.bss` once in RAM, and `.data` in both. Every table the program never writes is a candidate for `const`, which takes it out of the RAM column.',
+    },
     `## const volatile: read-only hardware
 
 Can something be both \`const\` and \`volatile\`? It sounds contradictory, but the two qualifiers answer different
@@ -2411,6 +2522,40 @@ change the value. A read-only status or input register is exactly that:
 With this definition the compiler will reject \`GPIO_IN_REG = 1;\` and will re-read the register every time it's used.
 CMSIS spells these combinations \`__I\` (\`volatile const\`), \`__O\` (\`volatile\`, write-only by convention) and
 \`__IO\` (\`volatile\`).`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'With these definitions, which call makes GCC warn that it discards a qualifier?',
+          code: `#define GPIO_IN_REG  (*(const volatile uint32_t *)0x40000008u)
+#define GPIO_OUT_REG (*(volatile uint32_t *)0x40000004u)
+
+uint32_t reg_read(const volatile uint32_t *reg);
+void     reg_set(volatile uint32_t *reg, uint32_t mask);`,
+          lang: 'c',
+          kind: 'code',
+          choices: [
+            {
+              t: '`reg_set(&GPIO_IN_REG, 1u);`',
+              ok: true,
+              why: '`&GPIO_IN_REG` is a `const volatile uint32_t *`, and `reg_set` takes a pointer it may write through. The call would drop the `const`, so GCC warns. The qualifier has kept a read-only register away from a function that writes.',
+            },
+            {
+              t: '`reg_read(&GPIO_IN_REG);`',
+              why: 'The argument has exactly the qualifiers the parameter asks for, so nothing is dropped and nothing is reported.',
+            },
+            {
+              t: '`reg_read(&GPIO_OUT_REG);`',
+              why: 'Adding `const` on the way into a function is always allowed. The function promises not to write, which is fine for a register that could be written.',
+            },
+            {
+              t: '`reg_set(&GPIO_OUT_REG, 1u);`',
+              why: 'A `volatile uint32_t *` matches the parameter exactly, so this call compiles without a diagnostic.',
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'callout',
       kind: 'decision',
@@ -2587,6 +2732,19 @@ unknown size.
 Two things generalise from this. When timing matters, use a hardware timer, which counts real clock cycles regardless
 of how the C was compiled. And when behaviour changes between \`-O0\` and \`-O2\`, the first two suspects are a missing
 \`volatile\` and undefined behaviour.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Test the build you will ship',
+      md: `Everything in this lesson shows up only in optimised code. A board that passed every bench test with a \`-O0\` debug
+build can hang in a wait loop, or lose a delay it depended on, once the release build is flashed. If that delay was a
+start-up wait that another part on the board needs before it is driven or configured (check its datasheet for such
+timing), a vanished loop breaks that requirement on every power-up.
+
+So run your bench tests on the exact optimisation level and image you will release, and measure every timing that
+matters on the release build with a logic analyser or oscilloscope instead of trusting a counted loop. Keep the
+previous known-good image ready to flash back while you do.`,
+    },
     {
       t: 'refs',
       items: [
@@ -2772,6 +2930,32 @@ in the map file and by the \`size\` tool. If they don't fit in RAM, **the build 
 Stack and heap usage are different. They're decided at run time, and when they don't fit, the program fails in the
 field.`,
     {
+      t: 'figure',
+      caption:
+        "Bench-MCU's 64 KiB of SRAM, from its memory map: static data at the bottom, the heap growing up and the stack growing down towards it. The widths are illustrative.",
+      svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<text x="20" y="40">0x2000_0000</text>
+<text x="660" y="40" text-anchor="end">0x2001_0000</text>
+<rect x="20" y="56" width="90" height="50" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
+<text x="65" y="86" text-anchor="middle">.data</text>
+<rect x="110" y="56" width="120" height="50" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
+<text x="170" y="86" text-anchor="middle">.bss</text>
+<rect x="230" y="56" width="100" height="50" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="280" y="86" text-anchor="middle">heap</text>
+<rect x="520" y="56" width="140" height="50" fill="var(--surface)" stroke="var(--copper)" stroke-width="2"/>
+<text x="590" y="86" text-anchor="middle">stack</text>
+<rect x="330" y="56" width="190" height="50" fill="none" stroke="var(--line)" stroke-dasharray="6 4"/>
+<text x="425" y="86" text-anchor="middle" fill="var(--muted)">free</text>
+<text x="232" y="130">heap grows up →</text>
+<text x="658" y="130" text-anchor="end">← stack grows down</text>
+<path d="M20 150 H230" fill="none" stroke="currentColor"/>
+<path d="M230 150 H660" fill="none" stroke="var(--warn)"/>
+<text x="125" y="176" text-anchor="middle">size fixed at link time</text>
+<text x="445" y="176" text-anchor="middle" fill="var(--warn)">size decided at run time</text>
+<text x="445" y="198" text-anchor="middle" fill="var(--muted)">if they meet, nothing checks it by default</text>
+</svg>`,
+    },
+    {
       t: 'widget',
       name: 'stack-heap',
       props: { program: 'nested' },
@@ -2833,6 +3017,52 @@ int main(void)
       },
     ),
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'What does this program print?',
+          code: `#include <stdio.h>
+
+static int tally(void)
+{
+    static int calls = 0;
+    int local = 0;
+    calls++;
+    local++;
+    return calls * 10 + local;
+}
+
+int main(void)
+{
+    int a = tally(), b = tally(), c = tally();
+    printf("%d %d %d\\n", a, b, c);
+    return 0;
+}`,
+          lang: 'c',
+          kind: 'code',
+          choices: [
+            {
+              t: '11 21 31',
+              ok: true,
+              why: '`calls` has static storage, so it is 1, 2 and 3 on the three calls. `local` is automatic and starts at 0 on every call, so it is always 1 when it is returned.',
+            },
+            {
+              t: '11 22 33',
+              why: 'That treats `local` as if it kept its value too. Without `static` it is created afresh and set to 0 on each call.',
+            },
+            {
+              t: '11 11 11',
+              why: 'That treats the initialiser of `calls` as if it ran on every call. A static local is initialised once, before `main`, and then keeps its value.',
+            },
+            {
+              t: '10 20 30',
+              why: 'That misses the increment of `local`. It starts at 0 on each call and is incremented to 1 before the return.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'warn',
       title: 'A static local makes a function non-reentrant',
@@ -2872,6 +3102,44 @@ things around.`,
       caption:
         'Step through a sequence of malloc and free calls until a request fails even though there is memory still free.',
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "The 64-byte heap in the diagram above has free blocks of 8, 8 and 12 bytes. Ignoring the allocator's own bookkeeping, which request can still succeed?",
+          kind: 'arch',
+          choices: [
+            {
+              t: '`malloc(12)`',
+              ok: true,
+              why: 'The free block from 52 to 64 is exactly 12 bytes long, so this request fits in one piece.',
+            },
+            {
+              t: '`malloc(16)`',
+              why: 'The two 8-byte blocks add up to 16, but they are separated by a used block. A request has to fit in one contiguous piece.',
+            },
+            {
+              t: '`malloc(20)`',
+              why: 'An 8-byte and the 12-byte block together would be enough, but they are not next to each other, and the allocator cannot join them.',
+            },
+            {
+              t: '`malloc(28)`',
+              why: '28 bytes is the total free, spread over three pieces. The total says nothing about whether one piece is large enough.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Finding a slow failure before the field does',
+      md: `A heap that fragments, or a leak of a few bytes an hour, passes a short bench test and fails weeks later on a device
+nobody is watching. Before you ship firmware that allocates at run time, or roll out a change to how it allocates,
+run it on a few bench units under realistic traffic for days, and log the free heap and the largest free block as it
+runs. A largest free block that keeps shrinking is the warning, long before \`malloc\` returns \`NULL\`. Then roll the
+change out to a small group of devices first.`,
+    },
     `**Failure handling.** \`malloc\` can return \`NULL\` at any call, so every call site needs an answer to "and then
 what?". In a control loop there's rarely a good one. A design that can't run out of memory is easier to make correct
 than one that must recover from running out at an arbitrary point.
@@ -2899,6 +3167,34 @@ If not \`malloc\`, then what? Firmware has four standard answers:
 - If it's small, needed only during one function call, and the function isn't deeply nested → **automatic** (stack).
 - If you have many same-sized objects with overlapping lifetimes → **pool**.
 - If sizes really are unknown until run time *and* the system can tolerate allocation failure → heap, with every result checked. This is rare in small firmware. Environments such as ESP-IDF, which run a full RTOS with a managed heap, use dynamic allocation routinely, and provide tools to monitor it.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A firmware-update parser needs a 1 536-byte buffer while an update is being received, in a function three calls deep. The stack is 2 KiB, and an update can arrive after weeks of uptime. Where should the buffer live?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'A static array, counted by the linker',
+              ok: true,
+              why: 'The linker includes it in the RAM total on every build, so if it does not fit, you find out at your desk. It cannot fail at run time and costs nothing to set up.',
+            },
+            {
+              t: 'A local array in the parser function',
+              why: "1 536 bytes is three quarters of a 2 KiB stack before the callers' frames and any interrupt handler are counted. An overflow would corrupt memory without any error.",
+            },
+            {
+              t: 'A `malloc` when the update starts, freed at the end',
+              why: 'After weeks of other allocations the heap may have no single free piece of 1 536 bytes. The update would then fail at run time, when you most need it to work.',
+            },
+            {
+              t: 'A local array in `main`, passed down by pointer',
+              why: 'It is still on the stack, and now it stays there for the whole run, taking the same share of the stack away from every other function.',
+            },
+          ],
+        },
+      ],
     },
     {
       t: 'predict',
@@ -3183,6 +3479,44 @@ int main(void)
         '8 192 − 300 − 5 200 − 1 024 = 1 668 bytes remain for a heap. Now the call. It needs 2 048 bytes of stack for `frame` alone, which is twice what the stack has. So the stack pointer moves down past the end of the stack region, and the function writes over whatever lies below it (heap or `.bss`, depending on the linker script). Nothing checks this by default, so what you get is corrupted variables and no error message. The array should be static, or the frame should be processed in smaller pieces.',
       answer: { type: 'number', value: 1668, tol: 0, unit: 'bytes' },
     },
+    {
+      t: 'worked',
+      title: 'Checking that a call chain fits in its stack',
+      problem: `A device has a 1 024-byte stack. Its deepest call chain is \`main\` → \`parse_frame\` → \`decode\` → \`log_line\`, and
+the stack-usage report (GCC's \`-fstack-usage\`, from the Firmware Engineering section) gives frames of 64, 300 (which
+includes a 256-byte local buffer), 96 and 48 bytes. An interrupt handler that can run at any moment uses up to 120
+bytes of the same stack. A colleague now wants to add a \`char line[512];\` local to \`log_line\` for formatting. Does
+the chain fit before and after the change, and what should you do?`,
+      steps: [
+        {
+          ask: 'What is the worst case today?',
+          md: 'Add the deepest chain and the handler, because the interrupt can arrive while `log_line` is running: 64 + 300 + 96 + 48 + 120 = 628 bytes. That leaves 1 024 − 628 = 396 bytes of margin.',
+        },
+        {
+          ask: 'What does the new local do to that total?',
+          md: '`log_line` grows from 48 to 48 + 512 = 560 bytes. The worst case becomes 64 + 300 + 96 + 560 + 120 = 1 140 bytes, which is 116 bytes more than the stack has. Nothing reports it: the deepest call writes into whatever lies below the stack.',
+        },
+        {
+          ask: 'Where can the 512 bytes go instead?',
+          md: 'Make the buffer `static char line[512];`. It moves to `.bss`, where the linker counts it on every build, and the stack total goes back to 628 bytes. The cost is reentrancy: the warning above applies, so check that `log_line` is never called from the interrupt handler or from a second task.',
+        },
+        {
+          ask: 'How do you confirm the margin on hardware?',
+          md: 'Measure the stack high-water mark on a bench unit while you drive the deepest path, as the RTOS section does for task stacks, and compare it with the 628 bytes you calculated. If the measurement is higher, a path is missing from your sum.',
+        },
+      ],
+      takeaway:
+        'A stack budget is the deepest call chain plus the worst interrupt usage, checked against the reservation every time a large local is added. Large buffers belong in static storage, where the build counts them.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Leave stack margin, and recheck it after every change',
+      md: `A stack overflow on a board gives no error message. It corrupts whatever lies next to the stack, and the device fails
+somewhere unrelated, often only on the rare path that goes deepest. Keep a margin between the measured high-water mark
+and the reservation, rerun the stack-usage report whenever a function gains a large local, and drive the deepest path
+(including interrupts) on a bench unit before the change goes anywhere near a device in use.`,
+    },
     `## A harder case: budgeting memory before writing code
 
 Let's put the argument to work on a design. A sensor node has 16 KiB of RAM and must hold four things: a 512-byte UART
@@ -3197,6 +3531,40 @@ fragment it, and that's much harder to argue and to test.
 
 This is the engineering argument for static allocation and pools: they move a question from "what happens at run time"
 to "does it link".`,
+    {
+      t: 'worked',
+      title: 'Sizing a packet pool',
+      problem: `A radio driver handles packets of this type. At most 4 packets wait in the transmit queue, 1 is being built by the
+application and 1 is being sent, all at the same time. Size a pool for the worst case, on a 32-bit MCU, and decide what
+happens when it runs out.`,
+      code: `typedef struct {
+    uint16_t len;
+    uint8_t  type;
+    uint8_t  flags;
+    uint8_t  data[128];
+} packet_t;`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'How big is one packet_t?',
+          md: '`len` at 0 to 1, `type` at 2, `flags` at 3, `data` at 4 to 131. Every field is already aligned, and 132 is a multiple of the struct\'s alignment (2), so `sizeof(packet_t)` is 132 with no padding. Pin it with `_Static_assert(sizeof(packet_t) == 132, "packet size");`.',
+        },
+        {
+          ask: 'How many blocks does the pool need?',
+          md: 'The most that can be alive at once: 4 queued + 1 being built + 1 being sent = 6 blocks.',
+        },
+        {
+          ask: 'How much RAM does that reserve?',
+          md: '6 × 132 = 792 bytes for the blocks, plus 6 bytes for a `bool` "in use" flag per block: 798 bytes, all in `.bss`, so the linker counts it on every build.',
+        },
+        {
+          ask: 'What should the code do when pool_alloc returns NULL?',
+          md: 'With 6 blocks that can only happen if the worst case was wrong, so it has to be a defined, visible event: drop the new packet, count the drop, and let the application see the counter. A rising drop count tells you to revisit the 6. With a general heap, the same overload would surface as a `malloc` failure at a less predictable place.',
+        },
+      ],
+      takeaway:
+        'Size a pool from the largest number of objects that can be alive at once, times the real `sizeof`, and give "pool empty" a planned response. The total is fixed at build time and visible in the map file.',
+    },
     {
       t: 'refs',
       items: [

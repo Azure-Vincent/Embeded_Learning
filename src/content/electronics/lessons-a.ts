@@ -273,6 +273,60 @@ export default [
       the current and the heat went up by three orders of magnitude.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A 47 Ω resistor rated 0.25 W is connected across a 3.3 V rail. Does it stay below half its rating, as good practice asks?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'No, it dissipates about 0.23 W',
+                ok: true,
+                why: `P = V² / R = 3.3² / 47 ≈ 0.23 W, which is over 90 % of the 0.25 W rating. You'd need a 0.5 W part or a larger resistance.`,
+              },
+              {
+                t: 'Yes, it draws only about 70 mA',
+                why: `About 70 mA is the current. The rating is in watts, so you still have to multiply by the voltage before you compare.`,
+              },
+              {
+                t: 'Yes, it dissipates about 23 mW',
+                why: `This is a factor of ten too small. Check the decimal point: 3.3² is 10.89, and 10.89 / 47 is about 0.23.`,
+              },
+              {
+                t: 'No, 3.3 V needs at least 100 Ω',
+                why: `No minimum resistance belongs to a voltage. What matters is the power the part has to dissipate compared with its rating.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Is this test resistor overloading the pin?',
+        problem: `You want to watch a 3.3 V GPIO change state on a meter, and the test circuit connects a **100 Ω** resistor from the pin to ground. Assume the datasheet allows **20 mA** from one pin (an assumed figure for this example; use your own chip's). Is the pin within its limit when it drives high, and what resistance keeps the current at or below **10 mA**, half that limit?`,
+        steps: [
+          {
+            ask: 'What current does the pin have to source when it drives high?',
+            md: `The whole 3.3 V is across the resistor, so I = V / R = 3.3 V / 100 Ω = **33 mA**.`,
+          },
+          {
+            ask: 'How does that compare with the 20 mA limit?',
+            md: `33 mA is 1.65 times the limit. The pin's output voltage would sag, and its output transistors would be stressed beyond what the datasheet allows, every time the pin went high.`,
+          },
+          {
+            ask: 'What is the smallest resistance that keeps the current at or below 10 mA?',
+            md: `R = V / I = 3.3 V / 10 mA = **330 Ω**. Anything at or above 330 Ω keeps the pin at half its limit or less.`,
+          },
+          {
+            ask: 'Does this test need that much current at all?',
+            md: `No. A voltmeter draws almost nothing, so the resistor only has to give the pin something to drive. With 10 kΩ the current is 3.3 V / 10 kΩ = 0.33 mA, far inside any pin limit.`,
+          },
+        ],
+        takeaway: `I = V / R tells you what a pin must supply, and R = V / I gives the smallest resistance that keeps it inside the limit you chose. Do both sums before the part goes on the board, and prefer the largest resistance that still does the job.`,
+      },
+
+      {
         t: 'predict',
         q: `A resistor is connected across a supply. You double the supply voltage and change nothing else. What happens to the power dissipated in the resistor?`,
         choices: [
@@ -312,6 +366,31 @@ export default [
       },
 
       {
+        t: 'worked',
+        title: 'Choosing a resistor as a test load for a 5 V supply',
+        problem: `You want to check that a 5 V USB supply holds its voltage at about **100 mA**, using a resistor as the load. The values you have near the calculation are **47 Ω** and **56 Ω**, each in **0.25 W**, **0.5 W** and **1 W** ratings. Keep the current at or below 100 mA, and keep the resistor at or below half its power rating.`,
+        steps: [
+          {
+            ask: 'What resistance draws exactly 100 mA from 5 V?',
+            md: `R = V / I = 5 V / 0.1 A = **50 Ω**. That isn't one of the values you have, so you pick a neighbour.`,
+          },
+          {
+            ask: 'Which of the two values keeps the current at or below 100 mA?',
+            md: `47 Ω draws 5 / 47 = 106 mA, which is over. 56 Ω draws 5 / 56 = **89 mA**, which is under. For a current limit you go to the larger value: 56 Ω.`,
+          },
+          {
+            ask: 'How much power does the 56 Ω resistor dissipate?',
+            md: `P = V² / R = 25 / 56 = **0.45 W**.`,
+          },
+          {
+            ask: 'Which power rating keeps it at or below half?',
+            md: `0.25 W: the part would run at 1.8 times its rating and scorch. 0.5 W: 89 % of its rating, very hot. 1 W: 45 % of its rating, which meets the rule. Fit the **1 W** part.`,
+          },
+        ],
+        takeaway: `Current first, then power, then a rating with margin. A resistor of the right value but the wrong power rating fails as surely as a wrong value. Even at 1 W this part runs warm, so keep it clear of anything that can melt, and disconnect it once you've taken the reading.`,
+      },
+
+      {
         t: 'callout',
         kind: 'mistake',
         md: `**Treating current as something a supply "pushes" at its rated value.** A 5 V, 2 A adapter doesn't force 2 A into your board. It holds 5 V and *can* deliver up to 2 A. The load decides how much current flows, and Ohm's law tells you how much that is. So a supply with a bigger current rating at the correct voltage is safe. A supply at the wrong *voltage* is not.`,
@@ -335,6 +414,35 @@ export default [
         ],
         solution: `V lost = 0.5 A × 0.5 Ω = **0.25 V**. So the board sees 4.75 V during the peak and 5.00 V when it's idle, and the regulator on the board must still work from 4.75 V. A cheaper cable with 1 Ω of loop resistance would leave 4.5 V. Why does that matter? A linear regulator needs its input to stay above its output by some headroom (its "dropout", covered in the power lesson). For older 3.3 V parts that headroom is a volt or more, so 4.5 V is at or below their limit. This is one of the most common reasons a board "resets when Wi-Fi starts": the fault is in the cable, and the code is fine.`,
         answer: { type: 'number', value: 0.25, tol: 0.01, unit: 'V' },
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'The same board (500 mA peaks, 5.00 V port) gets a shorter, thicker cable whose loop resistance is 0.2 Ω. What does the board see during a peak?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '4.90 V',
+                ok: true,
+                why: `The loss is 0.5 A × 0.2 Ω = 0.1 V, so the board sees 5.00 − 0.10 = 4.90 V. Less loop resistance means less voltage lost in the cable.`,
+              },
+              {
+                t: '4.75 V',
+                why: `That was the result with the old 0.5 Ω loop. The voltage lost scales with the cable's resistance, so a better cable loses less.`,
+              },
+              {
+                t: '4.95 V',
+                why: `This uses half the loop resistance. The 0.2 Ω figure already includes both conductors, so it goes into V = I × R as it is.`,
+              },
+              {
+                t: '5.00 V, no drop',
+                why: `Any cable with resistance drops some voltage when current flows through it. The drop is small here, but it isn't zero.`,
+              },
+            ],
+          },
+        ],
       },
 
       {
@@ -484,6 +592,31 @@ export default [
       Ohm's law describes one part, and KCL and KVL describe how parts are connected. With those three you can solve
       any network of resistors and sources.`,
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A node has exactly three connections. You measure 2 mA flowing in on one and 5 mA flowing in on another. The meter on the third reads 3 mA flowing out. What should you conclude?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'A reading is wrong or a path is missing',
+                ok: true,
+                why: `KCL says 7 mA must leave. A 4 mA gap means a measurement error or a path you haven't counted, such as a pin's protection diode or a part you didn't notice.`,
+              },
+              {
+                t: 'The node stores the remaining 4 mA',
+                why: `Charge doesn't accumulate in a junction. Whatever arrives at a node leaves it at the same moment.`,
+              },
+              {
+                t: 'Resistor tolerance explains the 4 mA gap',
+                why: `Tolerance changes how currents divide between branches. It can't stop the currents at a node from balancing, because KCL holds whatever the part values are.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## Parts in series share one current
 
       Parts are in **series** when the same current has to flow through each of them in turn, with no branch between
@@ -513,6 +646,60 @@ export default [
         t: 'widget',
         name: 'series-parallel',
         caption: `Build a series pair, then a parallel pair, then a mix of the two. Before you press anything, predict which resistor carries the most current and which one has the largest voltage drop.`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A 1 kΩ and a 2.2 kΩ resistor are in series across 3.3 V. Which one has the larger voltage across it, and roughly how much?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'The 2.2 kΩ, about 2.27 V',
+                ok: true,
+                why: `The current is 3.3 V / 3.2 kΩ ≈ 1.03 mA in both, and 1.03 mA × 2.2 kΩ ≈ 2.27 V. In series, the larger resistor takes the larger share.`,
+              },
+              {
+                t: 'The 1 kΩ, about 2.27 V',
+                why: `Current doesn't favour one part of a series chain: it's the same in both. The larger resistor needs more voltage to carry that same current.`,
+              },
+              {
+                t: 'Neither; each has 1.65 V',
+                why: `Equal shares only happen with equal resistors. Here the values are in the ratio 1 to 2.2, and the voltages split in that ratio.`,
+              },
+              {
+                t: 'The 2.2 kΩ, the full 3.3 V',
+                why: `The full supply appears across one part only when the other has no resistance. KVL makes the two drops add up to 3.3 V.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Three modules, three pull-ups on one line',
+        problem: `Three plug-in modules share one signal line, and each module has its own **4.7 kΩ** resistor from the line to **3.3 V**. Whichever pin drives the line low has to sink the current through all of them. Suppose you've decided to keep that current at or below **3 mA** (an assumed figure for this example; take the real limit from the datasheets). Is that met, and how many modules can share the line before it isn't?`,
+        steps: [
+          {
+            ask: 'How are the three resistors connected to each other?',
+            md: `Each one runs from the same line to the same 3.3 V rail. Both ends of every resistor sit on the same two nodes, so they're in **parallel**.`,
+          },
+          {
+            ask: 'What is their combined resistance?',
+            md: `For equal resistors in parallel, divide by the count: 4.7 kΩ / 3 = **1.57 kΩ**. With conductances: 3 × (1 / 4.7 kΩ) = 0.638 per kΩ, and 1 / 0.638 = 1.57 kΩ.`,
+          },
+          {
+            ask: 'What current must the pin sink while it holds the line low?',
+            md: `The pin holds the line near 0 V, so the full 3.3 V is across the combination: 3.3 V / 1.57 kΩ = **2.1 mA**. That's under 3 mA.`,
+          },
+          {
+            ask: 'How many modules fit under the 3 mA limit?',
+            md: `Each module adds 3.3 V / 4.7 kΩ = 0.70 mA. Four modules give 2.8 mA, which still fits. Five give 3.5 mA, which doesn't. Before a fifth module goes on, you'd remove the pull-ups from some of them so that fewer stay in parallel.`,
+          },
+        ],
+        takeaway: `Resistors that each look harmless add up in parallel, and the driver carries the total. Before you add another board to a shared line, count every resistor on that line and check the total current against the driver's limit.`,
       },
 
       `## The voltage divider, and what a load does to it
@@ -549,10 +736,41 @@ export default [
       },
 
       {
+        t: 'figure',
+        caption: `The divider from the prediction, before and after the 10 kΩ load is connected. The load sits in parallel with R2, so the lower leg becomes 5 kΩ and the output falls to a third of 3.3 V.`,
+        svg: figLoadedDivider,
+      },
+
+      {
         t: 'widget',
         name: 'voltage-divider',
         props: { challenge: 'loaded' },
         caption: `Here is the same effect with different numbers: a 10 kΩ / 10 kΩ divider from 5 V, loaded by 4.7 kΩ. Before you move a slider, calculate the loaded output yourself (work out R2 ∥ load first). Then make the divider hold 2.5 V with the load connected.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'A divider that lets a 3.3 V input read a 12 V battery',
+        problem: `A battery normally sits at **12 V** but can rise to **13 V**. You want to read it on an input that must stay at or below **3.3 V**. The divider is **R1 = 30 kΩ** (top) and **R2 = 10 kΩ** (bottom), and the input it feeds behaves like **100 kΩ** to ground. Find the output at 12 V without and with the load, check the highest output the pin can see, and find the current the divider takes from the battery.`,
+        steps: [
+          {
+            ask: 'What is the unloaded output at 12 V?',
+            md: `Vout = 12 × 10 / (30 + 10) = **3.00 V**. The divider divides by four.`,
+          },
+          {
+            ask: 'Is a 100 kΩ input a light enough load?',
+            md: `The rule of thumb wants the load at least ten times the lower resistor. 100 kΩ is exactly ten times 10 kΩ, so it's at the edge. Work it out: R2 ∥ load = 10 × 100 / 110 = 9.09 kΩ, and Vout = 12 × 9.09 / (30 + 9.09) = **2.79 V**, about 7 % below the unloaded value.`,
+          },
+          {
+            ask: 'At 13 V, can the output reach the 3.3 V limit?',
+            md: `The highest output is the unloaded one, because a load to ground can only pull the node down. 13 × 10 / 40 = **3.25 V**. That's under 3.3 V, with only 50 mV to spare.`,
+          },
+          {
+            ask: 'How much current does the divider draw from the battery?',
+            md: `12 V / 40 kΩ = **0.3 mA**, continuously, including while the rest of the device sleeps.`,
+          },
+        ],
+        takeaway: `The loaded value is what you will read, so calibrate against it. The unloaded value at the highest input is what the pin has to survive, so check it against the datasheet's input limits before the divider touches the pin. A 50 mV margin is thin: a slightly larger R1 would buy more.`,
       },
 
       `## Worked example: two sources, two loops
@@ -606,6 +824,12 @@ export default [
       },
 
       {
+        t: 'callout',
+        kind: 'safe',
+        md: `**Joining two circuits that run from different rails.** The worked example shows a node ending up 0.65 V above the 3.3 V rail with nothing visibly wrong in the wiring. Before you connect a signal between circuits on different supplies, do the KCL at the joining node on paper. Then, with both circuits powered and sharing a ground but the link not yet made, measure the voltage at the sending end. If it's above the receiving chip's supply, don't make the connection: that link needs a proper level shifter (see the lesson on logic levels).`,
+      },
+
+      {
         t: 'exercise',
         prompt: `A 1 kΩ resistor is in series with a parallel pair (2.2 kΩ and 3.3 kΩ). The whole chain is across 5 V. What is the voltage across the parallel pair?`,
         hints: [
@@ -622,6 +846,35 @@ export default [
         kind: 'decision',
         title: 'Design choice: how stiff should a divider be?',
         md: `Low resistor values (1 kΩ and below) make the output hold up against loads, but they waste current all the time: 3.3 V across 2 kΩ is 1.65 mA, and that matters on a battery. High values (1 MΩ) waste almost nothing, but the output sags under any load and picks up noise. For signals going into a high-impedance input, 10 kΩ to 100 kΩ is the usual compromise. For anything that must deliver real current, don't use a divider at all. Use a regulator.`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A battery device needs half of 3.3 V at a high-impedance ADC input, and every microamp of standing current counts. Which divider fits best?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '47 kΩ over 47 kΩ',
+                ok: true,
+                why: `It draws 3.3 V / 94 kΩ ≈ 35 µA and sits in the usual 10 kΩ to 100 kΩ range for a high-impedance input, so it holds its ratio without wasting much.`,
+              },
+              {
+                t: '1 kΩ over 1 kΩ',
+                why: `This holds up well against loads, but it draws 1.65 mA all the time, which drains a battery for no benefit here.`,
+              },
+              {
+                t: '10 MΩ over 10 MΩ',
+                why: `This wastes almost nothing, but even a high-impedance input and stray leakage are a heavy load on it, and it picks up noise.`,
+              },
+              {
+                t: '100 Ω over 100 Ω',
+                why: `This draws 16.5 mA continuously and dissipates about 54 mW, far more than a measurement needs.`,
+              },
+            ],
+          },
+        ],
       },
 
       `## Harder application: choosing R1 so nothing flows in R3
@@ -815,6 +1068,35 @@ export default [
         caption: `All four share the same axes: voltage upward, time to the right. The AC waveform is the only one that crosses zero.`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An oscilloscope shows a sine wave of 10 V peak-to-peak, centred on zero. What is its RMS value?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '3.5 V',
+                ok: true,
+                why: `The peak is half the peak-to-peak, 5 V, and V rms = 5 V / √2 ≈ 3.5 V.`,
+              },
+              {
+                t: '7.1 V',
+                why: `This applies the √2 factor to the peak-to-peak figure. The factor relates RMS to the peak, which is half the peak-to-peak here.`,
+              },
+              {
+                t: '5.0 V',
+                why: `That's the peak. RMS is the steady DC voltage that heats a resistor equally, and for a sine wave it's lower than the peak.`,
+              },
+              {
+                t: '14.1 V',
+                why: `Multiplying by √2 goes from RMS to peak. Here you start from the peak and want RMS, so the factor goes the other way.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## How mains AC becomes a DC rail
 
       Your circuits run on DC, and the wall socket supplies AC, so something has to convert one to the other. A
@@ -902,6 +1184,37 @@ export default [
       regulator that needs 11 V in, there is no margin left.`,
 
       {
+        t: 'figure',
+        caption: `The worked example drawn to scale (illustrative): 12 V peaks every 10 ms, about 1 V of ripple, and the 7 V minimum of a 5 V regulator well below the lowest point. The voltage axis starts at 6 V.`,
+        svg: figRipple,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You need to confirm that a regulated 3.3 V rail has less than 50 mV of ripple. Which reading tells you?',
+            kind: 'concept',
+            choices: [
+              {
+                t: "An oscilloscope's peak-to-peak reading",
+                ok: true,
+                why: `A scope shows the voltage against time, so you can see the variation itself and measure its size from top to bottom, which is what the 50 mV limit describes.`,
+              },
+              {
+                t: 'A multimeter on DC volts, to the millivolt',
+                why: `The meter averages over a fraction of a second. It shows the DC level and smooths away the very variation you want to measure.`,
+              },
+              {
+                t: "A multimeter's resistance range, rail to ground",
+                why: `A resistance reading needs the power off, and it says nothing about how the voltage varies in time.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'exercise',
         prompt: `A small transformer is marked 12 V AC (RMS). What is the peak voltage of its output, before any diode drops?`,
         hints: [`The RMS and peak values of a sine wave are related by a fixed factor.`, `V peak = V rms × √2.`],
@@ -921,9 +1234,65 @@ export default [
       },
 
       {
+        t: 'worked',
+        title: 'Does the regulator stay in regulation on a low-mains day?',
+        problem: `A 5 V regulator needs at least **7 V** at its input. Its unregulated supply is full-wave rectified **50 Hz** (peaks every 10 ms), peaks at **9 V** at normal mains, and feeds a **250 mA** load from a **2200 µF** capacitor. Mains voltage varies, so assume the peak can fall by **10 %**. Does the regulator stay in regulation, and if not, what capacitor fixes it?`,
+        steps: [
+          {
+            ask: 'How much ripple does the 2200 µF capacitor give?',
+            md: `ΔV ≈ I × Δt / C = 0.25 A × 0.010 s / 0.0022 F = **1.14 V**.`,
+          },
+          {
+            ask: 'What is the lowest input voltage at normal mains?',
+            md: `9 V − 1.14 V = **7.86 V**. That's above 7 V, with 0.86 V to spare.`,
+          },
+          {
+            ask: 'And with the peak 10 % low?',
+            md: `The peak becomes 8.1 V and the lowest point 8.1 − 1.14 = **6.96 V**. That's below 7 V, so the regulator drops out of regulation at every trough, a hundred times a second.`,
+          },
+          {
+            ask: 'What capacitance keeps the lowest point at 7 V or above in that case?',
+            md: `The allowed ripple is 8.1 − 7 = 1.1 V. C = I × Δt / ΔV = 0.25 × 0.010 / 1.1 = 0.00227 F = **2273 µF**. Round up to the next standard value, 3300 µF: the ripple becomes 0.76 V and the lowest point 7.34 V.`,
+          },
+        ],
+        takeaway: `Check the lowest point of the ripple, at the lowest input you expect, against the regulator's minimum input. The peak tells you nothing about dropout. Then round the capacitor up, never down.`,
+      },
+
+      {
         t: 'callout',
         kind: 'mistake',
         md: `**Choosing an adapter by plug size and the big number on the label.** Check four things: whether the output is AC or DC, whether it's regulated or not, the voltage, and the polarity of the barrel (the small diagram that shows whether the centre pin is positive). Then confirm with a meter before you connect anything you care about.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Checking an adapter before it meets your board',
+        problem: `A board needs **5 V DC, centre-positive**, at up to about **50 mA**. You have an adapter labelled "5 V DC" with no polarity diagram. With the red probe on the centre pin and the black probe on the outer sleeve, the meter's DC range reads **−5.1 V** with nothing connected. Decide whether it can be used, and how you'd test a suitable adapter under load.`,
+        steps: [
+          {
+            ask: 'What does the minus sign tell you?',
+            md: `The meter reports the red probe relative to the black one. A negative reading means the centre pin is negative relative to the sleeve: this adapter is **centre-negative**.`,
+          },
+          {
+            ask: 'What happens if you plug it in anyway?',
+            md: `The board would get −5.1 V across its supply input: reverse polarity. Unless the board has reverse-polarity protection (the lesson on diodes shows a circuit that provides it), that can destroy it. Don't connect it.`,
+          },
+          {
+            ask: 'A centre-positive adapter reads 5.1 V unloaded. What test load draws about the board\'s current, and how big must it be?',
+            md: `100 Ω draws 5.1 V / 100 Ω = **51 mA** and dissipates 5.1² / 100 = **0.26 W**. That's over half of a 0.5 W rating, so use a **1 W** resistor.`,
+          },
+          {
+            ask: 'What reading under the load tells you the adapter is regulated?',
+            md: `If the voltage stays close to 5.1 V with the 51 mA load connected, the adapter behaves like a regulated supply. An unregulated one reads high when unloaded and falls noticeably under load, like the "9 V DC" adapter in this lesson.`,
+          },
+        ],
+        takeaway: `Polarity, then the unloaded voltage, then the voltage under a known load, all before the board is connected. Each step needs only a meter and a resistor, and each one catches a fault that could otherwise reach the board.`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        md: `**First power-up on a new supply.** Connect the board only after the polarity and voltage check out. If you're using a bench supply with a current limit, set the voltage before you connect anything, and set the limit a little above the board's expected draw. Then a wiring fault can draw no more than that limit, which gives you time to switch off before a part overheats. Watch the current reading as you switch on, and switch off at once if it sits at the limit.`,
       },
 
       `## Harder application: classifying three adapters
@@ -981,6 +1350,35 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         name: 'signal-lab',
         props: { challenge: 'clean-edges' },
         caption: `The signal here is bad on purpose. Leave the signal alone and change how the input reads it.`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A Schmitt-trigger input has thresholds VT+ = 2.0 V and VT− = 1.2 V (example values). A slow edge rises through that region carrying 0.2 V peak-to-peak of noise. How many transitions does the input report on the way up?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'One',
+                ok: true,
+                why: `Once the voltage passes 2.0 V the input reads high, and to read low again it would have to fall below 1.2 V. Noise of 0.2 V can't span that 0.8 V gap.`,
+              },
+              {
+                t: 'Several, while the noise rides across 2.0 V',
+                why: `That's what a single threshold does. Here, dipping back below 2.0 V changes nothing, because the input only returns low below 1.2 V.`,
+              },
+              {
+                t: 'None until the noise is filtered out',
+                why: `Noise doesn't stop the input switching. The rising signal still passes the upper threshold.`,
+              },
+              {
+                t: 'Two: one at 1.2 V and one at 2.0 V',
+                why: `On a rising edge the lower threshold does nothing. It only matters when the voltage is falling.`,
+              },
+            ],
+          },
+        ],
       },
     ],
     quiz: [
@@ -1125,6 +1523,35 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         caption: `Read the bands and give the value. Get five in a row before you move on.`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A divider for an ADC uses two 10 kΩ, 5 % resistors across 3.3 V. Over every combination the tolerances allow, what range can the output fall in?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '1.57 V to 1.73 V',
+                ok: true,
+                why: `The extremes come with one part at 9.5 kΩ and the other at 10.5 kΩ: 3.3 × 9.5 / 20 = 1.57 V and 3.3 × 10.5 / 20 = 1.73 V, nearly 5 % either side of 1.65 V.`,
+              },
+              {
+                t: '1.65 V exactly',
+                why: `That's the nominal value. Each part can sit anywhere within its tolerance, so the ratio, and with it the output, can move.`,
+              },
+              {
+                t: '1.61 V to 1.69 V',
+                why: `This assumes the errors partly cancel. In the worst case one part is high and the other low, and the ratio moves by nearly the full 5 %.`,
+              },
+              {
+                t: '1.40 V to 1.90 V',
+                why: `That's about 15 % either side, more than two 5 % parts can produce. Try the sum with 9.5 kΩ on top and 10.5 kΩ below, then the other way round.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## Capacitors: parts that store charge
 
       A capacitor is two conductors separated by an insulator. When you push charge onto one plate and off the other,
@@ -1144,6 +1571,35 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
 
       Those two facts cover nearly every use. A capacitor smooths a supply (it resists voltage change), it passes
       fast signals while blocking DC, and with a resistor it sets a time.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A constant 1 mA flows into a 1 µF capacitor. How fast does its voltage rise?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '1 V every millisecond',
+                ok: true,
+                why: `From I = C × dV/dt, dV/dt = I / C = 1 mA / 1 µF = 1000 V/s, which is 1 V per millisecond.`,
+              },
+              {
+                t: '1 mV every millisecond',
+                why: `This is a factor of a thousand too slow. Milli divided by micro leaves a factor of a thousand, which puts the rate in the thousands of volts per second.`,
+              },
+              {
+                t: '1 V every second',
+                why: `The prefixes don't cancel: milli over micro is a thousand, so the rate is a thousand volts per second.`,
+              },
+              {
+                t: "It stays at 0 V; DC can't flow in",
+                why: `A capacitor looks like an open circuit only once its voltage has stopped changing. A current flowing in is exactly what makes the voltage change.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## The RC time constant: how long charging takes
 
@@ -1173,6 +1629,12 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       t = 0.69 τ.`,
 
       {
+        t: 'figure',
+        caption: `The charging curve with the points from the table marked: half the supply at 0.69 τ, then 63, 86, 95 and 99 % at 1, 2, 3 and 5 time constants.`,
+        svg: figRcCurve,
+      },
+
+      {
         t: 'predict',
         q: `A 10 kΩ resistor charges a 100 nF capacitor from 3.3 V. Roughly how long until the capacitor is "fully" charged?`,
         choices: [
@@ -1198,6 +1660,35 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         name: 'rc-circuit',
         props: { r: 10000, c: 1e-7, mode: 'charge' },
         caption: `This is the step response of an RC circuit. Find the time at which the voltage crosses half the supply, and compare it with 0.69 τ.`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An uncharged capacitor is connected through 1 kΩ to a 3.3 V supply. What current flows at the first instant?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '3.3 mA',
+                ok: true,
+                why: `The capacitor's voltage can't jump, so at that instant it still has 0 V across it and all 3.3 V is across the resistor: 3.3 V / 1 kΩ.`,
+              },
+              {
+                t: 'Zero, it blocks DC',
+                why: `A capacitor passes no current once it's charged. At the first instant it's empty, and current flows to charge it.`,
+              },
+              {
+                t: '1.65 mA',
+                why: `Half the supply across the resistor happens partway through charging, at about 0.69 τ. At the start the resistor has the whole supply.`,
+              },
+              {
+                t: '3.3 A',
+                why: `Check the units: volts divided by kilohms gives milliamps.`,
+              },
+            ],
+          },
+        ],
       },
 
       `## Capacitors on real hardware
@@ -1233,6 +1724,37 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
 
       We'll come back to both in the power lesson, where you will size them.`,
 
+      {
+        t: 'worked',
+        title: "Choosing a capacitor's voltage rating",
+        problem: `A board is powered from an unregulated adapter labelled "12 V DC". With no load it measures **16.5 V**. You need an aluminium electrolytic bulk capacitor across its input, and the ratings on offer are **16 V**, **25 V** and **35 V**. Choose one using the 25 % margin from this lesson, and say what you check as you fit it.`,
+        steps: [
+          {
+            ask: 'What is the highest voltage the capacitor will see?',
+            md: `The measured **16.5 V**, which is higher than the 12 V on the label. An unregulated adapter sits near its peak at light load, and the board will be lightly loaded at times.`,
+          },
+          {
+            ask: 'What rating does a 25 % margin require?',
+            md: `16.5 V × 1.25 = **20.6 V**.`,
+          },
+          {
+            ask: 'Which part do you fit?',
+            md: `16 V is below even the unloaded voltage. 25 V clears 20.6 V, so fit the **25 V** part. A ceramic would need more margin still, because its capacitance falls as the DC voltage approaches its rating.`,
+          },
+          {
+            ask: 'What do you check as you fit it?',
+            md: `Polarity. On an aluminium electrolytic the stripe marks the negative lead, so the stripe goes to ground. Check it against the board's marking before you apply power.`,
+          },
+        ],
+        takeaway: `Rate a capacitor for the highest voltage it can actually see, measured, plus margin. The nominal figure on a supply's label is often not the highest voltage it produces.`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        md: `**Charged capacitors and first power-up.** A capacitor keeps its charge after the supply is removed, and a large one can deliver a big current if its leads are shorted. Before you handle or rework a board with large capacitors, discharge them through a resistor and confirm with a meter that the voltage is near zero. The time constant tells you how long to wait: 1000 µF through 1 kΩ gives τ = 1 s, so allow at least 5 s. For the first power-up after fitting an electrolytic, check its polarity once more, and use a current-limited supply if you have one, so that a reversed part draws a limited current instead of heating until it vents.`,
+      },
+
       `## Worked example: debouncing a button
 
       Now for the button that fired its handler five times. A mechanical switch doesn't close once. Its contacts
@@ -1264,6 +1786,31 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         kind: 'decision',
         title: 'Design choice: hardware or software debounce?',
         md: `An RC filter costs two parts per button. In return it fixes the signal for everything downstream, including interrupts and wake-from-sleep logic. Software debouncing means ignoring further edges for 20 ms, or sampling every few milliseconds and requiring the samples to agree. It costs no parts and it's quick to tune, but the pin still sees the bounces, so an edge interrupt fires several times. Common practice is to use software for ordinary buttons, and to add the RC when the button has to wake the processor or drive hardware directly.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Sizing a debounce capacitor for a 22 kΩ resistor',
+        problem: `A button's contacts bounce for up to **8 ms**. You'll use the series-R, C-to-ground circuit from this lesson with a **22 kΩ** resistor. The capacitors to hand are E12 values: 330 nF, 390 nF and 470 nF. Choose C so that τ is longer than the bounce, then find when the pin crosses a mid-supply threshold after the contacts settle.`,
+        steps: [
+          {
+            ask: 'What capacitance gives τ = 8 ms with 22 kΩ?',
+            md: `C = τ / R = 8 ms / 22 kΩ = 0.36 µF, or **364 nF**.`,
+          },
+          {
+            ask: 'Which value do you fit?',
+            md: `τ has to be longer than the bounce, so round up. 390 nF gives 22 kΩ × 390 nF = 8.6 ms, barely longer. 470 nF gives **10.3 ms**, which leaves some margin, so fit 470 nF.`,
+          },
+          {
+            ask: 'How long after the contacts settle does the pin cross half the supply?',
+            md: `t = 0.69 τ = 0.69 × 10.3 ms = **7.1 ms**.`,
+          },
+          {
+            ask: 'Is that delay acceptable, and is anything else needed?',
+            md: `About 7 ms is the same delay the lesson's own design gave, too short for a person to notice. The edge is still slow, so the pin should have Schmitt-trigger hysteresis, or the firmware should confirm the level, as the mistake callout above explains.`,
+          },
+        ],
+        takeaway: `Pick τ from the bounce time, round the capacitor up, then check the threshold crossing time with t = −τ × ln(1 − Vth / V). The same three steps size any RC delay.`,
       },
 
       {
@@ -1536,9 +2083,44 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       },
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A relay coil carries 50 mA, and a flyback diode is fitted across it. The transistor switches off. What does the coil current do next?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'It circulates through the diode and decays',
+                ok: true,
+                why: `The coil's current can't change instantly, so it carries on round the loop through the diode. The coil's resistance then turns the stored energy into heat, and the current dies away.`,
+              },
+              {
+                t: 'It stops at once, because the switch opened',
+                why: `An inductor's current can't jump to zero. Opening the switch removes one path, and the coil drives its current through whatever path remains.`,
+              },
+              {
+                t: 'It reverses and flows back into the supply',
+                why: `An inductor opposes any change in its current, and a reversal would be the largest change of all.`,
+              },
+              {
+                t: 'It rises above 50 mA as the voltage spikes',
+                why: `The coil's voltage rises only as far as it must to keep the existing current going. Nothing supplies extra energy to increase it.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'callout',
         kind: 'mistake',
         md: `**Fitting the flyback diode the other way round.** With its anode to the supply, the diode conducts whenever the transistor is on, and that shorts the supply through the transistor. The diode must be reverse-biased in normal operation. Say it aloud while you build: "band to plus".`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        md: `**Check a flyback diode before it goes in.** A reversed flyback diode shorts the supply through the transistor the first time the transistor turns on. Before you solder the diode, put the meter's diode-test range across it: one way it shows a forward drop (around 0.6 to 0.7 V for a silicon diode), the other way it shows nothing. Note which end is the band, then fit it band to plus. Test before fitting, because once the diode is across the coil the meter also sees the coil's low resistance. For the first power-up of a new driver, a current-limited supply keeps a wiring mistake from destroying the transistor.`,
       },
 
       `## LEDs and why they need a resistor
@@ -1574,9 +2156,21 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       - The resistor's power: 1.3 V × 4.8 mA = 6 mW. That's trivial.`,
 
       {
+        t: 'figure',
+        caption: `Illustrative shape, not to scale: a resistor's current rises in proportion to the voltage, while an LED passes almost nothing until near Vf and then a very steep curve, where a small change in voltage gives a large change in current.`,
+        svg: figLedCurve,
+      },
+
+      {
         t: 'predict',
         q: `A red LED (Vf about 2.0 V) is connected directly between a 3.3 V GPIO and ground, with no resistor. It lights. What is limiting the current?`,
         reveal: `Only things you didn't design: the internal resistance of the GPIO's output transistor (a few tens of ohms), the LED's own small series resistance, and the wiring. The pin's output voltage sags under the overload until the loop balances, often at several tens of milliamps. That may be above the pin's rated current, and above the LED's. The circuit can appear to work for a long time while both parts are being degraded. On a supply with more headroom, such as 5 V or a direct regulator output, the same mistake destroys the LED at once. "It lights" is not evidence that a circuit is correct.`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        md: `**Trying an LED circuit for the first time.** Start with a resistor larger than your calculation, such as 1 kΩ, which lets a red LED on 3.3 V draw only about 1.3 mA. Confirm that the LED lights and that its polarity is right, then fit the calculated value. Afterwards, measure the voltage across the resistor and work out the current from it, so you know the pin and the LED are inside their limits instead of assuming it.`,
       },
 
       {
@@ -1600,6 +2194,35 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         caption: `This LED will not light. Work out why, using voltage readings alone.`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A red LED on a 3.3 V GPIO has a 270 Ω series resistor. How can you find the LED current without opening the circuit?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Measure across the resistor and divide by 270 Ω',
+                ok: true,
+                why: `The resistor's voltage and its known value give the current by Ohm's law, and the meter stays on a safe voltage range. A reading of 1.3 V would mean 4.8 mA.`,
+              },
+              {
+                t: 'Measure across the LED and divide by 270 Ω',
+                why: `The LED's voltage is its forward drop. Dividing it by the resistor's value doesn't give the current through either part.`,
+              },
+              {
+                t: 'Put the meter, on its current range, across the LED',
+                why: `On its current range a meter is nearly a short. Across the LED it diverts the current around the LED, so you measure a different circuit from the one you built.`,
+              },
+              {
+                t: "Read the GPIO pin's voltage and divide by 270 Ω",
+                why: `The pin voltage is shared between the resistor and the LED. Only the part across the resistor sets the current through it.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## Diodes and LEDs on real hardware
 
       - LED polarity: the longer lead is the anode. The flat on the rim and the larger internal plate mark the
@@ -1620,10 +2243,64 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       },
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A board draws 500 mA from a 5.0 V supply through a series protection diode. You fit a silicon rectifier that drops about 0.8 V at this current, in place of a 0.3 V Schottky. What does the board see?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '4.2 V',
+                ok: true,
+                why: `By KVL, the board gets 5.0 V minus the diode's 0.8 V. That's 0.5 V less than with the Schottky, which can matter for a regulator that needs headroom.`,
+              },
+              {
+                t: '4.7 V',
+                why: `That's the result with the 0.3 V Schottky. A silicon rectifier drops more at the same current.`,
+              },
+              {
+                t: '5.0 V',
+                why: `A conducting diode keeps its forward voltage across it, and that voltage is lost from what reaches the board.`,
+              },
+              {
+                t: '5.8 V',
+                why: `The diode's drop subtracts from the supply. A series part can't raise the voltage after it.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: which diode for flyback?',
         md: `For a small relay or motor, you can put either a 1N4148 (fast, low current) or a 1N400x rectifier (slower, 1 A) across the coil. Both work, because the diode only has to carry the coil's own current briefly. Loads switched by PWM at kilohertz rates are different. There you need a Schottky or fast-recovery diode, because an ordinary rectifier takes too long to stop conducting and wastes power on every cycle. In every case, the diode's reverse voltage rating must exceed the supply, and its current rating must cover the load current.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Choosing and fitting a flyback diode for a 12 V relay',
+        problem: `A 12 V relay with a **400 Ω** coil is switched on and off a few times a minute by a low-side transistor from a **12 V** supply. Work out the current the diode must carry, its orientation, the voltage ratings involved, and which diode type fits.`,
+        steps: [
+          {
+            ask: 'What current does the coil carry when the relay is on?',
+            md: `I = 12 V / 400 Ω = **30 mA**. At the moment of switch-off this is the current the diode takes over.`,
+          },
+          {
+            ask: 'Which way round does the diode go?',
+            md: `Cathode (band) to +12 V, anode to the switched end of the coil. While the relay is on, the diode is reverse-biased and does nothing.`,
+          },
+          {
+            ask: 'What reverse voltage must the diode withstand, and what does the transistor see at switch-off?',
+            md: `While the relay is on, the diode has 12 V across it in reverse, so its reverse rating must exceed 12 V. At switch-off the switched end is clamped one diode drop above the supply: 12 + 0.7 = **12.7 V**. The transistor must withstand that, with margin.`,
+          },
+          {
+            ask: 'Ordinary rectifier or fast diode?',
+            md: `The relay switches a few times a minute, which is nowhere near PWM rates. A 1N4148 or a 1N400x both work, as long as their datasheet ratings cover 30 mA and more than 12 V reverse.`,
+          },
+        ],
+        takeaway: `Coil current sets the diode's current rating, the supply sets its reverse rating, and supply plus 0.7 V is what the switch has to survive. Only fast PWM changes the choice of diode type.`,
       },
 
       `## Harder application: too little headroom
@@ -1640,6 +2317,31 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         ],
         solution: `I = 0.5 V / 60 Ω = **8.3 mA**. That's two thirds more than intended, and it came from a 0.2 V difference between parts. In the other direction, with Vf = 3.2 V, the current would be 1.7 mA, a third of the design value. Here's why. When the supply is only slightly above Vf, the resistor has almost no voltage across it, so it can't control the current. Small variations in Vf, temperature or supply become large variations in brightness. There are two fixes: drive the LED from a higher rail through a transistor, or use a constant-current driver. As a rule, leave the resistor at least 1 V.`,
         answer: { type: 'number', value: 8.33, tol: 0.2, unit: 'mA' },
+      },
+
+      {
+        t: 'worked',
+        title: 'A white indicator LED on a 12 V rail',
+        problem: `A power indicator on a **12 V** rail uses a white LED. Its Vf can be anywhere from **2.8 V** to **3.4 V** (the typical range in this lesson's table), and you want about **10 mA**. Find the resistor, the current at both ends of the Vf range, and the resistor's power.`,
+        steps: [
+          {
+            ask: 'What resistance gives 10 mA with Vf = 3.0 V?',
+            md: `R = (12 − 3.0) V / 10 mA = **900 Ω**.`,
+          },
+          {
+            ask: 'Which E12 value do you fit?',
+            md: `Round up for a current limit. E12 goes 820, then 1000, so fit **1 kΩ**.`,
+          },
+          {
+            ask: 'What current flows at each end of the Vf range?',
+            md: `Vf = 2.8 V: (12 − 2.8) V / 1 kΩ = **9.2 mA**. Vf = 3.4 V: (12 − 3.4) V / 1 kΩ = **8.6 mA**. The two ends are only about 7 % apart.`,
+          },
+          {
+            ask: "What is the resistor's worst-case power?",
+            md: `At the higher current, 9.2 V × 9.2 mA = **85 mW**, about a third of a 0.25 W rating, so a 0.25 W part stays below half its rating.`,
+          },
+        ],
+        takeaway: `With 9 V of headroom the resistor sets the current, and the spread in Vf hardly matters. Compare the blue LED on 3.3 V above, where 0.2 V of Vf changed the current by two thirds. Headroom is what makes a resistor a good current limiter, and the price is the power the resistor turns into heat.`,
       },
 
       {

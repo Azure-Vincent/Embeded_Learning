@@ -3256,6 +3256,53 @@ At 40 kHz only 2000 counts fit, which is 10 bits. That's the error in the exampl
 Which clock sources exist, and the maximum timer width, are chip-specific. \`LEDC_AUTO_CLK\` lets the driver choose.`,
 
     {
+      t: 'figure',
+      caption: `One LEDC channel over two periods: the timer counts up and wraps, and the output is high while the count is below the duty value (30 % here). Illustrative proportions.`,
+      svg: `<svg viewBox="0 0 680 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="10" y="60" fill="currentColor">count</text>
+  <text x="360" y="22" text-anchor="middle" fill="var(--muted)">max</text>
+  <path d="M80 130 L360 30 L360 130 L640 30 L640 130" fill="none" stroke="var(--sig1)" stroke-width="2"/>
+  <line x1="80" y1="100" x2="640" y2="100" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="70" y="105" text-anchor="end" fill="currentColor">duty</text>
+  <line x1="80" y1="130" x2="640" y2="130" stroke="var(--line)"/>
+  <text x="10" y="195" fill="currentColor">output</text>
+  <path d="M80 210 V170 H164 V210 H360 V170 H444 V210 H640" fill="none" stroke="var(--sig2)" stroke-width="2"/>
+  <line x1="164" y1="100" x2="164" y2="210" stroke="var(--muted)" stroke-dasharray="3 4"/>
+  <line x1="444" y1="100" x2="444" y2="210" stroke="var(--muted)" stroke-dasharray="3 4"/>
+  <line x1="80" y1="232" x2="360" y2="232" stroke="currentColor"/>
+  <line x1="80" y1="226" x2="80" y2="238" stroke="currentColor"/>
+  <line x1="360" y1="226" x2="360" y2="238" stroke="currentColor"/>
+  <text x="220" y="256" text-anchor="middle" fill="currentColor">one period: 2^bits counts</text>
+  <text x="500" y="256" text-anchor="middle" fill="var(--muted)">high while count &lt; duty</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You need 12 bits of duty resolution from an 80 MHz source. What is the highest PWM frequency you can ask for?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'About 19.5 kHz',
+              ok: true,
+              why: `12 bits needs 4096 counts per period, so the frequency can be at most 80 000 000 / 4096 ≈ 19 531 Hz.`,
+            },
+            {
+              t: 'About 39 kHz',
+              why: `At that frequency only about 2048 counts fit in a period, which is 11 bits. Each extra bit halves the highest frequency.`,
+            },
+            {
+              t: 'About 6.7 MHz',
+              why: `That comes from dividing the clock by 12. The counter needs 2^12 steps per period, not 12.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'pwm-lab',
       props: { freq: 5000, duty: 50, bits: 13 },
@@ -3343,6 +3390,65 @@ void app_main(void)
     },
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'Two LEDs run on `LEDC_TIMER_0` at 5 kHz and 13 bits. Later, code reconfigures `LEDC_TIMER_0` to 25 kHz and 10 bits for a fan on a third channel. What happens to the LEDs?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'They change with it, and their duties mean something new',
+              ok: true,
+              why: `Frequency and resolution belong to the shared timer. The LEDs now run at 25 kHz on a 1024-count period, so a duty set for 8192 counts gives a very different, possibly full-on, output.`,
+            },
+            {
+              t: 'Nothing, since each channel keeps its own settings',
+              why: `A channel only owns its pin and its duty value. The counter it compares against is shared, and so is everything about the period.`,
+            },
+            {
+              t: 'The driver refuses because the timer is in use',
+              why: `A timer can be reconfigured at any time; that's how a PWM frequency is changed. Keeping loads with different needs on separate timers is up to you.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Bringing up a PWM motor output without a start-up pulse',
+      problem: `A small DC motor is switched by a logic-level N-channel MOSFET whose gate is driven from GPIO4 through LEDC at 25 kHz and 11 bits. You want the motor to stay off from power-on until the firmware asks for speed, and then to start gently. Plan the hardware and the order of the calls.`,
+      steps: [
+        {
+          ask: 'What holds the gate low before the firmware has configured anything?',
+          md: `Don't rely on the pin's state around reset to do it. Fit an external pull-down resistor from gate to ground (100 kΩ is a typical choice), so a pin that isn't driven yet keeps the MOSFET off.`,
+        },
+        {
+          ask: 'Which call from the GPIO lesson should you avoid on this pin, and why?',
+          md: `\`gpio_reset_pin\`. It enables the pad's pull-up, and a gate is a small capacitor, so even a weak pull-up would charge it towards 3.3 V and turn the motor on. \`ledc_channel_config\` sets the pin up itself.`,
+        },
+        {
+          ask: 'In which order do you configure the timer and the channel, and with what duty?',
+          md: `Timer first (\`ledc_timer_config\` with 25 kHz and 11 bits, which fits: 80 000 000 / 25 000 = 3200 counts, and 2^11 = 2048). Then the channel with \`.duty = 0\`. The pin is routed to LEDC only at that call, and its first output is already 0 %.`,
+        },
+        {
+          ask: 'How do you start the motor gently?',
+          md: `Install the fade service and fade from 0 to the target duty over, say, a second, instead of writing the full duty at once. For 60 % that target is \`0.60 × 2048 ≈ 1229\` counts.`,
+        },
+        {
+          md: `Before you connect the motor, run the firmware with an LED and resistor in its place, or measure the gate with a multimeter while you hold EN (reset) and while the board boots. It should read 0 V until your code asks for speed.`,
+        },
+      ],
+      takeaway: `Decide what a pin does before your code runs (a resistor), configure in the order that never produces a wrong level (timer, then channel at duty 0), and check the result on a harmless load before the real one.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**A GPIO drives the switch, never the load.** A pin can source a few milliamps; a motor, fan or LED strip needs a transistor or MOSFET, with the load powered from its own supply and the grounds joined. Try a new PWM configuration on an LED first, then connect the real load from a current-limited bench supply if you have one, so a wrong duty or a wiring mistake can't push more current than you set.`,
+    },
+
+    {
       t: 'callout',
       kind: 'decision',
       md: `**Choosing a frequency.** Start from what you're driving.
@@ -3387,6 +3493,30 @@ The order matters: choose the frequency from the load first, then take the large
       reveal: `The staircase shows at low duties, because there each count is a large fraction of the current brightness.
 
 Two remedies work well together. Use more bits: 13 bits gives 32 times finer steps than 8. And map a linear "brightness" setting through a curve (gamma correction, for example duty ∝ level²), so the steps are small where the eye is sensitive.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'A ten-step brightness table with duty ∝ level²',
+      problem: `A dimmer has brightness levels 0 to 10. Using the curve \`duty = max × (level / 10)²\`, work out the duty counts for a 13-bit timer (\`max\` = 8191) and compare the dimmest steps with an 8-bit timer (\`max\` = 255).`,
+      steps: [
+        {
+          ask: 'What are levels 1, 5 and 10 at 13 bits?',
+          md: `Level 1: \`8191 × 0.01 ≈ 82\`. Level 5: \`8191 × 0.25 ≈ 2048\`. Level 10: \`8191 × 1 = 8191\`. Halfway on the dial is a quarter of full duty, which is what makes the steps look even to the eye.`,
+        },
+        {
+          ask: 'What are levels 1 and 2 at 8 bits?',
+          md: `Level 1: \`255 × 0.01 ≈ 3\` (2.55 rounded). Level 2: \`255 × 0.04 ≈ 10\`. Only three counts separate level 1 from off, so rounding changes the light at level 1 by about 18 % (2.55 against 3).`,
+        },
+        {
+          ask: 'How does 13 bits compare at the same two levels?',
+          md: `Level 1 is 82 counts and level 2 is \`8191 × 0.04 ≈ 328\`. Rounding to a whole count now moves level 1 by less than 1 %, so the curve comes out as designed.`,
+        },
+        {
+          md: `Store the eleven values in a \`const\` table and pass \`table[level]\` to \`ledc_set_duty\` followed by \`ledc_update_duty\`. The 13-bit table needs the timer at 13 bits, which fits at 5 kHz from 80 MHz as shown earlier in this lesson.`,
+        },
+      ],
+      takeaway: `A brightness curve needs resolution at the dim end, where the duty values are smallest. Work out the smallest non-zero step before you choose the timer width.`,
     },
 
     {
@@ -3571,6 +3701,60 @@ A timer is a counter driven by a clock through a **prescaler** (a divider that s
 Suppose the count advances once per microsecond. Then a compare value of 1000, called an **alarm**, fires an interrupt every millisecond. It does so exactly, regardless of what the tasks are doing.`,
 
     {
+      t: 'figure',
+      caption: `The signal path of the 1 kHz gptimer used later in this lesson: the 80 MHz APB clock divided by 80 gives one count per microsecond, and an auto-reloading alarm at 1000 fires every millisecond.`,
+      svg: `<svg viewBox="0 0 700 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="tmArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <rect x="10" y="40" width="140" height="56" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="80" y="63" text-anchor="middle" fill="currentColor">APB clock</text>
+  <text x="80" y="83" text-anchor="middle" fill="var(--muted)">80 MHz</text>
+  <rect x="190" y="40" width="140" height="56" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="260" y="63" text-anchor="middle" fill="currentColor">prescaler</text>
+  <text x="260" y="83" text-anchor="middle" fill="var(--muted)">÷ 80</text>
+  <rect x="370" y="40" width="140" height="56" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="440" y="63" text-anchor="middle" fill="currentColor">counter</text>
+  <text x="440" y="83" text-anchor="middle" fill="var(--muted)">1 count = 1 µs</text>
+  <rect x="550" y="40" width="140" height="56" rx="6" fill="var(--surface)" stroke="var(--link)"/>
+  <text x="620" y="63" text-anchor="middle" fill="currentColor">alarm</text>
+  <text x="620" y="83" text-anchor="middle" fill="var(--muted)">count = 1000</text>
+  <line x1="150" y1="68" x2="188" y2="68" stroke="currentColor" stroke-width="1.5" marker-end="url(#tmArr)"/>
+  <line x1="330" y1="68" x2="368" y2="68" stroke="currentColor" stroke-width="1.5" marker-end="url(#tmArr)"/>
+  <line x1="510" y1="68" x2="548" y2="68" stroke="currentColor" stroke-width="1.5" marker-end="url(#tmArr)"/>
+  <path d="M580 96 V120 H440 V98" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tmArr)"/>
+  <text x="530" y="145" text-anchor="end" fill="var(--muted)">auto-reload to 0</text>
+  <line x1="655" y1="96" x2="655" y2="138" stroke="currentColor" stroke-width="1.5" marker-end="url(#tmArr)"/>
+  <rect x="560" y="140" width="130" height="50" rx="6" fill="var(--warn)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="625" y="162" text-anchor="middle" fill="currentColor">on_alarm ISR</text>
+  <text x="625" y="181" text-anchor="middle" fill="var(--muted)">every 1 ms</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A timer counts at 2 MHz. Which alarm value gives an alarm every 500 µs?',
+          kind: 'concept',
+          choices: [
+            {
+              t: '1000',
+              ok: true,
+              why: `At 2 MHz one count lasts 0.5 µs, so 500 µs is 500 / 0.5 = 1000 counts.`,
+            },
+            {
+              t: '500',
+              why: `That treats one count as 1 µs, which is true at 1 MHz. At this rate each count is shorter, so you need more of them.`,
+            },
+            {
+              t: '250',
+              why: `That divides where it should multiply. A faster count needs a larger alarm value for the same period.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'timer-lab',
       props: { mode: 'timer' },
@@ -3600,6 +3784,31 @@ An \`esp_timer\` callback is dispatched from a task. Anything of higher priority
 A \`gptimer\` alarm is a hardware interrupt with far lower jitter. The price is that its callback has all the ISR restrictions from the interrupt lesson.
 
 There's a third option, a FreeRTOS software timer (\`xTimerCreate\`), but it has tick resolution only.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A control loop must take a sample every 100 µs, with as little jitter as possible. Which facility fits?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'A `gptimer` alarm that wakes a task',
+              ok: true,
+              why: `The alarm is a hardware interrupt, so it fires with far lower jitter than anything dispatched from a task, and waking a task keeps the callback within the ISR rules.`,
+            },
+            {
+              t: 'A periodic `esp_timer` with a 100 µs period',
+              why: `Its callback is dispatched from a task, so higher-priority work and critical sections can delay it by tens of microseconds, a large fraction of a 100 µs period.`,
+            },
+            {
+              t: 'A FreeRTOS software timer from `xTimerCreate`',
+              why: `Software timers count scheduler ticks, and a tick is 10 ms by default, so 100 µs can't even be expressed.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Worked example: a 1 kHz gptimer that wakes a task`,
@@ -3698,6 +3907,56 @@ void app_main(void)
     },
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'In the worked example, `sample_task` is once kept busy for 3.5 ms while the 1 ms alarm keeps firing. What happens to those alarms?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'It wakes once; nothing records the misses',
+              ok: true,
+              why: `Each alarm adds to the task's notification count, but \`ulTaskNotifyTake(pdTRUE, ...)\` clears the whole count when it returns. The task runs once and has no record that alarms were missed.`,
+            },
+            {
+              t: 'The task runs three times in quick succession',
+              why: `That would need each alarm to be kept as a separate wake-up. With \`pdTRUE\` the count is cleared on exit, so the pending alarms collapse into one.`,
+            },
+            {
+              t: 'The alarms wait until the task blocks again',
+              why: `The alarm is a hardware interrupt and fires on time whatever the task is doing. What changes is how its notifications are counted.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Setting up a 250 Hz sampling timer',
+      problem: `A sensor must be sampled at 250 Hz with a gptimer on a classic ESP32 (80 MHz APB clock, 16-bit prescaler). Each sample, taken in the woken task, takes about 0.5 ms. Choose the resolution and alarm count, and check that the design leaves room for everything else.`,
+      steps: [
+        {
+          ask: 'Could vTaskDelay give a 4 ms period at the default tick?',
+          md: `The period is \`1 / 250 Hz = 4 ms\`. \`pdMS_TO_TICKS(4)\` is \`4 × 100 / 1000 = 0\` in integer arithmetic, so no. A hardware timer is the right tool.`,
+        },
+        {
+          ask: 'Which resolution do you ask for, and does its prescaler fit?',
+          md: `Take \`resolution_hz = 1000000\` (1 µs per count). The driver needs a prescaler of \`80 MHz / 1 MHz = 80\`, well inside a 16-bit prescaler.`,
+        },
+        {
+          ask: 'What alarm count gives 4 ms?',
+          md: `\`4 ms / 1 µs = 4000\` counts, with \`auto_reload_on_alarm\` set so that each period starts exactly where the last one ended.`,
+        },
+        {
+          ask: 'How much of a core does the sampling use?',
+          md: `\`0.5 ms / 4 ms = 12.5 %\` of one core, in task context. That's acceptable. The alarm callback itself only gives a notification, so its share is tiny.`,
+        },
+      ],
+      takeaway: `Period from frequency, resolution from the precision you need, alarm count from period divided by count time, then a CPU budget from work time over period. Check the budget before you raise the rate.`,
+    },
+
+    {
       t: 'callout',
       kind: 'note',
       md: `**Reading old tutorials.** Before ESP-IDF v5 the API was \`timer_init(TIMER_GROUP_0, TIMER_0, &config)\` with \`timer_isr_callback_add\`, from \`driver/timer.h\`. That legacy driver was deprecated in v5.0 and removed in v6.0, so code using it doesn't build on v6.1. The concept (group, prescaler, alarm, auto-reload) is the same.`,
@@ -3734,6 +3993,36 @@ void app_main(void)
       reveal: `With a 10 ms tick, \`pdMS_TO_TICKS(5)\` rounds down to **0**, and \`vTaskDelay(0)\` doesn't sleep. The loop runs flat out, starves lower-priority tasks and eventually trips the task watchdog.
 
 Any delay shorter than one tick has this trap. For sub-tick periods use a hardware timer, or accept one tick as the minimum.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Auditing delays before they reach a running system',
+      problem: `You inherit firmware with these delays in five task loops: \`pdMS_TO_TICKS(1)\`, \`pdMS_TO_TICKS(5)\`, \`pdMS_TO_TICKS(15)\`, \`pdMS_TO_TICKS(25)\` and \`pdMS_TO_TICKS(100)\`. The tick is the default 100 Hz. Find which loops don't wait as long as their author meant, and which ones are dangerous.`,
+      steps: [
+        {
+          ask: 'What does each expression evaluate to?',
+          md: `\`pdMS_TO_TICKS(ms)\` is \`ms × 100 / 1000\` in integer arithmetic: 1 → 0, 5 → 0, 15 → 1, 25 → 2, 100 → 10 ticks.`,
+        },
+        {
+          ask: 'Which of those are dangerous, not only inaccurate?',
+          md: `The two that give **0**. \`vTaskDelay(0)\` doesn't sleep, so those loops spin, starve lower-priority tasks and eventually trip the task watchdog. On a running system that shows up as resets.`,
+        },
+        {
+          ask: 'What do the others actually wait?',
+          md: `15 ms becomes one tick and 25 ms becomes two, so roughly 10 and 20 ms instead of 15 and 25. 100 ms is exactly 10 ticks. These loops run, only at a different rate than written.`,
+        },
+        {
+          md: `Fix the two zero delays first: give each loop a real wait of at least one tick, or move the timing to a hardware timer if it really needs 1 or 5 ms. Then decide whether 10 and 20 ms are acceptable for the other two. Change one loop at a time and run the system after each change, so you can tell which change broke something if a problem appears.`,
+        },
+      ],
+      takeaway: `Any requested delay below one tick becomes zero, and a zero delay is a spin loop. Evaluate every \`pdMS_TO_TICKS\` against the tick rate before you trust it.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Add a fast timer to a working system one step at a time.** Start the new timer at a low rate, measure how long its work takes with \`esp_timer_get_time()\` before and after, and only then raise it to the target rate. Work that doesn't fit in the period piles up, starves other tasks and ends in watchdog resets, which you would much rather see on the bench than in the field. Keep the previous firmware image at hand so you can go back if the system misbehaves.`,
     },
 
     {

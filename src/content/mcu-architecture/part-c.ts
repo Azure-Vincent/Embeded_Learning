@@ -326,6 +326,35 @@ Something has to tell the converter when to start, and something has to define w
   check the device header's peripheral list.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'An ADC referenced to a 3.3 V supply reads a fixed 1.20 V source as code 1489 (12-bit). The supply sags to 3.0 V while that source stays at 1.20 V. What code does it read now?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'About 1638',
+                ok: true,
+                why: 'The code is the ratio of input to reference: 1.20 / 3.0 × 4096 ≈ 1638. A smaller full scale makes the same voltage a larger fraction of it, so the code rises.',
+              },
+              {
+                t: 'Still 1489',
+                why: 'That would hold with an independent reference. Here full scale is the supply, so when the supply moves, every code moves with it.',
+              },
+              {
+                t: 'About 1354',
+                why: 'That scales the code down by 3.0 / 3.3. The input has not changed but full scale shrank, so the code moves the other way.',
+              },
+              {
+                t: 'Full scale, 4095',
+                why: 'Full scale needs an input at or above the reference, and 1.20 V is well under 3.0 V.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'predict',
         q: 'An ADC reads two channels in turn: channel A is a 3.0 V rail through a 1 MΩ / 1 MΩ divider (so 1.5 V), channel B is tied to ground. Sample time is at its shortest setting. What does channel A read?',
         choices: [
@@ -345,6 +374,49 @@ Something has to tell the converter when to start, and something has to define w
         ],
         reveal:
           'Start with the resistance the ADC sees. From the pin, the two divider resistors are in parallel, so the source resistance is 500 kΩ. The sampling capacitance is a few picofarads plus pin capacitance, which makes τ several microseconds, and the capacitor needs nine of those to settle. The shortest sample time is nowhere near that. A 100 nF capacitor from the pin to ground acts as a charge reservoir and solves the problem. The cost is that the reading follows changes on the rail more slowly.',
+      },
+
+      {
+        t: 'worked',
+        title: 'Measuring an 8.4 V battery on a 3.3 V ADC without overloading the pin',
+        problem:
+          "You want to read a battery whose voltage can reach 8.4 V with a 12-bit ADC whose reference is 3.3 V. The pin must never see more than the reference, so you put a divider in front of it: R1 = 100 kΩ from the battery to the pin and R2 = 47 kΩ from the pin to ground. For the sample-time step, assume a sampling capacitance of 8 pF and an internal switch resistance of 1 kΩ. Those two are illustrative values; take the real ones from your part's datasheet.",
+        steps: [
+          {
+            ask: 'What is the highest voltage the pin can see?',
+            md: 'The divider ratio is R2 / (R1 + R2) = 47 / 147 = 0.3197. At 8.4 V the pin sits at 8.4 × 0.3197 = **2.69 V**, below the 3.3 V reference with about 0.6 V of margin.',
+          },
+          {
+            ask: 'What source resistance does the ADC see?',
+            md: 'Looking back from the pin, R1 and R2 are in parallel: 100 × 47 / 147 = **32.0 kΩ**. Add the 1 kΩ switch, and the sampling capacitor charges through 33.0 kΩ.',
+          },
+          {
+            ask: 'How long must the sample time be for 12-bit settling?',
+            md: 'τ = 33.0 kΩ × 8 pF = 264 ns. Nine time constants give 9 × 264 ns = **2.37 µs**. Choose the first sample-time setting at or above that.',
+          },
+          {
+            ask: 'What if the part has no setting that long?',
+            md: 'Add a capacitor from the pin to ground that is much larger than the 8 pF sampling capacitor, such as 100 nF. It recharges through the 32.0 kΩ divider with τ = 32.0 kΩ × 100 nF = 3.2 ms. That is fine for a battery, which changes over minutes, but it would smear a fast signal.',
+          },
+          {
+            ask: 'The ADC returns 3333. What is the battery voltage?',
+            md: 'Pin voltage = 3333 / 4096 × 3.3 V = 2.685 V. Battery voltage = 2.685 / 0.3197 = **8.40 V**.',
+          },
+        ],
+        takeaway:
+          "Work out the worst-case pin voltage before anything is connected, then size the sample time from the divider's parallel resistance. The divider also draws current all the time: 8.4 V / 147 kΩ ≈ 57 µA, which matters on a battery-powered device.",
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Connecting a signal to an ADC pin',
+        md: `An ADC input is an ordinary pin as far as its ratings go. A voltage above the supply or below ground drives current through the pin's protection structures and can damage the part.
+
+- Measure the signal with a multimeter before you connect it, at its highest expected level, and work out what reaches the pin through any divider.
+- Check that value against the datasheet's absolute maximum ratings and the ADC's input range for your exact part, not a similar one.
+- Avoid driving the pin while the chip is unpowered: power the board before the signal source, or add a series resistor to limit the current.
+- Where you can, try the circuit first with a current-limited bench supply standing in for the real source.`,
       },
 
       {
@@ -576,6 +648,66 @@ entries also serve as the reset instructions, as the figure shows.`,
 </svg>`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Your firmware keeps a crash log in a RAM section that startup code does not clear. After which resets can that log still hold what was written before the reset?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Watchdog and software resets',
+                ok: true,
+                why: 'Neither of these removes or disturbs power, so SRAM keeps its contents through the reset. Your startup code then decides what to do with them.',
+              },
+              {
+                t: 'Power-on and brown-out resets',
+                why: 'These are the two causes that remove or disturb the supply, so the RAM contents afterwards cannot be trusted.',
+              },
+              {
+                t: 'None: a reset always clears RAM',
+                why: 'A reset puts the CPU and peripherals into a defined state. It does not write to SRAM, so only a loss of power disturbs it.',
+              },
+              {
+                t: 'Only an external reset from the pin',
+                why: 'The reset pin is one of several causes that leave power alone. Limiting it to that one rules out others that behave the same way.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Diagnosing a reset loop from the reset-cause register',
+        problem:
+          'A board restarts every few seconds on the bench. Its firmware reads the reset-cause register at every boot and keeps a small record in a RAM section that startup code does not clear: a magic word, a boot counter and the last few causes. It also logs a line just before it switches on a motor driver. After a minute, the record shows one power-on reset followed by six brown-out resets, and each reset comes straight after the motor line in the log.',
+        steps: [
+          {
+            ask: 'What does the first entry tell you, and why does the record need a magic word?',
+            md: 'A power-on reset is the normal start, and RAM is undefined after it. Firmware should trust the record only when the magic word is present, and initialise it otherwise. Without that check, the first boot would read random bytes as a counter.',
+          },
+          {
+            ask: 'What does a brown-out reset mean here?',
+            md: 'The supply dipped below the brown-out threshold. A software hang or a bad pointer would have been reported as a watchdog or fault reset, so the code is not the first suspect.',
+          },
+          {
+            ask: 'Can you trust the record after a brown-out?',
+            md: 'Only after checking it. Brown-out is one of the two causes that disturb power, so the RAM holding the record may have been disturbed too. Check the magic word (and a checksum, if you keep one) on every boot, and treat a damaged record as "unknown" instead of reading it as data.',
+          },
+          {
+            ask: 'What does the timing point to, and what do you measure next?',
+            md: 'A reset each time the motor turns on points at a load step pulling the supply down: a weak regulator, too little bulk capacitance, or a shared supply. Put an oscilloscope on the MCU supply pin, trigger on the motor enable, and see how far and for how long the rail falls.',
+          },
+          {
+            ask: 'Which fix should you avoid?',
+            md: 'Lowering or disabling the brown-out detector. It hides the symptom and leaves the CPU running, and writing flash, at a voltage it is not specified for. Fix the supply instead.',
+          },
+        ],
+        takeaway:
+          'Read the reset cause on every boot and keep it somewhere you validate before use. The cause tells you which stage to look at, which here is the power supply and not the code.',
+      },
+
       `There's one detail in that table that catches people out. Every handler address in a Cortex-M vector table has
 **bit 0 set**, so the stored value is odd. That bit marks Thumb state, which is the only instruction state a
 Cortex-M has. The real address of the code is the value with bit 0 cleared. A table of even handler addresses is
@@ -640,6 +772,47 @@ bootloader with TI UniFlash through an XDS110 probe, put the board in update mod
 reset (LED D1 on PB14 flashes red), and load firmware with the eCTF tools (\`uvx ectf hw <port> flash ...\`).`,
 
       {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Changing boot configuration without locking yourself out',
+        md: `Boot configuration decides whether you can get back into a chip at all. On the MSPM0L2228, NONMAIN sets the debug access policy, whether the ROM bootstrap loader may run, and the mass-erase policy. eFuses can be written once and never cleared. Strapping pins pick the boot mode.
+
+- Practise any change to NONMAIN, eFuses or secure-boot settings on a spare development board first, never on the only board you have.
+- Before a write that closes a door (debug off, the BSL off, a fuse burned), confirm on that board that another way back in still works, and write the steps down.
+- Change one setting at a time, read it back, and power-cycle to confirm the chip still boots and still accepts a new image.
+- For the eCTF boards, follow the procedure in the rules (UniFlash through the XDS110 to load the bootloader, then update mode) instead of writing configuration memory by hand.`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "An attacker replaces the application in an MSPM0L2228's flash and recomputes the 32-bit CRC that the boot configuration routine checks. Nothing else is configured. What happens at the next reset?",
+            kind: 'security',
+            choices: [
+              {
+                t: 'The new image boots',
+                ok: true,
+                why: 'A CRC detects accidental corruption. Anyone who can write the image can compute the matching CRC, so the check passes and the replacement runs.',
+              },
+              {
+                t: 'The BCR rejects it as unsigned',
+                why: 'The CRC check involves no key, so there is no signature for it to find missing. Authenticity needs a separate stage that verifies a signature.',
+              },
+              {
+                t: 'The BSL asks for its 256-bit password',
+                why: 'The password protects access to the bootstrap loader. A normal boot from flash does not go through it.',
+              },
+              {
+                t: 'The chip falls back to the ROM loader',
+                why: 'Falling back would need the check to fail. Here the attacker has made the stored CRC match the new image.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'widget',
         name: 'boot-sequence',
         props: { platform: 'generic' },
@@ -676,6 +849,35 @@ Started from \`0x6000\`, it would jump into the bootloader's region. This is the
 the wrong address" failure.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'An image meant for the 2026 eCTF layout starts with the bytes `00 00 02 20  C1 60 00 00`. Which word is wrong?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'The first: SP is beyond the SRAM',
+                ok: true,
+                why: 'The first word is 0x2002_0000, the top of a 128 KB RAM at 0x2000_0000. The MSPM0L2228 has 32 KB, so that address is outside every view of its SRAM, and the first push faults.',
+              },
+              {
+                t: 'The second: bit 0 marks it as invalid',
+                why: 'Bit 0 set is the Thumb marker that every Cortex-M vector must carry. A reset vector of 0x0000_60C1 points at code at 0x0000_60C0, inside the team region.',
+              },
+              {
+                t: 'Neither: both values are plausible here',
+                why: "Check each word against this chip's memory map, not a generic one. One of them was computed for a different part.",
+              },
+              {
+                t: 'Both: the bytes are in big-endian order',
+                why: "Read back to front, these bytes give the same kind of values as the lesson's example, so the byte order is right. The problem is one of the values.",
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'predict',
         q: "A bootloader at the start of flash jumps to an application at `0x0000_6000` by loading the application's reset handler address and branching to it. It does not change VTOR or the stack pointer. The application runs, then enables a timer interrupt. What happens on the first timer interrupt?",
         choices: [
@@ -695,6 +897,83 @@ the wrong address" failure.`,
         ],
         reveal:
           "A correct handover does four things, in this order. It disables and clears the interrupts the bootloader used. It sets VTOR to the application's table. It loads the main stack pointer from the application's first word. Then it jumps to the application's second word. If you miss the VTOR step, you get an application that works perfectly until its first interrupt, which is what makes this bug hard to spot.",
+      },
+
+      {
+        t: 'figure',
+        caption:
+          'The four-step handover from a bootloader at 0x0000_0000 to an application at 0x0000_6000 (the 2026 eCTF layout), in the order given in the answer above.',
+        svg: `<svg viewBox="0 0 640 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="hoArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <text x="130" y="22" text-anchor="middle" fill="var(--muted)">flash</text>
+  <rect x="20" y="34" width="220" height="84" fill="var(--surface)" stroke="var(--sig1)" stroke-width="1.5"/>
+  <text x="30" y="56">0x0000_0000</text>
+  <text x="30" y="80">bootloader vector table</text>
+  <text x="30" y="104">and bootloader code</text>
+  <rect x="20" y="134" width="220" height="104" fill="var(--surface)" stroke="var(--sig2)" stroke-width="1.5"/>
+  <text x="30" y="156">0x0000_6000</text>
+  <text x="30" y="180">word 0: application SP</text>
+  <text x="30" y="204">word 1: Reset_Handler | 1</text>
+  <text x="30" y="228">application code</text>
+  <text x="290" y="64">1. Disable and clear its interrupts</text>
+  <text x="290" y="114">2. VTOR = 0x0000_6000</text>
+  <text x="290" y="164">3. MSP = word 0 of the app table</text>
+  <text x="290" y="214">4. Jump to word 1 of the app table</text>
+  <g stroke="currentColor" fill="none" marker-end="url(#hoArrow)">
+    <path d="M284 110 L246 152"/>
+    <path d="M284 160 L246 176"/>
+    <path d="M284 210 L246 200"/>
+  </g>
+</svg>`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Deciding whether a bootloader should jump to an image',
+        problem: `A bootloader for the 2026 eCTF layout checks the first two words of the application slot before it hands over. Team firmware may occupy \`0x0000_6000\` up to (not including) \`0x0003_A000\`, and SRAM is linked at \`0x2020_0000\` to \`0x2020_7FFF\`. Three candidate slots start with these bytes:
+
+\`\`\`
+A:  00 80 20 20  C1 60 00 00
+B:  FF FF FF FF  FF FF FF FF
+C:  00 80 20 20  C1 00 00 00
+\`\`\`
+
+Which should it jump to, and what should it do with the rest?`,
+        steps: [
+          {
+            ask: 'Which rules does a plausible pair of words have to pass?',
+            md: 'The first word is the initial SP, so it must lie in SRAM, where one past the end (`0x2020_8000`) is allowed because the stack is full descending. The second word is the reset vector: bit 0 must be set, and the address with bit 0 cleared must lie in the team region, `0x0000_6000` to `0x0003_9FFF`.',
+          },
+          {
+            ask: 'What does slot A give?',
+            md: 'SP = `0x2020_8000`, the top of SRAM. Reset vector = `0x0000_60C1`: bit 0 set, code at `0x0000_60C0`, inside the team region. **A passes.**',
+          },
+          {
+            ask: 'And slot B?',
+            md: 'Both words are `0xFFFF_FFFF`, which is what erased flash typically reads as. That SP is nowhere near SRAM. **B fails**: there is no image in the slot.',
+          },
+          {
+            ask: 'And slot C?',
+            md: "The SP is fine, but the reset vector `0x0000_00C1` points at `0x0000_00C0`, inside the bootloader's own region. This image was linked for address 0. **C fails.**",
+          },
+          {
+            ask: 'What should the bootloader do when a check fails?',
+            md: "Stay in the bootloader, report why, and wait for a new image (on the eCTF boards, in update mode). Jumping anyway runs garbage on the bootloader's interrupts and stack, and can leave a board that only a debugger can recover.",
+          },
+        ],
+        takeaway:
+          'Two words are a cheap sanity check against an empty or mislinked slot. They prove nothing about who wrote the image: that needs a signature check, as the security callout below explains.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Before you reflash a board that will not start',
+        md: "When a board stops starting, the flash still holds the evidence. Read the reset cause and the first eight bytes of the image before you erase or reprogram anything, and keep a copy of a known-good image you can restore. On the 2026 eCTF boards, leave `0x0000_0000` to `0x0000_5FFF` alone unless you are reloading the bootloader through UniFlash: without it the board has no update mode.",
       },
 
       {
@@ -1013,6 +1292,35 @@ to the linker script, which has two parts:
 Let's look at real \`MEMORY\` blocks first, then a \`SECTIONS\` block.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'With GCC, where do the globals `int retries = 0;` and `int limit = 3;` end up?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`retries` in .bss, `limit` in .data',
+                ok: true,
+                why: 'A zero starting value needs no stored copy, so retries goes with the variables that startup code clears. limit starts at 3, so its value has to be stored in flash and copied.',
+              },
+              {
+                t: 'Both in .data, since both have initialisers',
+                why: 'Writing an initialiser does not force a stored copy. What matters is whether the starting value is zero.',
+              },
+              {
+                t: 'Both in .bss, since both are small ints',
+                why: 'Size plays no part in the choice. A non-zero starting value has to come from somewhere, and that section stores nothing.',
+              },
+              {
+                t: 'Both in .rodata, since neither changes yet',
+                why: 'Read-only placement follows from const in the declaration. These variables can be written, so they need RAM.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'code',
         lang: 'ld',
         status: 'reviewed',
@@ -1172,6 +1480,75 @@ void Reset_Handler(void)
         ],
       },
 
+      {
+        t: 'figure',
+        caption:
+          'Where the image from the map-file excerpt later in this lesson lives: .data has a load address in flash and a run address in SRAM, while .bss exists only in SRAM. Row heights are not to scale.',
+        svg: `<svg viewBox="0 0 640 285" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="lmaArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="var(--copper)"/>
+    </marker>
+  </defs>
+  <text x="205" y="24" text-anchor="middle" fill="var(--muted)">flash (LMA)</text>
+  <text x="445" y="24" text-anchor="middle" fill="var(--muted)">SRAM (VMA)</text>
+  <g fill="var(--surface)" stroke="currentColor" stroke-width="1.2">
+    <rect x="120" y="36" width="170" height="30"/>
+    <rect x="120" y="66" width="170" height="90"/>
+    <rect x="120" y="156" width="170" height="30" stroke="var(--copper)" stroke-width="2"/>
+    <rect x="360" y="36" width="170" height="30" stroke="var(--copper)" stroke-width="2"/>
+    <rect x="360" y="66" width="170" height="60"/>
+    <rect x="360" y="126" width="170" height="100" stroke-dasharray="4 4"/>
+  </g>
+  <text x="205" y="56" text-anchor="middle">.isr_vector</text>
+  <text x="205" y="116" text-anchor="middle">.text + .rodata</text>
+  <text x="205" y="176" text-anchor="middle">.data initial values</text>
+  <text x="445" y="56" text-anchor="middle">.data</text>
+  <text x="445" y="101" text-anchor="middle">.bss (zeroed)</text>
+  <text x="445" y="181" text-anchor="middle">heap and stack</text>
+  <g text-anchor="end">
+    <text x="112" y="41">0x1000e000</text>
+    <text x="112" y="161">0x10013a34</text>
+    <text x="112" y="191">0x10013b58</text>
+  </g>
+  <text x="538" y="41">0x20000000</text>
+  <text x="538" y="71">0x20000124</text>
+  <text x="538" y="131">0x20001f64</text>
+  <text x="538" y="231">0x20020000</text>
+  <path d="M292 168 L357 54" stroke="var(--copper)" stroke-width="2" fill="none" marker-end="url(#lmaArrow)"/>
+  <text x="320" y="268" text-anchor="middle" fill="var(--muted)">Arrow: Reset_Handler copies .data from LMA to VMA. .bss is only zeroed.</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'To count watchdog resets, firmware declares `static uint32_t wdt_resets;` and increments it at the top of `main` whenever the reset cause is "watchdog". After three watchdog resets in a row, what does it read?',
+            kind: 'code',
+            choices: [
+              {
+                t: '1, every time',
+                ok: true,
+                why: 'The variable is in .bss, and the startup loop zeroes .bss on every boot, whatever the reset cause. Each boot starts from 0 and adds one. A counter like this needs a section that startup code leaves alone.',
+              },
+              {
+                t: '3, because RAM survives a watchdog reset',
+                why: 'RAM does keep its contents, but the startup code runs again before main and writes zeros over this variable.',
+              },
+              {
+                t: 'Undefined, because RAM is not cleared on reset',
+                why: 'The hardware does not clear RAM, but startup code does clear this section, so the value is not left to chance.',
+              },
+              {
+                t: '0, because the reset hits before the increment',
+                why: 'The increment happens at the top of main, well before the next reset. The value is lost later, when startup code clears the section.',
+              },
+            ],
+          },
+        ],
+      },
+
       `### The copy, one variable at a time
 
 Two addresses for one variable is the idea that most often confuses people here, so let's follow two real
@@ -1267,6 +1644,62 @@ The map lists every output section with its address and size, and what every inp
 - To find what is eating flash, sort the input sections by size. Here \`.rodata.sine\` is 8 KB.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'In the map excerpt, someone deletes `const` from the 8 KB `sine` table. After relinking, which change do you expect?',
+            kind: 'code',
+            choices: [
+              {
+                t: '.text shrinks by 0x2000 and .data grows by 0x2000',
+                ok: true,
+                why: 'The table leaves .rodata, which this map counts inside .text, and joins .data. Flash use stays about the same, since the initial values are still stored there, but RAM use grows by 8 KB.',
+              },
+              {
+                t: '.text keeps its size and .bss grows by 0x2000',
+                why: 'The table has non-zero contents, so it needs stored initial values. The zero-filled section stores none.',
+              },
+              {
+                t: 'Nothing changes: const only affects compile checks',
+                why: 'Here const decides placement: a read-only table can stay in flash, and a writable one needs a copy in RAM.',
+              },
+              {
+                t: '.text grows by 0x2000 because .data is copied',
+                why: 'The initial values do move to the .data load region, but they leave .rodata at the same time, so the flash total stays about the same.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: "Finding a variable's initial value in the image file",
+        problem:
+          'Use the map-file excerpt above, and suppose `.data` also contains `.data.limit` at `0x20000010`. The image is turned into a raw binary with `objcopy -O binary`, so file offset 0 holds the byte at `0x1000e000`. At which file offset are the stored initial bytes of `limit`, and how do you check them before flashing?',
+        steps: [
+          {
+            ask: 'How far into .data is limit?',
+            md: '.data runs from the VMA `0x20000000`, so limit is `0x20000010 − 0x20000000` = **0x10** bytes in.',
+          },
+          {
+            ask: 'Where is that offset in flash?',
+            md: 'The stored copy has the same layout and starts at the load address: `0x10013a34 + 0x10` = **0x10013a44**, the LMA of limit.',
+          },
+          {
+            ask: 'Which file offset is that?',
+            md: 'Subtract the address of the first byte in the file: `0x10013a44 − 0x1000e000` = **0x5a44**.',
+          },
+          {
+            ask: 'How do you check it?',
+            md: 'Dump the four bytes at that offset (`xxd -s 0x5a44 -l 4 firmware.bin`) and read them as a little-endian word. If they are not the initial value you wrote in C, the .data load region was lost or misplaced, and you have caught it before the board runs it.',
+          },
+        ],
+        takeaway:
+          'LMA = load address + (VMA − start of .data), and file offset = LMA − image origin. The same two subtractions find any initialised variable, or confirm that a value you expect really is in the image.',
+      },
+
+      {
         t: 'predict',
         q: 'A firmware has `static uint8_t log_buf[16384];` (never given an initial value) and `static uint8_t lut[16384] = {1, 2, 3};`. How much flash do the two arrays use, in total?',
         choices: [
@@ -1319,6 +1752,44 @@ The map lists every output section with its address and size, and what every inp
         ],
         answer: { type: 'number', value: 24576, tol: 0, unit: 'bytes' },
         solution: `Only \`.data\` and \`.bss\` occupy RAM, so the static RAM is \`0x200 + 0x1E00 = 0x2000\` (8192 bytes). What remains is \`0x8000 − 0x2000 = 0x6000\` = **24,576 bytes**. For comparison, the flash used is \`0x7C00 + 0x200 = 0x7E00\` (32,256 bytes), because the initial values of \`.data\` are stored in flash too.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Checking that a build fits the 2026 layout before you flash it',
+        problem:
+          'Your map file for the MSPM0L2228 reports `.text` (including `.rodata`) of `0x2F800`, `.data` of `0x600` and `.bss` of `0x5A00`. Your linker script reserves `0x1000` bytes at the top of SRAM for the stack. The 2026 layout gives team firmware `0x0000_6000` with length `0x34000`, followed by the file allocation table at `0x0003_A000`, and SRAM is `0x8000` bytes. Does the build fit, and with what margins?',
+        steps: [
+          {
+            ask: 'How much flash does the image use?',
+            md: 'Flash holds .text and the stored initial values of .data: `0x2F800 + 0x600` = **0x2FE00** (196,096 bytes).',
+          },
+          {
+            ask: 'Where does the image end, and does it stay out of the next region?',
+            md: 'It starts at `0x0000_6000`, so it ends just below `0x6000 + 0x2FE00` = **0x0003_5E00**. That is below `0x0003_A000`, where the file allocation table begins. The margin is `0x34000 − 0x2FE00` = 0x4200 = **16,896 bytes**.',
+          },
+          {
+            ask: 'How much SRAM do static data and the stack reservation take?',
+            md: 'Static RAM is .data + .bss = `0x600 + 0x5A00` = 0x6000 (24,576 bytes). Adding the `0x1000` stack reservation gives 0x7000 (28,672 bytes).',
+          },
+          {
+            ask: 'What is left for the heap, and is the stack reservation enough?',
+            md: '`0x8000 − 0x7000` = 0x1000 = **4,096 bytes** for the heap. The linker can only check that the reservation fits. Whether 4 KB of stack is enough is a run-time question, which the next lesson answers with a high-water mark.',
+          },
+        ],
+        takeaway:
+          "Check three things before flashing: the image's end address against the next region, static RAM plus the stack reservation against SRAM, and the margin left in each. The linker catches a region that overflows, but not an image that lands in the wrong place because its origin was wrong.",
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Flashing an image into the right region',
+        md: `An image linked for the wrong origin can do damage before it ever runs. Programmed by a tool that writes it at its own addresses, it can overwrite the bootloader or the data region next to it.
+
+- Before you flash, read the map file or the first eight bytes, and confirm the image starts at the origin of your region and ends below the next one.
+- On the 2026 eCTF layout, nothing you load should touch \`0x0000_0000\` to \`0x0000_5FFF\` (the bootloader) or the file allocation table at \`0x0003_A000\`. If the bootloader is overwritten, the board has no update mode until you restore it through UniFlash and the XDS110.
+- Keep the last known-good image and its map file, so you can go back one step when a new layout misbehaves.`,
       },
 
       `## Putting it together: porting between two memory layouts

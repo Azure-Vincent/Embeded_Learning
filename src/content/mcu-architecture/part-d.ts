@@ -60,6 +60,35 @@ use the same stack as the code they interrupt.
 using, and the handler itself always runs on the main stack. Without an RTOS those are the same stack.)`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'Static analysis gives a deepest call chain of 600 bytes. Two interrupts can nest on top of it: handler A needs 120 bytes for its own frame and handler B needs 80, and each entry also pushes a 32-byte hardware frame. What is the worst-case stack depth?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '864 bytes',
+                ok: true,
+                why: '600 for the chain, plus 120 + 32 for A, plus 80 + 32 for B, which can preempt A: 600 + 152 + 112 = 864.',
+              },
+              {
+                t: '600 bytes',
+                why: 'This counts the call chain alone. Handlers run on the same stack, so their frames sit on top of the deepest call.',
+              },
+              {
+                t: '752 bytes',
+                why: 'This adds one handler. If the two can nest, the second one stacks on top of the first.',
+              },
+              {
+                t: '800 bytes',
+                why: "This adds both handlers' own frames but leaves out the registers the hardware pushes on each entry.",
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'ascii',
         caption:
           'A common RAM layout. Static data sits at the bottom, the heap grows up from there, and the stack grows down from the top.',
@@ -141,6 +170,69 @@ divisor. The stack "overflow" left no trace on the stack at all.
 It can get worse. Suppose a timer interrupt arrives while \`format_reply\` is running. The hardware pushes another
 32 bytes below \`0x2020_7EF8\`, reaching eight more words of \`.bss\`. That version of the bug appears only when the
 interrupt happens to land in the deepest function.`,
+
+      {
+        t: 'figure',
+        caption:
+          "The overflow from the example above, not to scale: format_reply's frame runs 8 bytes past the reserved stack and onto baud_rate at 0x2020_7EFC.",
+        svg: `<svg viewBox="0 0 640 285" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <rect x="200" y="180" width="200" height="90" fill="var(--surface)" stroke="currentColor" stroke-dasharray="4 4"/>
+  <rect x="200" y="180" width="200" height="20" fill="var(--bad)" fill-opacity="0.35" stroke="none"/>
+  <g fill="none" stroke-width="1.5">
+    <rect x="200" y="30" width="200" height="30" stroke="var(--sig1)"/>
+    <rect x="200" y="60" width="200" height="40" stroke="var(--sig2)"/>
+    <rect x="200" y="100" width="200" height="100" stroke="var(--sig3)"/>
+  </g>
+  <path d="M190 180 H410" stroke="var(--warn)" stroke-width="2" stroke-dasharray="6 3" fill="none"/>
+  <text x="300" y="50" text-anchor="middle">main() 16 B</text>
+  <text x="300" y="85" text-anchor="middle">handle_command() 48 B</text>
+  <text x="300" y="145" text-anchor="middle">format_reply() 200 B</text>
+  <text x="300" y="245" text-anchor="middle">.bss</text>
+  <g text-anchor="end">
+    <text x="190" y="35">0x2020_8000</text>
+    <text x="190" y="65">0x2020_7FF0</text>
+    <text x="190" y="105">0x2020_7FC0</text>
+    <text x="185" y="176">0x2020_7F00</text>
+    <text x="190" y="212">0x2020_7EF8</text>
+  </g>
+  <text x="410" y="35">initial SP</text>
+  <text x="410" y="65">SP after main()</text>
+  <text x="410" y="105">SP after handle_command()</text>
+  <text x="418" y="176" fill="var(--warn)">reserved stack ends</text>
+  <text x="410" y="212">SP after format_reply()</text>
+  <text x="410" y="240" fill="var(--bad)">8 bytes overwritten,</text>
+  <text x="410" y="260" fill="var(--bad)">baud_rate among them</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In the example above, what is the smallest stack reservation that holds the three frames plus one 32-byte interrupt frame arriving inside `format_reply`?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '296 bytes',
+                ok: true,
+                why: '16 + 48 + 200 = 264 bytes of frames, plus 32 for the interrupt, gives 296. The 256 bytes reserved fall 40 short.',
+              },
+              {
+                t: '264 bytes',
+                why: 'This covers the calls but not an interrupt landing in the deepest function, which is the case the example ends on.',
+              },
+              {
+                t: '256 bytes',
+                why: 'That is the reservation the example started with, and the third frame already went 8 bytes past it.',
+              },
+              {
+                t: '232 bytes',
+                why: "This counts only the deepest frame and the interrupt. The callers' frames stay on the stack underneath while format_reply runs.",
+              },
+            ],
+          },
+        ],
+      },
 
       {
         t: 'widget',
@@ -227,6 +319,45 @@ There are three ways:
 - **Guard**: place a known word at the end of the stack region and check it periodically, or configure the MPU
   (Cortex-M) so that an access to the guard region faults.`,
 
+      {
+        t: 'worked',
+        title: 'Measuring the stack high-water mark',
+        problem:
+          'A device reserves 2 KB of stack, from `0x2020_7800` up to the initial SP `0x2020_8000`. At boot the firmware fills that region with `0xA5`. After a soak test that exercises every command while interrupts fire, you scan upward from `0x2020_7800` and find the first byte that is no longer `0xA5` at `0x2020_7A40`. How much stack has been used, how much is left, and can you shrink the reservation?',
+        steps: [
+          {
+            ask: 'Why scan up from 0x2020_7800 and not down from the top?',
+            md: 'The stack grows down from `0x2020_8000`, so the deepest it has ever reached is the lowest overwritten byte. You find that by starting at the end the stack has not reached.',
+          },
+          {
+            ask: 'How many bytes have been used?',
+            md: '`0x2020_8000 − 0x2020_7A40` = 0x5C0 = **1,472 bytes**.',
+          },
+          {
+            ask: 'How much headroom is left?',
+            md: '`0x2020_7A40 − 0x2020_7800` = 0x240 = **576 bytes**, about 28% of the 2,048 reserved.',
+          },
+          {
+            ask: 'Can you cut the reservation to 1,536 bytes?',
+            md: 'On paper 1,472 fits in 1,536 with 64 bytes to spare. But a high-water mark only shows the worst case the test happened to reach. The overflow example above depended on an interrupt landing in the deepest function, which a soak test can miss. Keep the margin unless analysis of the deepest chain plus the worst interrupt nesting agrees.',
+          },
+        ],
+        takeaway:
+          'Used stack = initial SP − lowest overwritten address. Treat the result as a lower bound on the true worst case, and size the stack from it together with analysis and a margin, never from the measurement alone.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Changing stack and heap sizes in shipped firmware',
+        md: `A stack that is slightly too small often passes every test and fails in the field, when a rare combination of calls and interrupts finally happens.
+
+- Measure on a development unit built with the same options as the release, because optimisation changes frame sizes.
+- Change one size at a time and rerun the same worst-case test before and after.
+- Leave a margin, and add a guard (a check word, or an MPU region as in the next lesson) so an overflow is reported instead of corrupting data.
+- Roll a smaller reservation out to a few devices first, with the high-water mark reported, before it goes to all of them.`,
+      },
+
       `## Endianness: which byte goes first
 
 The opening example turned a number into the bytes \`'t' 'e' 's' 't'\`. To do that yourself you need to know how
@@ -254,6 +385,33 @@ value goes at the lowest address. There are two choices:
         props: { value: 0x12345678 },
         title: 'One value, two layouts',
         caption: 'Do the cast-to-bytes and network-order tasks. Predict each byte before you reveal it.',
+      },
+
+      {
+        t: 'worked',
+        title: 'Decoding the corrupted configuration value',
+        problem:
+          'Go back to the opening example: a configuration variable that should hold 100 reads 1,953,719,668 on a little-endian MCU. Show that its four bytes are the text `test`, and decide where to look next.',
+        steps: [
+          {
+            ask: 'What is the value in hex?',
+            md: '1,953,719,668 = **0x7473_6574**.',
+          },
+          {
+            ask: 'In which order do its bytes sit in memory?',
+            md: 'Little-endian puts the least significant byte at the lowest address: **74 65 73 74**.',
+          },
+          {
+            ask: 'What are those bytes as ASCII characters?',
+            md: '0x74 is `t`, 0x65 is `e`, 0x73 is `s` and 0x74 is `t`. In address order the variable holds **"test"**, exactly what a string copy would leave behind.',
+          },
+          {
+            ask: 'Where do you look for the culprit?',
+            md: 'Something wrote text into this variable from a lower address upward. Open the map file, find the variable, and look at what the linker placed just below it: a character buffer there is the first suspect. Then check every copy into that buffer for a length limit.',
+          },
+        ],
+        takeaway:
+          'When a number makes no sense, print its bytes in memory order. Text, RAM addresses and fill patterns are easy to recognise as bytes, and the map file tells you which neighbour could have written them.',
       },
 
       `When does byte order matter? While you treat a value as a whole, it's invisible, because
@@ -312,6 +470,35 @@ void put_be32(uint8_t *p, uint32_t v)
           {
             lines: '12-15',
             md: 'These are four single-byte stores. That looks slow, but compilers recognise the pattern and often emit one byte-reverse instruction and one store.',
+          },
+        ],
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A sensor sends a signed 16-bit reading high byte first: `FF 38`. What does `(int16_t)((buf[0] << 8) | buf[1])` give?',
+            kind: 'code',
+            choices: [
+              {
+                t: '−200',
+                ok: true,
+                why: "The expression builds 0xFF38 whatever the CPU's byte order. As a signed 16-bit value that is 0xFF38 − 0x10000 = −200.",
+              },
+              {
+                t: '65336',
+                why: 'That is 0xFF38 read as unsigned. The cast to int16_t makes the top bit a sign bit.',
+              },
+              {
+                t: '14591',
+                why: 'That is 0x38FF, the two bytes taken in the other order. The shifts build the value from the bytes as sent, so no swap happens.',
+              },
+              {
+                t: '56',
+                why: 'That is the low byte, 0x38, on its own. The high byte 0xFF is shifted up and combined with it, so it shapes the result.',
+              },
+            ],
           },
         ],
       },
@@ -649,11 +836,140 @@ Two details matter when you decode a frame by hand:
   the FPU, which keeps latency low.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: "A handler is entered with SP = `0x2000_7F90`, and the stacked xPSR has bit 9 set. What was the interrupted code's SP?",
+            kind: 'arch',
+            choices: [
+              {
+                t: '`0x2000_7FB4`',
+                ok: true,
+                why: 'Eight words take 0x20 bytes and the padding word another 4, so the interrupted code was at 0x2000_7F90 + 0x24.',
+              },
+              {
+                t: '`0x2000_7FB0`',
+                why: 'That adds the eight words alone. Bit 9 says an extra padding word was pushed first, above the frame.',
+              },
+              {
+                t: '`0x2000_7FB8`',
+                why: 'That adds 0x28, as if two padding words were pushed. Aligning to 8 bytes never needs more than one extra word.',
+              },
+              {
+                t: '`0x2000_7F90`',
+                why: "That is where the frame starts, after the hardware pushed it. The interrupted code's SP was above the frame.",
+              },
+            ],
+          },
+          {
+            q: 'Inside a handler on the Cortex-M4F, LR holds `0xFFFF_FFE9`. Where is the frame, and how many words does it span?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'On MSP, 26 words',
+                ok: true,
+                why: 'Bit 2 is clear, so the frame is on MSP, and bit 4 is clear, so floating-point context was stacked: 26 words instead of 8.',
+              },
+              {
+                t: 'On MSP, 8 words',
+                why: 'The stack is right, but compare the value with 0xFFFF_FFF9. The bit that differs says the frame was extended.',
+              },
+              {
+                t: 'On PSP, 26 words',
+                why: 'Bit 2 selects the stack, and in 0xE9 it is clear. A PSP frame would give a value ending in D.',
+              },
+              {
+                t: 'On PSP, 8 words',
+                why: 'Both parts are off: bit 2 of 0xE9 is clear, and a clear bit 4 means the frame is not the basic one.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'widget',
         name: 'interrupt-flow',
         props: { arch: 'cortex-m' },
         title: 'Entry, nesting and return',
         caption: 'Run the nested-priority case. At each level, note the EXC_RETURN value in LR and say what it means.',
+      },
+
+      {
+        t: 'figure',
+        caption:
+          'An 8-bit priority field on a chip that implements 2 bits, such as the MSPM0L2228: only bits 7 and 6 count, so each block of 64 raw values is one level.',
+        svg: `<svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <g text-anchor="middle" fill="var(--muted)">
+    <text x="145" y="40">7</text><text x="195" y="40">6</text><text x="245" y="40">5</text><text x="295" y="40">4</text>
+    <text x="345" y="40">3</text><text x="395" y="40">2</text><text x="445" y="40">1</text><text x="495" y="40">0</text>
+  </g>
+  <text x="20" y="75">priority</text>
+  <rect x="120" y="50" width="100" height="40" fill="var(--surface)" stroke="var(--sig1)" stroke-width="2"/>
+  <rect x="220" y="50" width="300" height="40" fill="var(--mask)" stroke="currentColor"/>
+  <path d="M170 50 V90 M270 50 V90 M320 50 V90 M370 50 V90 M420 50 V90 M470 50 V90" stroke="currentColor" fill="none"/>
+  <g text-anchor="middle">
+    <text x="145" y="75">L</text><text x="195" y="75">L</text>
+    <text x="245" y="75">x</text><text x="295" y="75">x</text><text x="345" y="75">x</text>
+    <text x="395" y="75">x</text><text x="445" y="75">x</text><text x="495" y="75">x</text>
+  </g>
+  <text x="170" y="114" text-anchor="middle" fill="var(--sig1)">level (2 bits)</text>
+  <text x="370" y="114" text-anchor="middle" fill="var(--muted)">not implemented</text>
+  <g font-family="monospace">
+    <text x="120" y="150">raw 0x00 to 0x3F  →  level 0 (most urgent)</text>
+    <text x="120" y="174">raw 0x40 to 0x7F  →  level 1</text>
+    <text x="120" y="198">raw 0x80 to 0xBF  →  level 2</text>
+    <text x="120" y="222">raw 0xC0 to 0xFF  →  level 3 (least urgent)</text>
+  </g>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "On the MSPM0L2228 (2 priority bits), IRQ A is given raw priority `0x40` and IRQ B raw `0x7F`. B's handler is running when A becomes pending. What happens?",
+            kind: 'arch',
+            choices: [
+              {
+                t: 'A waits for B to finish',
+                ok: true,
+                why: 'Only bits 7 and 6 count, and both values have 01 there, so both are level 1. Equal priority never preempts.',
+              },
+              {
+                t: 'A preempts B, since 0x40 < 0x7F',
+                why: 'Comparing the raw bytes ignores that the low six bits are not implemented. The core compares only the top two bits.',
+              },
+              {
+                t: 'B is aborted and A runs',
+                why: 'A running handler is never abandoned for a new request. A request either preempts and nests, or waits.',
+              },
+            ],
+          },
+          {
+            q: 'A Cortex-M4 chip implements 3 priority bits, so the levels are 0x00, 0x20, …, 0xE0. Code writes `0x40` to BASEPRI. Which interrupt can still preempt it?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'One at priority 0x20',
+                ok: true,
+                why: 'BASEPRI holds off priority values equal to or greater than 0x40. 0x20 is numerically lower, so it is more urgent and gets through.',
+              },
+              {
+                t: 'One at priority 0x40',
+                why: 'The mask includes the value written, so a priority equal to the threshold is held off.',
+              },
+              {
+                t: 'One at priority 0x60',
+                why: 'A larger number is less urgent, and this one is above the threshold, so it is held off.',
+              },
+              {
+                t: 'None until BASEPRI is 0',
+                why: 'Writing 0 removes the mask, but a non-zero value masks only part of the range. More urgent interrupts stay live.',
+              },
+            ],
+          },
+        ],
       },
 
       `## Worked example: where did it fault?
@@ -731,6 +1047,44 @@ The \`debug-session\` tool in the debugging section lets you practise this on a 
           'Code that is wrong but tolerated on one core becomes a crash on another. If you assemble multi-byte values from bytes, as in the previous lesson, the question never arises. When a port from an M4 to an M0+ hard-faults in protocol code, this is one of the first things to check.',
       },
 
+      {
+        t: 'worked',
+        title: 'Decoding a HardFault on the Cortex-M0+ from a task stack',
+        problem: `A hypothetical Cortex-M0+ running an RTOS halts on the first instruction of \`HardFault_Handler\`. LR holds \`0xFFFF_FFFD\` and PSP is \`0x2020_6F40\`. The debugger shows:
+
+\`\`\`
+(gdb) x/8xw $psp
+0x20206f40:  0x20201003  0x00000004  0x00000000  0x20201000
+0x20206f50:  0x00000000  0x00006a51  0x00006b0c  0x01000200
+\`\`\`
+
+The disassembly at the stacked PC is \`ldr r2, [r0, #0]\`. Find the faulting instruction, the cause, the caller, and the task's SP before the fault.`,
+        steps: [
+          {
+            ask: 'Which stack holds the frame?',
+            md: "Bit 2 of `0xFFFF_FFFD` is set, so the frame is on **PSP**, the current task's stack. Reading MSP here would show eight unrelated words.",
+          },
+          {
+            ask: 'Which word is the stacked PC, and what was executing?',
+            md: 'The seventh word: **PC = `0x0000_6B0C`**. The instruction there is `ldr r2, [r0, #0]`, a 32-bit load through r0.',
+          },
+          {
+            ask: 'Why did that load fault on this core?',
+            md: 'r0 = `0x2020_1003`, which is not a multiple of 4. ARMv6-M always faults on an unaligned word access, so the load raised a HardFault. The same code on a Cortex-M4 would have read the word.',
+          },
+          {
+            ask: 'Who called the faulting code?',
+            md: 'The stacked LR is `0x0000_6A51`. Clear bit 0: the call returns to **`0x0000_6A50`**, so the caller is the function containing that address. Look it up in the disassembly or with `addr2line`.',
+          },
+          {
+            ask: "Where was the task's SP, and how do you know?",
+            md: "xPSR = `0x0100_0200`: the Thumb bit (24) is set, the exception number is 0 (thread mode), and bit 9 is set, so a padding word was pushed. The task's SP was `0x2020_6F40 + 0x24` = **`0x2020_6F64`**.",
+          },
+        ],
+        takeaway:
+          'On the M0+ the eight stacked words are all the evidence there is, so read them in a fixed order: EXC_RETURN for the stack, PC for the instruction, the registers for the bad operand, LR for the caller, xPSR for mode and padding. The fix here is the one from the previous lesson: assemble the value from bytes.',
+      },
+
       `### The MPU
 
 The last lesson kept running into the same problem: nothing stops a stray write. The optional **memory
@@ -779,6 +1133,74 @@ What does the table mean in practice when you move code to the M0+?
 - Code that relied on BASEPRI for critical sections must use PRIMASK.
 - Fault handlers have less to report.
 - Four priority levels must be shared among all interrupts.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'On the Cortex-M0+ (ARMv6-M), the stack occupies `0x2020_7000` to `0x2020_7FFF`. Which no-access guard region at its bottom can the MPU actually hold?',
+            kind: 'security',
+            choices: [
+              {
+                t: '256 bytes at `0x2020_7000`',
+                ok: true,
+                why: '256 is a power of two and the ARMv6-M minimum, and 0x2020_7000 is a multiple of 256, so both rules hold.',
+              },
+              {
+                t: '100 bytes at `0x2020_7000`',
+                why: 'Region sizes must be powers of two, and on this architecture at least 256 bytes.',
+              },
+              {
+                t: '256 bytes at `0x2020_7080`',
+                why: 'The size is fine, but the base must be a multiple of the size, and 0x80 past a 256-byte boundary is not.',
+              },
+              {
+                t: '32 bytes at `0x2020_7000`',
+                why: "32 bytes is the smallest region on ARMv7-M. This core's minimum is larger.",
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Planning an MPU stack guard on the Cortex-M0+',
+        problem:
+          "Take the stack from the previous lesson's high-water example: 2 KB from `0x2020_7800` up to the initial SP `0x2020_8000`, of which the soak test used 1,472 bytes. You want an MPU no-access guard at the bottom of the stack so that an overflow faults at once. Plan the region, check the margin, and decide how to turn it on.",
+        steps: [
+          {
+            ask: 'What is the smallest guard this core allows, and can it start at the bottom of the stack?',
+            md: 'On ARMv6-M a region is at least 256 bytes, a power of two, with a base that is a multiple of its size. `0x7800 / 0x100` = 0x78 with no remainder, so a **256-byte region at `0x2020_7800`** is valid.',
+          },
+          {
+            ask: 'How much usable stack is left?',
+            md: '2,048 − 256 = **1,792 bytes**. The guard comes out of the reservation; it adds no space.',
+          },
+          {
+            ask: 'Is that still enough?',
+            md: '1,792 − 1,472 = **320 bytes** of margin over the measured high-water mark, down from 576. Either accept that after checking the worst case by analysis, or grow the reservation by 256 bytes to keep the old margin.',
+          },
+          {
+            ask: 'In what order do you turn it on, and how do you prove it works?',
+            md: 'Configure the region while the MPU is still off, then enable it (until software enables the MPU, it does nothing). On a development board with the debugger attached, call a test function that recurses until it overflows. Check that a fault stops it and that the `.bss` variables just below the stack still hold their values.',
+          },
+        ],
+        takeaway:
+          'An MPU guard turns a silent overwrite into an immediate fault, at the cost of one aligned power-of-two block of stack. Plan the size and alignment from the architecture rules, recheck the margin, and test the guard deliberately before you rely on it.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Turning on the MPU without locking yourself out',
+        md: `A wrong MPU setting faults on the first access it forbids. If that access happens at every boot, the board resets or locks up before you can do anything with it.
+
+- Bring up MPU settings on a development board with the debugger attached, never first on a fielded unit.
+- Add one region at a time and run the full test after each, so you know which region caused a fault.
+- Before you flash an image that enables the MPU, check that your debugger can halt that board straight after reset, before your startup code runs. If it cannot, make sure you have another way to erase or reload the flash.
+- Keep a known-good image without the MPU changes, ready to flash back.`,
+      },
 
       {
         t: 'callout',

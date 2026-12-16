@@ -620,7 +620,7 @@ export default [
               },
               {
                 t: 'Invalid: the low level has no margin',
-                why: `For the low level the driver must stay at or below the receiver's VIL. 0.5 V is below 0.6 V, so there is a margin, just a small one.`,
+                why: `For the low level the driver must stay at or below the receiver's VIL. 0.5 V is below 0.6 V, so there is a margin, though a small one.`,
               },
               {
                 t: 'Valid: 0.3 V of margin on both levels',
@@ -1898,7 +1898,7 @@ export default [
         t: 'callout',
         kind: 'safe',
         title: 'Without breaking anything: the first power-up of a PWM-driven load',
-        md: `Start with the load's supply current-limited (a bench supply, set just above the expected running current) so that a stall or a wiring mistake makes the supply limit instead of something burning. Set the duty to 0 before the timer output is connected to the pin, so the first thing the load sees is "off", and keep the external gate pull-down for the time before that. Raise the duty in small steps while you watch the current. For a servo, start at the centre pulse, never at a nominal end value: the end stops differ between servos, and one driven into its stop stalls and draws its full stall current.`,
+        md: `Start with the load's supply current-limited (a bench supply, set a little above the expected running current) so that a stall or a wiring mistake makes the supply limit instead of something burning. Set the duty to 0 before the timer output is connected to the pin, so the first thing the load sees is "off", and keep the external gate pull-down for the time before that. Raise the duty in small steps while you watch the current. For a servo, start at the centre pulse, never at a nominal end value: the end stops differ between servos, and one driven into its stop stalls and draws its full stall current.`,
       },
 
       {
@@ -2191,7 +2191,7 @@ export default [
         t: 'check',
         questions: [
           {
-            q: 'A wire labelled SDA leaves the microcontroller, and another wire labelled SDA reaches a sensor, with no line between them. A resistor marked 4k7 runs from the sensor\'s SDA wire to a 3V3 symbol. What do you build?',
+            q: "A wire labelled SDA leaves the microcontroller, and another wire labelled SDA reaches a sensor, with no line between them. A resistor marked 4k7 runs from the sensor's SDA wire to a 3V3 symbol. What do you build?",
             kind: 'circuit',
             choices: [
               {
@@ -2873,6 +2873,20 @@ export default [
       or in dropout; breadboard contact resistance.`,
 
       {
+        t: 'figure',
+        caption:
+          'Illustrative shapes, not a measurement: during a radio burst the rail dips. Without enough bulk capacitance near the module it crosses the brown-out threshold and the chip is held in reset; with it, the dip stays small.',
+        svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Supply rail dip during a radio burst, with and without bulk capacitance"><rect x="250" y="40" width="170" height="140" fill="var(--mask)" stroke="none"/><path d="M80 130H640" stroke="var(--warn)" stroke-width="2" stroke-dasharray="6 5" fill="none"/><path d="M80 60H250C265 60 270 165 300 165C330 165 380 70 420 62H640" stroke="var(--bad)" stroke-width="2.5" fill="none"/><path d="M80 60H250C265 60 275 88 300 88C330 88 380 64 420 61H640" stroke="var(--ok)" stroke-width="2.5" fill="none"/><text x="70" y="65" fill="currentColor" text-anchor="end">3.3 V</text><text x="335" y="30" fill="var(--muted)" text-anchor="middle">radio burst</text><text x="300" y="194" fill="var(--bad)" text-anchor="middle">reset</text><text x="80" y="218" fill="var(--bad)">without bulk capacitance</text><text x="80" y="240" fill="var(--ok)">with bulk capacitance near the module</text><text x="640" y="150" fill="var(--warn)" text-anchor="end">brown-out threshold</text></svg>`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: brown-out and new supplies',
+        md: `Never "fix" brown-out resets by disabling the brown-out detector. The resets stop, but the chip then keeps running below its minimum voltage, where, as above, it can corrupt memory writes, including writes to flash that hold your firmware or settings. Fix the dip instead. When you bring up a new regulator or supply, power it from a current-limited bench supply with the load disconnected, measure the output, then connect the load and measure again at the load's own supply pin. Check a regulator's temperature with a thermometer or by calculation, not with a fingertip: 70 °C, as in the example above, burns.`,
+      },
+
+      {
         t: 'widget',
         name: 'circuit-debug',
         props: { scenario: 'brownout' },
@@ -2914,6 +2928,60 @@ export default [
 
       Decoupling has a second job, which is keeping noise *in*. The capacitor stops one chip's switching spikes from
       travelling along the rail to its neighbours and into your ADC.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A 100 nF capacitor is fitted 5 cm from the chip on a breadboard jumper (about 50 nH at a nanohenry per millimetre). For the same 100 mA step in 1 ns, how big is the dip across that path?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'About 5 V, so it barely helps',
+                ok: true,
+                why: `V = L × dI/dt = 50 nH × 0.1 A / 1 ns = 5 V. The jumper's inductance blocks the fast spike, so the capacitor cannot deliver it in time.`,
+              },
+              {
+                t: 'About 0.5 V, a tenth of the rail',
+                why: `This is out by a factor of ten. Recompute with 50 nH, 0.1 A and 1 ns, keeping track of the prefixes.`,
+              },
+              {
+                t: 'None, since 100 nF holds enough charge',
+                why: `The capacitor does hold enough charge. What limits it is how fast that charge can travel through the inductance of the path.`,
+              },
+              {
+                t: 'About 50 mV, as the capacitor is ceramic',
+                why: `A ceramic capacitor has a low inductance of its own, but the 5 cm jumper adds far more, and that is what sets the dip.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Sizing bulk capacitance for a radio burst',
+        problem: `A sketch with illustrative numbers: when a module starts transmitting, its current steps up by 250 mA. The cable and regulator take about 50 µs to catch up, and during that time the bulk capacitor near the module has to supply the step on its own. You want the rail to dip by no more than 0.1 V. How large a capacitor do you need?`,
+        steps: [
+          {
+            ask: 'Which relationship links current, time, capacitance and voltage change?',
+            md: `A capacitor supplying a current I for a time t loses a voltage ΔV = I × t / C. Rearranged for the capacitance: C = I × t / ΔV.`,
+          },
+          {
+            ask: 'Put the numbers in.',
+            md: `C = 0.25 A × 50 µs / 0.1 V = 12.5 µC / 0.1 V = **125 µF**.`,
+          },
+          {
+            ask: 'Which standard value do you fit, and what dip does it give?',
+            md: `Round up to **220 µF**. The dip becomes 0.25 × 50 µs / 220 µF ≈ **57 mV**, inside the 0.1 V allowance.`,
+          },
+          {
+            ask: 'What still needs checking on the real board?',
+            md: `The estimate is only as good as the 250 mA and 50 µs you assumed. Measure the rail at the module during transmit with an oscilloscope, and keep the 100 nF ceramics at each pin as well: the bulk capacitor is too slow for nanosecond spikes.`,
+          },
+        ],
+        takeaway: `C = I × t / ΔV sizes a reservoir for any burst: the current it must supply, for how long, and how much droop you can accept. Round up, then confirm with a measurement at the load.`,
+      },
 
       {
         t: 'callout',
@@ -3176,6 +3244,35 @@ export default [
           'Here is the same missing connection in its most common breadboard form: an LED whose cathode is plugged into the − rail, and no current flows. Measure what that "ground" rail reads against the board\'s GND pin, in volts and on the continuity range.',
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "Two boards on separate supplies exchange UART data and the receiver prints garbage. With both powered, your meter reads 1.7 V between board A's GND and board B's GND, drifting as you watch. What does that tell you?",
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'The two grounds are not connected',
+                ok: true,
+                why: `Grounds that are joined by a wire sit within millivolts of each other. A volt or more that drifts means nothing ties them together, so each board floats relative to the other.`,
+              },
+              {
+                t: "Board B's regulator has failed",
+                why: `The reading is between the two grounds, not across a regulator. A regulator fault shows up as a wrong voltage between a board's own supply and its own ground.`,
+              },
+              {
+                t: 'The grounds are fine; check the baud rate',
+                why: `Two connected grounds would read close to 0 V between them. A drifting volt and a half points at the reference, before any software setting.`,
+              },
+              {
+                t: 'The meter is on the wrong range',
+                why: `A wrong range gives an overload indication or a reading near zero. A steady value that drifts is the meter correctly reporting an undefined voltage.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## Ground is not perfectly 0 V
 
       We've been treating ground as a single point at 0 V. That's an approximation, and you should know when it breaks.
@@ -3210,6 +3307,60 @@ export default [
       mains-earthed instruments such as oscilloscopes and bench supplies, and audio. There are two kinds of fix. You can
       break the loop (a single ground path, or isolation), or you can make the signal immune to it (differential
       signalling, as RS-485, CAN and USB use).`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "A pump draws 1.5 A, and its return current flows through 80 mΩ of ground wire that a temperature sensor also uses as its reference. How much does the sensor's ground shift while the pump runs?",
+            kind: 'circuit',
+            choices: [
+              {
+                t: '12 mV',
+                why: `Check the unit conversion: 80 mΩ is 0.08 Ω, and this result treats it as 0.008 Ω.`,
+              },
+              {
+                t: '120 mV',
+                ok: true,
+                why: `V = I × R = 1.5 A × 80 mΩ = 120 mV, and the sensor's reading moves by that much whenever the pump switches on.`,
+              },
+              {
+                t: '1.2 V',
+                why: `This treats 80 mΩ as 0.8 Ω. A milliohm is a thousandth of an ohm, so amps times milliohms gives millivolts.`,
+              },
+              {
+                t: 'None, ground is 0 V',
+                why: `Ground is 0 V only as an approximation. A ground wire has resistance, so the current through it produces a voltage along it.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'What a star ground buys you, in ADC counts',
+        problem: `An LED strip drawing 3 A and a light sensor share one ground wire of 30 mΩ back to the supply. The sensor is read by a 12-bit ADC with a 3.3 V reference (one LSB is about 0.806 mV). You then rewire to a star ground: the strip gets its own return wire, and the sensor's wire carries only the sensor's own 2 mA. How much does the error change?`,
+        steps: [
+          {
+            ask: 'How far does the shared ground shift while the strip is on?',
+            md: `V = 3 A × 30 mΩ = **90 mV**.`,
+          },
+          {
+            ask: 'How many ADC codes is that?',
+            md: `90 mV / 0.806 mV ≈ **112 codes**. The reading jumps by about 112 counts whenever the strip switches, which looks like a real change in light.`,
+          },
+          {
+            ask: "With the star ground, what current flows in the sensor's ground wire, and what shift does it cause?",
+            md: `Only the sensor's 2 mA: 2 mA × 30 mΩ = **0.06 mV**.`,
+          },
+          {
+            ask: 'How does that compare with one LSB?',
+            md: `0.06 / 0.806 ≈ **0.07 LSB**, far below one code. The error has gone from over a hundred codes to below the converter's resolution, with the same wire, by changing only which current flows in it.`,
+          },
+        ],
+        takeaway: `Multiply the current in a shared ground by its resistance, then express the result in the units of whatever is measuring (LSBs, or a threshold margin). If it is significant, give the heavy load its own return and join the grounds at one point near the supply.`,
+      },
 
       {
         t: 'callout',
@@ -3271,6 +3422,42 @@ export default [
       | About Vf across the LED and the remainder across the resistor | The circuit is working. If the LED is dark, the current is too small: check the resistor value |`,
 
       {
+        t: 'figure',
+        caption:
+          'Where the 3.3 V supply appears in the series LED circuit from the table above. Working: shared between resistor and LED. Open LED: all across the LED. Shorted LED: all across the resistor. Voltages for a red LED of about 2 V.',
+        svg: `<svg viewBox="0 0 700 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Voltages across resistor and LED in three cases"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M80 62V80l-8 5l16 10l-16 10l16 10l-16 10l16 10l-8 5V150M70 150H90L80 168ZM70 168H90M80 168V190M70 190H90M74 196H86M78 202H82"/><path d="M310 62V80l-8 5l16 10l-16 10l16 10l-16 10l16 10l-8 5V150M300 150H320L310 168ZM300 168H320M310 168V190M300 190H320M304 196H316M308 202H312"/><path d="M540 62V80l-8 5l16 10l-16 10l16 10l-16 10l16 10l-8 5V150M530 150H550L540 168ZM530 168H550M540 168V190M530 190H550M534 196H546M538 202H542"/></g><g fill="currentColor" text-anchor="middle" font-weight="600"><text x="110" y="24">working</text><text x="340" y="24">LED open or reversed</text><text x="570" y="24">LED shorted</text></g><g fill="currentColor" text-anchor="middle"><text x="80" y="54">3.3 V</text><text x="310" y="54">3.3 V</text><text x="540" y="54">3.3 V</text></g><g fill="var(--sig1)"><text x="104" y="120">R: 1.3 V</text><text x="334" y="120">R: 0 V</text><text x="564" y="120">R: 3.3 V</text></g><g fill="var(--sig2)"><text x="104" y="166">LED: 2.0 V</text><text x="334" y="166">LED: 3.3 V</text><text x="564" y="166">LED: 0 V</text></g></svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A signal passes through 16 connections in a chain, and one of them is open. Using half-splitting, at most how many measurements do you need to find it?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '4',
+                ok: true,
+                why: `Each measurement halves what is left: 16, 8, 4, 2, 1. Four halvings bring you to a single connection.`,
+              },
+              {
+                t: '8',
+                why: `Half of 16 is the size of the search after the first measurement, not the number of measurements. Keep halving.`,
+              },
+              {
+                t: '16',
+                why: `Checking each connection in turn takes up to 16 measurements. Measuring in the middle each time is what makes half-splitting faster.`,
+              },
+              {
+                t: '2',
+                why: `Two measurements narrow 16 connections down to four. You still have to split those four twice more.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'exercise',
         prompt: `A series circuit runs from 3.3 V through a 330 Ω resistor and a red LED to ground. The LED is dark. You measure 3.3 V between the supply and ground at the circuit, 0.00 V across the resistor and 3.30 V across the LED. Name the most likely fault in one or two words.`,
         hints: [
@@ -3294,9 +3481,41 @@ export default [
       },
 
       {
+        t: 'worked',
+        title: 'Half-splitting a dead supply path',
+        problem: `A breadboard circuit is dead. Its 3.3 V supply path runs: bench supply (set to 5 V) → jumper A → red rail (left half) → bridge jumper → red rail (right half) → jumper B → regulator input → regulator output → microcontroller 3V3 pin. Ground returns on the blue rail, which you have checked. The bench supply's display shows 5.0 V. Find the fault with as few measurements as possible.`,
+        steps: [
+          {
+            ask: 'State the symptom and the first measurement.',
+            md: `Symptom: no 3.3 V at the microcontroller. Following step 2 of the method, measure at the part: the 3V3 pin to ground reads **0 V**. So the fault is somewhere between the supply and that pin.`,
+          },
+          {
+            ask: 'Where do you measure next to halve the search?',
+            md: `Roughly in the middle of the chain: the right half of the red rail. It reads **0 V**. The fault lies before this point: jumper A, the left half of the rail, or the bridge jumper.`,
+          },
+          {
+            ask: 'And next?',
+            md: `The left half of the red rail reads **5.0 V**. So the supply, jumper A and the left half are good, and the break is in the bridge jumper between the two halves.`,
+          },
+          {
+            ask: 'Form a hypothesis, predict, and test it safely.',
+            md: `Hypothesis: the bridge jumper is missing or not making contact. Prediction: with it re-seated, the right half reads 5.0 V and the 3V3 pin 3.3 V. Turn the supply off, re-seat or replace that one jumper, turn it back on, and measure both points. If either prediction fails, undo the change and measure again.`,
+          },
+        ],
+        takeaway: `Three measurements located one fault among seven links, without unplugging anything on a guess. Measure at the part first, then split what is left, and change only the one thing the measurements point to, with the power off.`,
+      },
+
+      {
         t: 'callout',
         kind: 'hw',
         md: `**Using a multimeter safely.** Each kind of measurement has its own setup. For *voltage*, put the probes across (in parallel with) the part, with the circuit powered. For *continuity and resistance*, the circuit must be **unpowered**, because the meter supplies its own small test current. Remember too that other parts in parallel with the one you measure affect the reading. For *current*, the meter goes in **series**, in a break in the circuit, with the red lead moved to the current socket. On its current range a meter is nearly a short circuit. If you leave the lead in the current socket and then measure a voltage, you short the supply through the meter and blow its fuse. Move the lead back as soon as you finish.`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: fault-finding on a live board',
+        md: `When the symptom is heat or a collapsed rail (the short-circuit signature), remove power first and keep it off: every second powered pushes current into the fault. Find the short unpowered, with resistance measurements, and when you power up again after the repair, use a current-limited bench supply set a little above the expected current. On a powered board, probe component leads, rail holes or test points rather than the closely spaced pins of an IC: a probe tip that slips between two pins shorts them together. And keep to the method's "one change at a time" for hardware as well as wiring: do not swap a chip on a board that has not yet shown you why the last one failed.`,
       },
 
       {

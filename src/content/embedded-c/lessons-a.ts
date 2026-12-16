@@ -2671,6 +2671,73 @@ int main(void)
         ],
       },
     ),
+    {
+      t: 'figure',
+      caption:
+        'Reading GPIO_OUT = 0x0000_0020 by hex digit: each digit covers four bits, and bit 5 sits in the digit for bits 7:4, where it is worth 2.',
+      svg: `<svg viewBox="0 0 720 215" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<g fill="var(--muted)" text-anchor="middle" font-size="13">
+<text x="80" y="28">31:28</text><text x="160" y="28">27:24</text><text x="240" y="28">23:20</text><text x="320" y="28">19:16</text>
+<text x="400" y="28">15:12</text><text x="480" y="28">11:8</text><text x="560" y="28">7:4</text><text x="640" y="28">3:0</text>
+</g>
+<g fill="var(--surface)" stroke="currentColor">
+<rect x="40" y="38" width="80" height="40"/><rect x="120" y="38" width="80" height="40"/><rect x="200" y="38" width="80" height="40"/><rect x="280" y="38" width="80" height="40"/>
+<rect x="360" y="38" width="80" height="40"/><rect x="440" y="38" width="80" height="40"/><rect x="600" y="38" width="80" height="40"/>
+</g>
+<rect x="520" y="38" width="80" height="40" fill="var(--surface)" stroke="var(--copper)" stroke-width="2"/>
+<g fill="currentColor" text-anchor="middle">
+<text x="80" y="63">0</text><text x="160" y="63">0</text><text x="240" y="63">0</text><text x="320" y="63">0</text>
+<text x="400" y="63">0</text><text x="480" y="63">0</text><text x="560" y="63">2</text><text x="640" y="63">0</text>
+</g>
+<g stroke="var(--muted)" stroke-dasharray="4 4">
+<line x1="520" y1="78" x2="460" y2="118"/>
+<line x1="600" y1="78" x2="660" y2="118"/>
+</g>
+<g fill="var(--surface)" stroke="currentColor">
+<rect x="460" y="118" width="50" height="36"/><rect x="510" y="118" width="50" height="36"/><rect x="610" y="118" width="50" height="36"/>
+</g>
+<rect x="560" y="118" width="50" height="36" fill="var(--surface)" stroke="var(--ok)" stroke-width="2"/>
+<g fill="currentColor" text-anchor="middle">
+<text x="485" y="141">0</text><text x="535" y="141">0</text><text x="585" y="141">1</text><text x="635" y="141">0</text>
+</g>
+<g fill="var(--muted)" text-anchor="middle" font-size="13">
+<text x="485" y="176">bit 7</text><text x="535" y="176">bit 6</text><text x="585" y="176">bit 5</text><text x="635" y="176">bit 4</text>
+</g>
+<g fill="currentColor">
+<text x="40" y="130">GPIO_OUT = 0x0000_0020</text>
+<text x="40" y="160">bit 5: digit 5 / 4 = 1 from the right</text>
+<text x="40" y="190">digit value: 1 &lt;&lt; (5 % 4) = 2</text>
+</g>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`uint8_t ctrl = 0x2C;` What does `ctrl` hold after `ctrl = (uint8_t)(ctrl & ~(1u << 3));`?',
+          kind: 'code',
+          choices: [
+            {
+              t: '0x24',
+              ok: true,
+              why: '`0x2C` is `0010 1100`, and bit 3 is the 1 worth 8. `~(1u << 3)` has every bit set except bit 3, so the AND clears that one bit and keeps the rest: `0010 0100`.',
+            },
+            {
+              t: '0x2C',
+              why: 'This assumes bit 3 was already clear. Write `0x2C` in binary and look at the digit worth 8.',
+            },
+            {
+              t: '0x08',
+              why: 'That keeps only bit 3, which is what an AND with the mask itself would do. The `~` inverts the mask first.',
+            },
+            {
+              t: '0xF7',
+              why: 'That is the inverted mask on its own, truncated to 8 bits. The AND combines it with the value in `ctrl`.',
+            },
+          ],
+        },
+      ],
+    },
     `## Shifts: three rules that prevent undefined behaviour
 
 Shifts are where the integer rules from the first lesson come back. Three rules keep you out of trouble:
@@ -2733,6 +2800,34 @@ Shifts have a similar problem. They bind tighter than \`&\` but looser than \`+\
 
 The fix is to parenthesise every bitwise sub-expression. \`-Wall\` includes \`-Wparentheses\`, which reports the first
 form.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A register field is 3 bits wide and its lowest bit is bit 4. Which expression is the mask for the field?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`((1u << 3) - 1u) << 4`',
+              ok: true,
+              why: '`(1u << 3) - 1u` is `0x7`, three 1 bits. Shifting them up by 4 places them at bits 6:4, which gives `0x70`.',
+            },
+            {
+              t: '`(1u << 3) << 4`',
+              why: 'That is a single bit, `0x80`. Subtracting 1 from a power of two is the step that turns it into a run of 1s.',
+            },
+            {
+              t: '`(1u << (3 + 4)) - 1u`',
+              why: 'That gives `0x7F`, every bit from 0 to 6. The run of 1s has to start at the lowest bit of the field.',
+            },
+            {
+              t: '`0x7u >> 4`',
+              why: 'A right shift moves bits down, and here all three fall off, leaving 0. The field sits above bit 0, so its mask has to move up.',
+            },
+          ],
+        },
+      ],
     },
     {
       t: 'predict',
@@ -2960,6 +3055,49 @@ int main(void)
       explain: `Two precedence bugs. The flag test examined bit 0 instead of bit 2, and the field extraction masked the low two bits instead of bits 5:4. C's precedence for \`&\`, \`^\` and \`|\` is lower than for comparisons, a historical accident its designers later acknowledged. Parenthesise every mask operation and build with \`-Wall\`.`,
     }),
     {
+      t: 'worked',
+      title: 'Changing one field without touching its neighbours',
+      problem:
+        'A sensor configuration byte uses the same layout as the status decoder: bit 2 is a flag and bits 5:4 hold a 2-bit mode number. The byte currently reads `0x5D`. You need to set the mode to 2 while every other bit keeps its value. The field mask is `0x30` and its shift is 4.',
+      code: C`
+uint8_t old = 0x5D;
+uint8_t upd = (uint8_t)((old & ~0x30u) | ((2u << 4) & 0x30u));
+/* upd == 0x6D, and ((old ^ upd) & ~0x30u) == 0 */`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'What is the current mode?',
+          md: '`0x5D` is `0101 1101`. `(0x5D & 0x30) >> 4` keeps `0001 0000` and moves it down to bit 0, so the mode is 1.',
+        },
+        {
+          ask: 'How do you clear the field and leave every other bit alone?',
+          md: 'AND with the inverted mask. `~0x30` has 1s everywhere except bits 5:4, so `0x5D & ~0x30` is `0100 1101`, which is `0x4D`.',
+        },
+        {
+          ask: 'How do you put the new mode in?',
+          md: 'Shift it to the field position and mask it, so that a value too large for 2 bits cannot spill into bit 6: `(2u << 4) & 0x30` = `0x20`. Then OR it in: `0x4D | 0x20` = `0x6D`, which is `0110 1101`.',
+        },
+        {
+          ask: 'How can you confirm that nothing outside the field changed, before the byte goes to the device?',
+          md: 'XOR the old and new values: `0x5D ^ 0x6D` = `0x30`. Every 1 in the result is a changed bit, and all of them lie inside the mask, so `((old ^ upd) & ~0x30u) == 0` holds. A 1 outside the mask would tell you the expression is wrong.',
+        },
+      ],
+      takeaway:
+        'Clear with `& ~mask`, insert with `| ((value << shift) & mask)`, and check with `((old ^ upd) & ~mask) == 0`. The check costs one line and catches a wrong mask before it reaches a bit you did not mean to change.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'A wrong mask changes real hardware',
+      md: `On a device, each bit of a control byte or register does something: drives a pin, enables a block, selects a mode. A
+mask that is one position off, or an \`=\` where you meant \`|=\`, changes bits that belong to something else, and the
+hardware acts on them at once.
+
+- Work the expression out on your PC first, starting from the value the register really holds, and print old, new and their XOR.
+- Keep the XOR check from the example as an assertion in debug builds.
+- Make the first write on a development board. Where the datasheet says the register reads back what was written, read it back and confirm that only the intended bits changed.`,
+    },
+    {
       t: 'exercise',
       prompt: 'Without a calculator: a 32-bit register reads `0x0000_A040`. Which bit numbers are set?',
       hints: [
@@ -2992,6 +3130,60 @@ The portable form casts each byte to the destination width *before* shifting:
 
 On a 32-bit MCU the version without casts happens to work for three bytes, and then fails for the fourth
 (\`b[0] << 24\` with the top bit set). If you write the casts every time, the code is correct on both.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A device sends a 16-bit value least significant byte first. The bytes arrive as `b[0] = 0x34` and `b[1] = 0x12`. Which expression gives `0x1234`?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`(uint16_t)(b[0] | ((uint16_t)b[1] << 8))`',
+              ok: true,
+              why: 'The byte that arrived second is the high byte, so it moves up 8 bits. The first byte stays in the low 8 bits, and OR joins the two.',
+            },
+            {
+              t: '`(uint16_t)(((uint16_t)b[0] << 8) | b[1])`',
+              why: 'This treats the first byte as the high one, which is big-endian order. With these bytes it gives `0x3412`.',
+            },
+            {
+              t: '`(uint16_t)(b[0] + ((uint16_t)b[1] << 4))`',
+              why: 'A shift of 4 moves the byte only one hex digit up, so the two bytes overlap and the sum is `0x154`. A byte has to move a whole 8 bits.',
+            },
+            {
+              t: '`(uint16_t)(b[1] & ((uint16_t)b[0] << 8))`',
+              why: 'AND keeps only the bits set in both operands, and these two values share none, so the result is 0.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: "Sign-extending a 12-bit reading",
+      problem:
+        "A temperature sensor returns a 12-bit two's complement value in the low bits of a `uint16_t`, with the upper four bits 0. One reading is `raw = 0xF9C`. Convert it to an `int32_t` without relying on implementation-defined behaviour.",
+      steps: [
+        {
+          ask: 'Is the reading negative?',
+          md: "In a 12-bit two's complement number the sign bit is bit 11, mask `0x800`. `0xF9C` is `1111 1001 1100`, so bit 11 is 1 and the value is negative.",
+        },
+        {
+          ask: 'What is the plain unsigned value of those 12 bits?',
+          md: '`0xF9C` = 15 × 256 + 9 × 16 + 12 = 3840 + 144 + 12 = 3996.',
+        },
+        {
+          ask: 'How do you turn that into the signed value?',
+          md: "A 12-bit two's complement number with bit 11 set stands for its unsigned value minus 2¹² = 4096. So the reading is 3996 − 4096 = −100. In C: `int32_t t = (raw & 0x800u) ? (int32_t)raw - 4096 : (int32_t)raw;`, which uses only ordinary subtraction.",
+        },
+        {
+          ask: 'Why not write `((int16_t)(raw << 4)) >> 4` instead?',
+          md: 'That line depends on two things the lessons so far have flagged. Converting `0xF9C0`, which is out of range for `int16_t`, to that type is implementation-defined, and so is right-shifting the negative result. GCC gives −100, but the subtraction form gives −100 on every compiler.',
+        },
+      ],
+      takeaway:
+        'To sign-extend an n-bit field, test bit n − 1 and subtract 2ⁿ when it is set. Before a control loop acts on the result, compare it with the range the sensor can report, so a decoding mistake shows up as a rejected reading instead of a wrong action.',
+    },
     {
       t: 'refs',
       items: [

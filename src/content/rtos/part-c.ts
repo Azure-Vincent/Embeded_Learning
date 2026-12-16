@@ -839,6 +839,53 @@ both) or at tick 2 or later (B already holds both, A just waits) and both tasks 
         caption:
           'With the starting values it deadlocks at tick 4. Move A\'s release time and watch it get "fixed" by timing alone, then put it back. After that, make both tasks take the locks in the same order and try every release time again.',
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In the simulator trace, inheritance raises B to priority 2 at tick 3, when A blocks on M2. Why does that not break the deadlock?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'B still needs M1, which A holds, so B blocks too.',
+                ok: true,
+                why: `Inheritance makes B run sooner, and B does run its last tick of work. A raised priority doesn't let B take a lock someone else holds, so at tick 4 it blocks on M1 and the cycle closes.`,
+              },
+              {
+                t: 'Inheritance only works when there are three tasks.',
+                why: `Inheritance acts whenever a higher-priority task blocks on a mutex, with any number of tasks. It did act here; it just couldn't help.`,
+              },
+              {
+                t: 'The kernel turns inheritance off once two mutexes are held.',
+                why: `Nothing turns it off. The simplification in FreeRTOS concerns when a boost is dropped, not whether it happens.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Why a bench test rarely finds the deadlock',
+        problem: `Use the save/restore pair with an idealised timing model. The save task runs once a second (every 1000 ms). After it takes the settings mutex, 0.2 ms pass before it takes the flash mutex. A deadlock happens only if restore takes the flash mutex inside that 0.2 ms window. Assume the button presses that start restore land at random moments, unrelated to the save task's schedule. You test on the bench with 200 presses. In the field, 1000 devices each see 20 presses a day.`,
+        steps: [
+          {
+            ask: 'What fraction of the time is the window open?',
+            md: `0.2 ms out of every 1000 ms: 0.2 / 1000 = **0.0002**, or 1 press in 5000 on average.`,
+          },
+          {
+            ask: 'How likely is the bench test to show the deadlock at least once?',
+            md: `Each press misses the window with probability 1 − 0.0002 = 0.9998. All 200 miss with probability 0.9998^200 ≈ 0.961, so the chance of seeing at least one freeze is about **3.9 %**. Even 5000 presses give only about **63 %**.`,
+          },
+          {
+            ask: 'How often does the field see it?',
+            md: `1000 × 20 = 20 000 presses a day, and 20 000 × 0.0002 = about **4 frozen devices a day**.`,
+          },
+          {
+            md: `The numbers come from a simplified model, and real timing is rarely this random. The conclusion survives the simplification: a window this small passes almost any test you can afford, then shows up across a fleet. That is why you remove one of the four conditions by design (a fixed lock order, or no nesting) instead of testing until the freeze stops appearing.`,
+          },
+        ],
+        takeaway: `Chance per event = window ÷ period, and the field rate is that chance × events per day. If the expected field rate is above zero, design the cycle out; the bench will rarely show it to you.`,
+      },
 
       `## Preventing deadlock by design
 

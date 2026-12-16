@@ -7866,6 +7866,31 @@ Everything on the console comes from one of three stages. If you know which stag
 
 Two symptoms are worth recognising. If the output is unreadable garbage, the baud rate is wrong. If a crash decodes to nonsense, the monitor's ELF doesn't match the firmware on the chip.`,
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'After you add a new board to a classic ESP32 design, every reset shows only the ROM line, with a boot value meaning download mode, and the application never starts. What do you suspect?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Something holds GPIO0 low at reset',
+              ok: true,
+              why: `GPIO0 low at reset selects download mode, and the ROM's first line reports exactly that. The new board is the likely source of the low level.`,
+            },
+            {
+              t: 'The application crashes before it prints',
+              why: `A crashing application would still be loaded by the bootloader, whose lines would appear. Here the ROM never hands over at all.`,
+            },
+            {
+              t: 'The monitor baud rate is wrong',
+              why: `With a wrong baud rate even the ROM line would be garbage. You can read it, so the rate is right.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Anatomy of a panic
 
 When the CPU hits a fault it can't handle, ESP-IDF's panic handler prints the state and resets. On an Xtensa chip (ESP32, S3) the output looks like this (illustrative values):`,
@@ -7901,6 +7926,83 @@ xtensa-esp32-elf-addr2line -pfiaC -e build/myapp.elf 0x400d5a3c 0x400d5b0d 0x400
 (For RISC-V targets the tool is \`riscv32-esp-elf-addr2line\`.) The output is a function name, file and line for each address. Read it innermost first: the first line is where the program died, and the following lines are who called it.
 
 RISC-V chips don't print a \`Backtrace:\` line by default. They print the registers and a dump of stack memory, and \`idf.py monitor\` reconstructs the call chain from that using the ELF. That's another reason to use the IDF monitor and not a plain terminal.`,
+
+    {
+      t: 'figure',
+      caption: `How to read the backtrace of the illustrative dump above: the first PC is where the fault happened, and each following entry is the function that called the one before it.`,
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="btArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <text x="200" y="28" text-anchor="middle" fill="var(--muted)">Backtrace entries (PC:SP)</text>
+  <rect x="40" y="40" width="320" height="40" rx="6" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="200" y="65" text-anchor="middle" fill="currentColor">0x400d5a3c:0x3ffb4f50</text>
+  <rect x="40" y="90" width="320" height="40" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="115" text-anchor="middle" fill="currentColor">0x400d5b0d:0x3ffb4f70</text>
+  <rect x="40" y="140" width="320" height="40" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="165" text-anchor="middle" fill="currentColor">0x400d5c21:0x3ffb4f90</text>
+  <rect x="40" y="190" width="320" height="40" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="215" text-anchor="middle" fill="currentColor">0x40088b11:0x3ffb4fb0</text>
+  <text x="380" y="65" fill="currentColor">where it died</text>
+  <text x="380" y="115" fill="currentColor">its caller</text>
+  <text x="380" y="165" fill="currentColor">the caller's caller</text>
+  <text x="380" y="215" fill="currentColor">outermost entry</text>
+  <line x1="20" y1="45" x2="20" y2="225" stroke="currentColor" stroke-width="1.5" marker-end="url(#btArr)"/>
+  <text x="680" y="115" text-anchor="end" fill="var(--muted)">read top down:</text>
+  <text x="680" y="135" text-anchor="end" fill="var(--muted)">innermost first</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A classic ESP32 panics with `StoreProhibited`, a PC in IROM, and `EXCVADDR: 0x3F401234`. What did the code most likely do?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Wrote into constant data stored in flash',
+              ok: true,
+              why: `0x3F401234 lies in DROM (0x3F400000 to 0x3F800000), which is read-only data in flash seen through the cache. A store there can't succeed, for example a write into a string constant.`,
+            },
+            {
+              t: 'Wrote through a NULL pointer',
+              why: `A NULL-pointer access shows a small EXCVADDR, a few bytes above zero. This address is far from zero and inside a mapped region.`,
+            },
+            {
+              t: 'Jumped to a bad function pointer',
+              why: `A bad jump is an instruction-fetch fault with the bad address in the PC. Here the PC is ordinary application code and the fault is a write.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Decoding the illustrative dump from start to finish',
+      problem: `Take the Xtensa dump shown above: cause \`LoadProhibited\`, \`PC: 0x400d5a3f\`, \`EXCVADDR: 0x00000004\`, and the backtrace \`0x400d5a3c:0x3ffb4f50 0x400d5b0d:0x3ffb4f70 0x400d5c21:0x3ffb4f90 0x40088b11:0x3ffb4fb0\`. The project's ELF is \`build/myapp.elf\`. Work out what happened and what to look for in the source.`,
+      steps: [
+        {
+          ask: 'What kind of fault is it?',
+          md: `\`LoadProhibited\` is a read through a bad pointer.`,
+        },
+        {
+          ask: 'What do PC and EXCVADDR say?',
+          md: `The PC \`0x400d5a3f\` is in IROM (\`0x400D0000\` to \`0x40400000\`), so the CPU was running ordinary application code. EXCVADDR \`0x4\` is 4 bytes above zero: a read of the field at offset 4 of a struct whose pointer is NULL.`,
+        },
+        {
+          ask: 'Is the stack believable?',
+          md: `The SP values \`0x3ffb4f50\` to \`0x3ffb4fb0\` are in DRAM (\`0x3FFAE000\` to \`0x40000000\`) and rise by \`0x20\` per frame. That's what a healthy stack looks like, so the backtrace can be trusted.`,
+        },
+        {
+          ask: 'How do you get function names and lines?',
+          md: `Run \`xtensa-esp32-elf-addr2line -pfiaC -e build/myapp.elf 0x400d5a3c 0x400d5b0d 0x400d5c21\` with the ELF from the build that is on the chip. The first line of output is the function that did the read; the next two are its callers.`,
+        },
+        {
+          md: `In the innermost function, find the pointer dereferenced at offset 4, then follow the callers to where that pointer should have been set: an allocation or a lookup whose failure wasn't checked, or a handle used before it was initialised.`,
+        },
+      ],
+      takeaway: `Cause, then PC region, then EXCVADDR, then a sanity check of the stack, then addr2line. Five minutes of reading usually turns a crash into one question about one pointer.`,
+    },
 
     {
       t: 'callout',

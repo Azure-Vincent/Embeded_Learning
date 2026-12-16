@@ -284,6 +284,34 @@ The next two listings show the rules as code.`,
         },
       ],
     }),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Using `range_ok` as written above, which call returns `true`?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`range_ok(256, 0, 256)`',
+              ok: true,
+              why: 'The offset is exactly at the end of the buffer, which the first test allows, and 0 bytes fit in the 0 bytes that remain. An empty write at the end touches nothing.',
+            },
+            {
+              t: '`range_ok(250, 10, 256)`',
+              why: 'Only 256 − 250 = 6 bytes remain after offset 250, and 10 is more than 6.',
+            },
+            {
+              t: '`range_ok(SIZE_MAX, 2, 256)`',
+              why: 'The first test catches the offset before any subtraction, because `SIZE_MAX` is greater than 256. A sum here would have wrapped to 1.',
+            },
+            {
+              t: '`range_ok(257, 0, 256)`',
+              why: 'A zero length does not make any offset acceptable. An offset past the end of the buffer is refused by the first test, whatever the length.',
+            },
+          ],
+        },
+      ],
+    },
     code(BUILTINS, 'host-tested', {
       caption:
         'The same intent, written with the GCC/Clang checked-arithmetic builtins. C23 standardises equivalents in <stdckdint.h> (ckd_add, ckd_mul). Check that your toolchain provides the header before you rely on it.',
@@ -306,6 +334,43 @@ The next two listings show the rules as code.`,
       title: 'Reject or clamp?',
       md: `When a length is out of range, you have two options: refuse the message, or clamp the length to what fits.\n\nClamp only where a shorter result is still *correct*, such as filling a display line. For commands, firmware blocks, keys and anything covered by a MAC or CRC, clamping changes the meaning of the data and hides the fact that the peer is misbehaving.\n\nIn those cases reject, count the rejection, and make the counter visible in diagnostics.`,
     },
+    {
+      t: 'worked',
+      title: 'Sizing a log export without a wrapping product',
+      problem: `A diagnostic command asks the device to export \`n_records\` records of \`rec_size\` bytes each into a 4096-byte buffer. Both fields are \`uint16_t\` values from the request, and the target is a 32-bit MCU. The current check is in the sketch below (\`record(i)\` stands for wherever the records come from). Find a request that passes the check but does not fit, write a check that cannot wrap, and test it on the host.`,
+      code: C`
+#define EXPORT_BUF 4096u
+static uint8_t out[EXPORT_BUF];
+
+uint16_t total = n_records * rec_size;
+if (total > EXPORT_BUF) {
+    return -1;
+}
+for (uint32_t i = 0; i < n_records; i++) {
+    memcpy(&out[i * rec_size], record(i), rec_size);
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'In what type is `n_records * rec_size` computed, and where does the wrap happen?',
+          md: `Both operands are promoted to \`int\`, so the product itself is exact for moderate values. The wrap happens when that \`int\` is stored in the 16-bit \`total\`, which keeps only the low 16 bits.\n\nThere is a second problem at the top of the range: 65535 × 65535 = 4294836225, which does not fit in a 32-bit \`int\` (maximum 2147483647). For large values the multiplication is itself undefined behaviour, which is rule 4 from earlier in the lesson.`,
+        },
+        {
+          ask: 'Which request passes the check but does not fit?',
+          md: `Any pair whose true product is 65536 or more and whose low 16 bits come to 4096 or less. With \`rec_size = 16\` and \`n_records = 4097\`, the product is 4097 × 16 = 65552, and \`total\` keeps 65552 − 65536 = 16.\n\n16 is not greater than 4096, so the check passes. The loop then writes 4097 × 16 = 65552 bytes into a 4096-byte buffer.`,
+        },
+        {
+          ask: 'How do you write the check so that nothing can wrap?',
+          md: `Apply rule 3 and divide the limit:\n\n\`\`\`c\nif (rec_size == 0u || n_records > EXPORT_BUF / rec_size) {\n    return -1;\n}\n\`\`\`\n\n4096 / 16 = 256, so at most 256 records of 16 bytes are accepted, and 256 × 16 = 4096 fills the buffer exactly. The largest offset the loop then uses is 255 × 16 = 4080. The division involves only the constant and one operand, so it can't overflow. A record size of 0 is refused as malformed, which also keeps the division defined.`,
+        },
+        {
+          ask: 'Which requests does the host test send, and what must each return?',
+          md: `(256, 16) must be accepted. (257, 16), (4097, 16) and (1, 0) must be rejected. (0, 16) is accepted and writes nothing.\n\nIn our host build with \`-fsanitize=address,undefined\`, the fixed check gave exactly those results. The original check let (4097, 16) through, and ASan stopped the loop with a global-buffer-overflow report.\n\nOne thing the build did *not* do: neither GCC nor Clang with \`-Wconversion\` warned about \`uint16_t total = n_records * rec_size;\`, because both operands were already 16 bits wide. The test is what catches this one.`,
+        },
+      ],
+      takeaway:
+        'For any product used as a size, compare one factor with the limit divided by the other, and refuse a zero divisor. Then test the largest product that fits, the next one up, and one whose true value wraps to something small.',
+    },
     `## Verifying the defence
 
 The tests for this lesson differ from the last one in one respect: the interesting values are near the limits of the *type* as well as the limits of the buffer.
@@ -314,6 +379,46 @@ The tests for this lesson differ from the last one in one respect: the interesti
 - Run them in a host build with \`-fsanitize=address,undefined\`. ASan catches the copy that the wrapped check let through.
 - Compile the parser with \`-Wconversion -Wsign-conversion -Werror\`, so that a later edit which reintroduces a narrow temporary fails the build.
 - If the code must also run on a 16-bit target, run the tests there or under an emulator, because promotion gives different results when \`int\` is 16 bits.`,
+    {
+      t: 'worked',
+      title: 'Building the boundary-test table for a 512-byte buffer',
+      problem: `A parser takes a 16-bit \`offset\` and a 16-bit \`len\` and writes into a 512-byte buffer. You have replaced the old check, \`uint16_t end = offset + len; if (end > 512) reject;\`, with \`range_ok(offset, len, 512)\`. Turn the list above into concrete test vectors and work out what each check does with them, so the test proves the new check is better.`,
+      steps: [
+        {
+          ask: 'Which vectors test the buffer limit, and what should each do?',
+          md: `| offset | len | true end | expected |
+|---|---|---|---|
+| 0 | 512 | 512 | accept (fills the buffer) |
+| 0 | 513 | 513 | reject |
+| 511 | 1 | 512 | accept |
+| 512 | 0 | 512 | accept (empty write at the end) |
+| 512 | 1 | 513 | reject |
+| 513 | 0 | 513 | reject (offset outside the buffer) |
+
+We ran both checks over these rows on the host: both give the expected answer for all six. That is why tests at the buffer limit alone never expose this defect.`,
+        },
+        {
+          ask: 'Which vectors test the limits of the 16-bit type?',
+          md: `Start with the sign boundary: (0x7FFF, 1) and (0x8000, 1). Their sums, 32768 and 32769, fit in 16 bits, so both checks reject them.\n\nThen the pairs whose true sum is exactly 2¹⁶ or 2¹⁶ + 1: (0xFFFF, 1) and (0xFFF0, 0x10) both sum to 65536, which the old check stores as 0; (0xFFF0, 0x11) sums to 65537, stored as 1.`,
+        },
+        {
+          ask: 'What does each check do with those three wrap rows?',
+          md: `The old check compares 0, 0 and 1 with 512 and accepts all three. \`range_ok\` rejects all three, because 65535 and 65520 fail its first test (\`offset > 512\`) before any subtraction happens. Our host run gave exactly these results.`,
+        },
+        {
+          ask: 'How do you run the table so a regression is visible?',
+          md: `Put the rows in a table-driven host test that asserts the expected result for each one and performs the real copy after every accept. Build it with \`-fsanitize=address,undefined -fno-sanitize-recover=all\` and run it in continuous integration.\n\nIf a later edit brings the 16-bit temporary back, the three wrap rows fail their assertions, and ASan reports the out-of-bounds copy they let through.`,
+        },
+      ],
+      takeaway:
+        'You need two families of test vectors: the buffer limits, which almost any check gets right, and the type limits, where only a check that cannot wrap gives the right answer.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: boundary values against a real handler',
+      md: `Wrap cases are exactly the inputs that make a copy land far outside its buffer. On a board, that write can hit anything, and in an update handler like the one at the start of this lesson the next step may program flash. One test frame can leave a board that no longer boots.\n\nRun the full table on the host first. When you repeat it on hardware, use a development unit you own, keep a known-good image and a working debug-probe connection to restore it, and send one boundary frame at a time so that you know which one caused a fault.`,
+    },
     {
       t: 'exercise',
       prompt: `Review this function from a configuration store. \`msg\` points to \`msg_len\` received bytes. There are three distinct length defects. Name each, give an input that triggers it, and write a corrected version.`,

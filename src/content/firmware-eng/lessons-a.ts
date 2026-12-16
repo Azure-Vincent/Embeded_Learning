@@ -1147,6 +1147,33 @@ Defences catch an overflow. Design rules stop it from happening, by keeping the 
 
 Do it in this order. First find out **what** used the stack (\`.su\` files, a high-water mark, a watchpoint on the last stack word). Then fix what's unreasonable. Only then set the size to *measured worst case plus a margin* (25 to 50 % is common practice).`,
     },
+    {
+      t: 'worked',
+      title: 'Setting a bare-metal stack size from analysis and measurement',
+      problem: `A bare-metal Cortex-M0+ firmware reserves 2048 bytes of stack, and RAM is getting tight. The cross-build \`.su\` files give this deepest main-loop path, all static: \`main\` 24 → \`cmd_handle\` 88 → \`fmt_status\` 136 → \`uart_puts\` 16. \`fmt_status\` also calls \`snprintf\`, whose usage is not in your files. The deepest interrupt chain is a UART handler with a 56-byte frame on top of the 32-byte exception frame, and nothing can pre-empt it. After painting the stack and running the stress tests, 1500 bytes still hold the pattern. Choose a new stack size with a 25 % margin.`,
+      steps: [
+        {
+          ask: 'What does static analysis give for the main-loop path, and what is missing from it?',
+          md: `24 + 88 + 136 + 16 = **264 bytes**. It leaves out \`snprintf\`, so it is a lower bound and not a worst case.`,
+        },
+        {
+          ask: 'What did the measurement show?',
+          md: `2048 − 1500 = **548 bytes** were used at the deepest point the tests reached. That is well above 264: the library call is showing up.`,
+        },
+        {
+          ask: 'Can you be sure the tests caught the UART interrupt at that deepest point?',
+          md: `No. The interrupt chain costs 32 + 56 = **88 bytes**, and unless you know it arrived at the deepest moment, add it: 548 + 88 = **636 bytes**.`,
+        },
+        {
+          ask: 'What size do you reserve?',
+          md: `636 × 1.25 = **795 bytes**. Round up to a multiple of 8 to keep the stack 8-byte aligned: **800 bytes**. That gives back 2048 − 800 = 1248 bytes of RAM.`,
+        },
+        {
+          md: `Make the change on a development board first. Rebuild, rerun the stress tests and confirm that painted words still remain at the far end of the new region. Keep the old image so that you can go back if the new size faults.`,
+        },
+      ],
+      takeaway: `Take the larger of the static bound and the measured mark, add any interrupt chain the tests may have missed, then add the margin. The analysis tells you where the stack goes, and the measurement catches what the analysis cannot see.`,
+    },
     { t: 'widget', name: 'c-lab', props: clRecursion },
 
     `## A harder case: adding up a main loop and nested interrupts
@@ -1376,6 +1403,40 @@ That creates a problem for any code that waits. Code that waits in place for one
 Now try to add a few ordinary requirements: "the LED must blink during lockout", "a LOCK command must close the latch immediately", "feed the watchdog every 100 ms". None of them fits this structure, because nothing can blink inside \`delay_ms(30000)\`.
 
 The structure that does fit reactive code is the **state machine**.`,
+    {
+      t: 'figure',
+      caption:
+        'The same stretch of time in the blocking lock and in a state machine (illustrative, not to scale). A LOCK command that arrives during delay_ms(5000) is not seen until the delay ends; the state machine sees it on its next short pass.',
+      svg: `<svg viewBox="0 0 680 220" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="fwtl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <g stroke="currentColor" stroke-width="1">
+    <rect x="130" y="55" width="40" height="32" fill="var(--sig1)" fill-opacity="0.3"/>
+    <rect x="170" y="55" width="420" height="32" fill="var(--bad-soft)"/>
+    <rect x="590" y="55" width="40" height="32" fill="var(--sig1)" fill-opacity="0.3"/>
+    <rect x="130" y="140" width="34" height="32" fill="var(--sig1)" fill-opacity="0.3"/>
+    <rect x="174" y="140" width="34" height="32" fill="var(--sig2)" fill-opacity="0.3"/>
+    <rect x="218" y="140" width="34" height="32" fill="var(--sig3)" fill-opacity="0.3"/>
+    <rect x="262" y="140" width="34" height="32" fill="var(--sig1)" fill-opacity="0.3"/>
+    <rect x="306" y="140" width="34" height="32" fill="var(--sig2)" fill-opacity="0.3"/>
+    <rect x="350" y="140" width="34" height="32" fill="var(--sig3)" fill-opacity="0.3"/>
+    <rect x="394" y="140" width="34" height="32" fill="var(--sig1)" fill-opacity="0.3"/>
+    <rect x="438" y="140" width="34" height="32" fill="var(--sig2)" fill-opacity="0.3"/>
+    <rect x="482" y="140" width="34" height="32" fill="var(--sig3)" fill-opacity="0.3"/>
+    <rect x="526" y="140" width="34" height="32" fill="var(--sig1)" fill-opacity="0.3"/>
+    <rect x="570" y="140" width="34" height="32" fill="var(--sig2)" fill-opacity="0.3"/>
+  </g>
+  <path d="M200,32 V180" stroke="currentColor" stroke-dasharray="4 4" fill="none"/>
+  <path d="M130,195 H640" stroke="currentColor" fill="none" marker-end="url(#fwtl-a)"/>
+  <g fill="currentColor">
+    <text x="200" y="24" text-anchor="middle">LOCK arrives</text>
+    <text x="10" y="76">Blocking</text>
+    <text x="10" y="161">State machine</text>
+    <text x="395" y="76" text-anchor="middle">delay_ms(5000): nothing else runs</text>
+    <text x="395" y="127" text-anchor="middle">a short step each pass; LOCK is handled on the next one</text>
+    <text x="640" y="214" text-anchor="end">time</text>
+  </g>
+</svg>`,
+    },
 
     `## The vocabulary of state machines
 
@@ -1423,6 +1484,34 @@ Two properties make state machines the right tool for firmware:
   <path d="M460,212 C330,235 180,220 120,147" marker-end="url(#fwa)"/>
   <path d="M70,95 C50,60 120,55 105,93" marker-end="url(#fwa)"/>
 </svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A new requirement says the lock must ignore the keypad for 30 seconds after three wrong PINs. In a state machine, how is that 30-second wait written?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'A LOCKOUT state plus a stored deadline',
+              ok: true,
+              why: `Waiting is represented by being in a state. Each TICK compares the time with the deadline, and the step returns at once whether or not the time has come.`,
+            },
+            {
+              t: 'A `delay_ms(30000)` call in the action',
+              why: `A step must never block. A 30-second delay inside an action stops every other event, which is the problem the machine exists to remove.`,
+            },
+            {
+              t: 'A `timer_running` flag beside the state',
+              why: `A flag outside the state variable creates combinations such as LOCKED with a running timer, and nothing forces the code to decide what those mean.`,
+            },
+            {
+              t: 'A loop in the step that polls the clock',
+              why: `A loop that waits for the clock inside the step is a delay written another way. The step would not return until the 30 seconds were over.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Implementation 1: a switch on the state
@@ -1537,6 +1626,35 @@ The alternative would be to scatter \`latch_open()\`/\`latch_close()\` calls ove
       ],
       reveal:
         'The lockout only limits the guess rate if it rejects *correct* guesses too. The test `test_correct_pin_is_refused_during_lockout` in `tests/test_lock.c` pins that behaviour down, so that nobody "fixes" it later.',
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'The millisecond counter has wrapped since the deadline was set. Using `time_reached` from the lock code above, what does this call return?',
+          kind: 'code',
+          code: `time_reached(0x00000010u, 0xFFFFFFF0u);   /* now, deadline */`,
+          choices: [
+            {
+              t: 'true: the deadline passed 32 ms ago',
+              ok: true,
+              why: `Unsigned subtraction gives 0x10 − 0xFFFFFFF0 = 0x20 modulo 2³², which is 32. Read as signed it is still +32, so the deadline is 32 ms behind you.`,
+            },
+            {
+              t: 'false: about 4.29 billion ms remain',
+              why: `That is what a plain \`now >= deadline\` comparison concludes. The subtraction in \`time_reached\` measures the short distance across the wrap instead.`,
+            },
+            {
+              t: 'Undefined, as unsigned overflow is UB',
+              why: `Unsigned arithmetic in C wraps modulo 2³² by definition. It is signed overflow that is undefined, and this function never does a signed addition.`,
+            },
+            {
+              t: 'false: the result is −32 ms',
+              why: `The subtraction is \`now − deadline\`, so it gives +32. A negative result would mean the deadline is still ahead.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Replacing delay() with a state

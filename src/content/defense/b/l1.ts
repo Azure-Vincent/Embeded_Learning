@@ -215,6 +215,34 @@ Not every region changes. A few are common to all tasks (for example the code in
       caption:
         "This is the same physical memory, seen through one task's MPU regions. The layout is illustrative. Real addresses come from your linker script.",
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Suppose an MPU port has a bug: when it switches from the crypto task to the comms task, it restores the comms registers but skips reloading the per-task regions. While comms runs after that switch, which memory can it reach?',
+          kind: 'arch',
+          choices: [
+            {
+              t: "Crypto's per-task regions, key page included",
+              ok: true,
+              why: "The per-task rows in the MPU still describe the task that ran before. So comms runs with the crypto task's map: the key page is reachable, and the comms task's own stack and data are missing from the map.",
+            },
+            {
+              t: 'Only its own regions, because the MPU tracks which task is running',
+              why: 'The MPU has no idea which task is running. It applies whatever region table was last written, and writing that table at each switch is the kernel\'s job.',
+            },
+            {
+              t: 'Everything, because a skipped reload leaves the MPU switched off',
+              why: 'Skipping a write leaves the old regions in force. The MPU stays enabled, with a table that belongs to the wrong task.',
+            },
+            {
+              t: 'Nothing, because every access faults until the regions are reloaded',
+              why: 'The common regions, such as the application code, were not touched by the bug, and the stale per-task regions still grant access. Accesses that match them succeed.',
+            },
+          ],
+        },
+      ],
+    },
     `### What isolation doesn't do
 
 Isolation doesn't remove the bug, and it doesn't take away the task's *legitimate* authority. A compromised comms task can still send anything it likes to the radio, and it can still make every system call the comms task is allowed to make.

@@ -825,7 +825,7 @@ Let's apply all of this to three targets and see what each one needs.
           },
           {
             ask: "Is this probe's range suitable?",
-            md: 'The probe supports 1.65 V to 5.5 V, and 1.8 V lies inside that range, 1.8 − 1.65 = 0.15 V above the bottom. So this probe can follow the target down. A probe fixed at 3.3 V would drive its outputs 3.3 − 1.8 = 1.5 V above the target\'s rail, into pins not rated for it, so that kind is ruled out here.',
+            md: "The probe supports 1.65 V to 5.5 V, and 1.8 V lies inside that range, 1.8 − 1.65 = 0.15 V above the bottom. So this probe can follow the target down. A probe fixed at 3.3 V would drive its outputs 3.3 − 1.8 = 1.5 V above the target's rail, into pins not rated for it, so that kind is ruled out here.",
           },
           {
             ask: "What happens to the probe's 3.3 V supply pin?",
@@ -982,7 +982,7 @@ Work out which layer failed at each stage, and what to do about it.`,
           },
           {
             ask: 'An ID of all ones: where now, and what do you check, in what order?',
-            md: 'Step 5, the target. All ones means the probe is reading a line that is never driven low. Check target power and VTref, then ground, then each signal, and only after that lower the adapter speed. This is the first point at which touching the target\'s wiring is the right move.',
+            md: "Step 5, the target. All ones means the probe is reading a line that is never driven low. Check target power and VTref, then ground, then each signal, and only after that lower the adapter speed. This is the first point at which touching the target's wiring is the right move.",
           },
         ],
         takeaway:
@@ -2252,7 +2252,7 @@ int main(void)
       {
         t: 'figure',
         caption:
-          "The 16 bytes of state after the bad copy, as the host session below prints them with x/16xb: the copy runs three bytes past name[] into armed (offsets from the start of the structure).",
+          'The 16 bytes of state after the bad copy, as the host session below prints them with x/16xb: the copy runs three bytes past name[] into armed (offsets from the start of the structure).',
         svg: `<svg viewBox="0 0 700 205" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Byte layout of struct sensor_state after the overflow">
   <g fill="currentColor" text-anchor="middle" font-weight="600">
     <text x="190" y="24">name[8]</text>

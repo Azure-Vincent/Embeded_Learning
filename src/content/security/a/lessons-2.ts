@@ -1420,6 +1420,43 @@ There's one general idea to carry between chips: **the route back to an open dev
       md: '**Erase-to-unlock** keeps secrets safe, because they are destroyed on unlock. It also lets a unit be reprogrammed and reused, so mistakes in the factory are recoverable. It has a limit: after the erase an adversary can load their own code onto genuine hardware. So if running foreign code on your hardware matters, you must combine it with secure boot. **Permanent disable** removes that path, and with it all failure analysis. A field return that will not boot can never be examined. **Authenticated debug** suits products where returns analysis is essential, and the cost is managing per-device unlock secrets. For the lock, I would choose erase-to-unlock plus secure boot during pilot production, and a recorded decision about whether to go permanent for volume.',
     },
 
+    {
+      t: 'worked',
+      title: 'Bringing up MSPM0L2228 lockdown without losing a board',
+      problem: `You have three LP-MSPM0L2228 LaunchPads, all at the factory default (SWD security level 0). The target configuration is SWD level 1 with debug disabled and mass erase enabled, followed by static write protection of NONMAIN. Plan the bench order so that you find any mistake while a board can still be recovered.`,
+      steps: [
+        {
+          ask: 'Which settings could leave a board you can never change again?',
+          md: `Anything that removes every way back: level 2 (the SW-DP fully disabled), or debug, mass erase and factory reset all disabled at level 1. Static write protection of NONMAIN stops application code and the BSL from changing the configuration you wrote. Treat these as having no way back unless the TRM (SLAU847F, sections 1.4.2 and 1.4.3) tells you otherwise for your exact configuration.`,
+        },
+        {
+          ask: 'Why can a typing mistake in a BCR value be worse than a wrong choice?',
+          md: `Critical fields are matched as 16-bit patterns, and a value that matches no pattern falls to the most secure state. A hand-edited value with one wrong bit locks the field down when you meant to leave it open. Generate the values from the SDK's \`boot_config.h\` settings, never by hand, and compare the NONMAIN contents of the image with your specification before you program anything.`,
+        },
+        {
+          ask: 'What do you prove on the first board?',
+          md: `Program level 1 with debug disabled and mass erase enabled, and nothing else. Power-cycle, then try to attach a probe, including with reset held: it must fail. Then run a mass erase and confirm the board comes back erased and programmable. You now know the recovery path works on this part with your own tools.`,
+        },
+        {
+          ask: 'When does NONMAIN write protection go on, and on which board?',
+          md: `Last, and first on the second board. Read the configuration back, compare it with the specification, and only then apply the write protection. Repeat the attach attempt and the recovery test. If anything behaves differently from what you expected, stop and reread the TRM before you touch the third board.`,
+        },
+        {
+          ask: 'What goes into the factory script?',
+          md: `Exactly the sequence you proved: program and verify the firmware, provision keys, run the functional test, write the debug and erase settings, read them back and compare, apply write protection last, then power-cycle and check that a probe attach fails. Label every locked board, and keep one unlocked board as a reference.`,
+        },
+      ],
+      takeaway:
+        'Prove the recovery path on a board you can lose before you apply any setting that might remove it, generate configuration values from the SDK, and apply the setting that freezes the rest last. The order carries over to any chip with one-way lockdown.',
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: applying debug lockdown',
+      md: `Lockdown settings are written to OTP or boot configuration, and several are one-way: a permanent debug disable, and on ESP32 chips eFuses such as \`DIS_DOWNLOAD_MODE\`, after which esptool and espefuse no longer work on the unit. Remember too that on ESP32 chips JTAG stays disabled once any of the security features is enabled, so finish the debugging you need before then. On the MSPM0, a corrupted BCR field falls to the most secure state. Rehearse on a development board you can lose, prove erase-to-unlock works before anything stronger, read every setting back before you power-cycle, and apply the step that freezes the configuration last.`,
+    },
+
     `## How you detect an open door
 
 Do these checks only on units you own or are authorised to assess:
@@ -1535,6 +1572,95 @@ void mpu_setup(void)
           md: '`PRIVDEFENA` keeps the default memory map available to privileged code for anything not covered by a region (peripherals, system space). Unprivileged code gets only what the regions grant.',
         },
       ],
+    },
+
+    {
+      t: 'figure',
+      caption:
+        'The three regions set up by the code above. Region 2 overlaps the bottom of region 1 and wins because it has the higher number. Sizes are not to scale.',
+      svg: `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="140" y="30" text-anchor="middle" fill="var(--muted)">flash</text>
+  <rect x="40" y="40" width="200" height="190" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="140" y="110" text-anchor="middle" fill="currentColor">region 0</text>
+  <text x="140" y="134" text-anchor="middle" fill="currentColor">0x10000000, 512 KiB</text>
+  <text x="140" y="158" text-anchor="middle" fill="currentColor">read-only, executable</text>
+  <text x="430" y="30" text-anchor="middle" fill="var(--muted)">RAM</text>
+  <rect x="330" y="40" width="200" height="190" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="430" y="80" text-anchor="middle" fill="currentColor">region 1</text>
+  <text x="430" y="104" text-anchor="middle" fill="currentColor">0x20000000, 128 KiB</text>
+  <text x="430" y="128" text-anchor="middle" fill="currentColor">read/write, XN</text>
+  <text x="430" y="160" text-anchor="middle" fill="var(--muted)">stack grows down</text>
+  <rect x="330" y="180" width="200" height="34" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="430" y="202" text-anchor="middle" fill="currentColor">region 2: guard</text>
+  <text x="545" y="180" fill="currentColor">32 B at __stack_limit</text>
+  <text x="545" y="200" fill="currentColor">no access; beats</text>
+  <text x="545" y="220" fill="currentColor">region 1</text>
+  <text x="350" y="258" text-anchor="middle" fill="var(--muted)">higher addresses at the top of each column</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A project runs one flash-erase routine from RAM. After you add region 1 from the code above, what happens the first time that routine is called?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'It faults on its first instruction fetch',
+              ok: true,
+              why: 'Region 1 marks all of RAM execute-never, and the check is made at every fetch. That routine needs its own small executable, non-writable region.',
+            },
+            {
+              t: 'It runs, because privileged code is exempt from XN',
+              why: 'PRIVDEFENA gives privileged code the default map only where no region applies. RAM is covered by region 1, so its execute-never attribute applies.',
+            },
+            {
+              t: 'It runs, because it was copied to RAM before the MPU was on',
+              why: 'When the code was copied does not matter. The MPU checks each instruction fetch as it happens, against the regions in force at that moment.',
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Porting the stack guard to a Cortex-M0+',
+      problem: `You are porting the stack guard from the Cortex-M4 code above to the MSPM0L2228's Cortex-M0+, which uses the same \`RNR\`/\`RBAR\`/\`RASR\` registers and the same rule that a region is 2^(SIZE+1) bytes. Your linker map (an example value) puts \`__stack_limit\` at \`0x20001F40\`, and the stack reservation is 2 KiB, all of which you want to stay usable. Choose the guard's size and \`SIZE\` value, check its alignment, and decide what to change.`,
+      steps: [
+        {
+          ask: 'How big must the guard be on this core, and what SIZE value encodes it?',
+          md: 'The smallest region on ARMv6-M is 256 bytes. 256 = 2^8, so SIZE + 1 = 8 and SIZE = 7. The M4 code uses SIZE 4, which is 2^5 = 32 bytes, below the M0+ minimum.',
+        },
+        {
+          ask: 'Can the guard region start at 0x20001F40?',
+          md: 'A region base must be aligned to its size. 0x20001F40 mod 0x100 = 0x40, that is 64 bytes past a 256-byte boundary, so it cannot.',
+        },
+        {
+          ask: 'What goes wrong if you round the base down or up instead?',
+          md: `Rounding down to \`0x20001F00\` makes the guard cover \`0x20001F00\` to \`0x20001FFF\`. The 64 bytes from \`0x20001F00\` to \`0x20001F3F\` lie below the stack and belong to whatever the linker put there, so the next ordinary access to that data faults.
+
+Rounding up to \`0x20002000\` puts the guard at \`0x20002000\` to \`0x200020FF\`, inside the stack. The 192 bytes from \`0x20001F40\` to \`0x20001FFF\` sit below the guard, unused, and the usable stack shrinks by 192 + 256 = 448 bytes.`,
+        },
+        {
+          ask: 'What is the clean fix?',
+          md: 'Align `__stack_limit` to 256 bytes in the linker script and grow the stack reservation by 256 bytes, to 2048 + 256 = 2304 bytes. The guard then sits on its own 256 bytes at an aligned base, and 2 KiB stays usable above it.',
+        },
+        {
+          ask: 'How do you test it without risking the board?',
+          md: 'In a test build on an unlocked development board, recurse until the stack reaches the guard. On the M0+ the violation arrives as a HardFault, so check that your fault handler records the address without relying on the stack that just overflowed. Do this before any debug lockdown, so that a wrong region can still be fixed by reflashing through the probe.',
+        },
+      ],
+      takeaway:
+        'A region must be a power of two and aligned to its own size, and the minimum depends on the core: 32 bytes on ARMv7-M, 256 on ARMv6-M. Fix alignment in the linker script, not by moving the base, and test the guard while the debug port is still open.',
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: turning on the MPU',
+      md: `A wrong region does no permanent harm, because your own code writes the MPU at every boot, but it can fault on every start-up, and then the only way to load a fixed image is the probe or the loader. So bring the MPU up before any debug lockdown, on a development board, in a test build with a fault handler that records the fault type and address. Add one region at a time and check the board still boots after each, and leave execute rights on any routine that really runs from RAM before you mark the rest of RAM execute-never.`,
     },
 
     `## A bounds-checking exercise

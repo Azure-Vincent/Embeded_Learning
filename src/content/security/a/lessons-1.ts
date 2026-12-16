@@ -2003,6 +2003,35 @@ Here's what you get for the effort. The keys most exposed to compromise (the one
                                                         session / purpose keys (RAM)`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A release signing key held in the build system leaks. The root key is offline, and devices hold digests for two release keys, each slot with a revoke bit. What restores trust in firmware?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Revoke the leaked key\'s slot and move devices to the second release key',
+              ok: true,
+              why: `The hierarchy was built for this: the leaked key is retired, the next key is already trusted by the hardware, and the root is used only to authorise the change.`,
+            },
+            {
+              t: 'Sign every future image with the root key and ship it to the devices directly',
+              why: `The root is kept offline and used rarely so that it is seldom exposed. Making it the day-to-day signing key puts the most valuable key where the leaked one was.`,
+            },
+            {
+              t: 'Nothing: it is only one level of the hierarchy, and the root key stays safe',
+              why: `Devices accept firmware signed by the release key, so whoever holds the leaked key can sign firmware for the fleet until that key is retired.`,
+            },
+            {
+              t: 'Rotate the session keys on every device in the fleet at the next connection',
+              why: `Session keys protect individual connections. They play no part in deciding which firmware a device will run.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Per-device keys and derivation
 
 The gateway fleet failed because every unit held the same secret. The fix is to give each device its own secrets. Then extracting everything from one unit yields that unit and nothing else.
@@ -2061,6 +2090,35 @@ Here's how that table maps onto the hardware you'll meet in this course.
 - **MSPM0L2228.** Its peripheral list includes a \`KEYSTORECTL\` module alongside its AES engine, and TI's Customer Secure Code sets up the keystore during boot. TI's datasheet (SLASF94A, sections 8.20 and 8.21) says the AES engine takes 128-bit or 256-bit keys (not 192) and supports GCM, CCM, CBC and CTR. It also says the keystore holds up to four AES keys, which are intended to be loaded during customer secure code so that the AES engine can use them without exposing them to later software. For how keys are loaded and locked on the MSPM0L2228, read the keystore chapter of its technical reference manual.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'On an MSPM0L2228, a per-device AES storage key must be usable by the AES engine without later software ever seeing it. Where should it live?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'As a constant in the firmware image for that unit',
+              why: `Anyone who obtains the image has the key, and the application can read it like any other data. The table keeps image constants for public keys only.`,
+            },
+            {
+              t: 'In the keystore, loaded during customer secure code',
+              ok: true,
+              why: `TI describes the keystore as holding up to four AES keys, loaded during customer secure code, so that the AES engine can use them without exposing them to later software.`,
+            },
+            {
+              t: 'In ordinary flash, in the clear, behind the debug lock',
+              why: `Software running on the chip can still read it there, and its protection is only as good as the readout protection around the flash.`,
+            },
+            {
+              t: 'In RAM only, freshly generated from the TRNG at each boot',
+              why: `A storage key has to survive power-off. A new key after every boot would leave all previously stored data unreadable.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'decision',
       title: "Design decision: where the lock's pairing key lives",
@@ -2083,6 +2141,76 @@ Here's how that table maps onto the hardware you'll meet in this course.
 4. **Irreversible steps come last and are scripted.** The order is: write keys, read back or verify by use, then burn read/write-protect bits, then lock debug.
 5. **Every unit's final state is read back and recorded.** A unit that fails any check is quarantined, not reworked by hand.
 6. **Factory test firmware and test keys do not ship.** The last station confirms the production image and the production lifecycle state.`,
+
+    {
+      t: 'figure',
+      caption: `Rule 4 as a station flow. Everything above the dashed line can still be corrected; a unit crosses it only after its keys have been checked, and everything below it is one-way.`,
+      svg: figStation,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A provisioning station has just written a device\'s storage key into an eFuse key block. Which step comes next?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Burn the read-protect bit so the key is safe at once',
+              why: `After read protection you can no longer read the key back to check it. A wrong key protected this way leaves a unit that can never be corrected.`,
+            },
+            {
+              t: 'Check the key by reading it back or by using it',
+              ok: true,
+              why: `The lesson's order is write, verify, then burn protect bits, then lock debug. The check is the last moment a mistake can still be fixed.`,
+            },
+            {
+              t: 'Lock debug access, then check the key over the debugger',
+              why: `Once debug is locked, the debugger can no longer reach the key. The check has to come while the unit is still open.`,
+            },
+            {
+              t: 'Ship the unit and let its first boot confirm the key works',
+              why: `A failure found in the field is found on a customer's unit, with no station to quarantine it. The final state is read back and recorded before the unit leaves.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `Rules 4 and 5 are where units get scrapped. Once a read-protect bit is set, you can't read the key back to check it. Once debug is locked, you can't use the debugger to correct anything. So run the station script first on development units you are prepared to lose, with test keys that only development boards trust, and keep it unchanged when it moves to the line. Verify a secret by using it (sign a challenge, decrypt a test record) where reading it back would copy it onto the station PC. And quarantine a failed unit instead of reworking it by hand: an improvised fix on a half-provisioned unit is an unscripted one-way step on a device that holds secrets.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'One unit through the provisioning station',
+      problem: `A redesigned gateway needs: a device identity key pair, generated on the device; a storage key generated from the device's TRNG into an OTP key block that will be read-protected; two release-key digests in separate OTP slots; and debug locked. The station PC holds the signed production image, the two public-key digests with a signed manifest of their values, and access to a certificate service that issues one certificate per serial number, logs every issue and is rate-limited. Put the station's work for one unit in order.`,
+      steps: [
+        {
+          ask: 'What must the station PC not hold?',
+          md: `Any private signing key and any master derivation secret. Everything it does hold (signed firmware, public-key digests, the manifest) is public material, so a copy of the PC gives an attacker no ability to sign firmware or derive device keys.`,
+        },
+        {
+          ask: 'Which secrets are created, and where?',
+          md: `The device generates its identity key pair with its TRNG and exports only the public key. The station sends that public key to the certificate service, which issues one certificate for this serial and logs it. The device also generates its storage key from the TRNG and writes it into the OTP key block, not yet read-protected. Neither secret ever exists on the PC.`,
+        },
+        {
+          ask: 'How does the station check everything before anything one-way happens?',
+          md: `It reads back the two digests and compares them with the signed manifest. It checks the keys by use: the device signs a fresh challenge from the station, and the station verifies it with the exported public key; the device encrypts and decrypts a test record with the storage key. Any mismatch sends the unit to quarantine.`,
+        },
+        {
+          ask: 'What are the one-way steps, and in what order?',
+          md: `Burn the read- and write-protect bits for the key blocks, then lock debug. That is the order from rule 4: protection after verification, and the debug lock last, because it removes the station's own access.`,
+        },
+        {
+          ask: 'What happens before the unit leaves the station?',
+          md: `The station reads back the final state (protect bits set, debug locked, production image, production lifecycle state) and records it against the serial number. A unit that fails here goes to quarantine like any other failure.`,
+        },
+      ],
+      takeaway: `Generate secrets on the device, verify by use while the unit is still correctable, then run the one-way steps in a fixed order and record the result per serial. The station holds only public material, so even a compromised station PC can't sign firmware or derive device keys.`,
+    },
 
     `## Rotation and revocation: planning for the day a key leaks
 

@@ -4211,6 +4211,56 @@ With no clock to mark the bits, both ends must agree in advance on how long a bi
 Three more facts complete the picture. The line idles high. TX of one device goes to RX of the other. And the grounds must be joined. The protocols section treats framing and errors in depth.`,
 
     {
+      t: 'figure',
+      caption: `The byte 0x41 sent as one 8N1 frame: a low start bit, eight data bits least-significant first, and a high stop bit. At 9600 baud each bit lasts about 104 µs.`,
+      svg: `<svg viewBox="0 0 700 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <path d="M20 70 H70 V110 H120 V70 H170 V110 H420 V70 H470 V110 H520 V70 H680" fill="none" stroke="var(--sig1)" stroke-width="2"/>
+  <g stroke="var(--line)" stroke-dasharray="3 4">
+    <line x1="70" y1="40" x2="70" y2="130"/><line x1="120" y1="40" x2="120" y2="130"/><line x1="170" y1="40" x2="170" y2="130"/>
+    <line x1="220" y1="40" x2="220" y2="130"/><line x1="270" y1="40" x2="270" y2="130"/><line x1="320" y1="40" x2="320" y2="130"/>
+    <line x1="370" y1="40" x2="370" y2="130"/><line x1="420" y1="40" x2="420" y2="130"/><line x1="470" y1="40" x2="470" y2="130"/>
+    <line x1="520" y1="40" x2="520" y2="130"/><line x1="570" y1="40" x2="570" y2="130"/>
+  </g>
+  <g text-anchor="middle" fill="currentColor">
+    <text x="145" y="55">1</text><text x="195" y="55">0</text><text x="245" y="55">0</text><text x="295" y="55">0</text>
+    <text x="345" y="55">0</text><text x="395" y="55">0</text><text x="445" y="55">1</text><text x="495" y="55">0</text>
+  </g>
+  <g text-anchor="middle" fill="var(--muted)">
+    <text x="40" y="150">idle</text><text x="95" y="150">start</text>
+    <text x="145" y="150">D0</text><text x="195" y="150">D1</text><text x="245" y="150">D2</text><text x="295" y="150">D3</text>
+    <text x="345" y="150">D4</text><text x="395" y="150">D5</text><text x="445" y="150">D6</text><text x="495" y="150">D7</text>
+    <text x="545" y="150">stop</text><text x="625" y="150">idle</text>
+  </g>
+  <text x="350" y="185" text-anchor="middle" fill="currentColor">0x41 = 0100 0001, sent from bit 0 upwards</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You send the byte 0x03 in 8N1 format. After the start bit, what are the first three data bits on the wire?',
+          kind: 'concept',
+          choices: [
+            {
+              t: '1, 1, 0',
+              ok: true,
+              why: `0x03 is 0000 0011. Data goes out least-significant bit first, so bit 0 (1), then bit 1 (1), then bit 2 (0).`,
+            },
+            {
+              t: '0, 0, 0',
+              why: `Those are the top bits of 0x03, which would come first only if the most-significant bit were sent first. UART does it the other way round.`,
+            },
+            {
+              t: '0, 1, 1',
+              why: `That is the start bit followed by two data bits. The question starts counting after the start bit.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'uart-terminal',
       props: { baud: 115200 },
@@ -4304,6 +4354,37 @@ void app_main(void)
 Avoid strapping pins, for TX in particular. A UART idles **high**, and another device holding a strapping pin at reset can change the boot mode.
 
 Remember the 3.3 V levels as well: a 5 V device's TX needs a divider before the ESP32's RX.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a classic ESP32 module with 3.3 V flash, you route UART1 RX to GPIO12. The GPS module is powered with the board, and its TX idles high from power-on. What do you expect?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'The board no longer boots',
+              ok: true,
+              why: `The GPS holds GPIO12 high while the chip comes out of reset. GPIO12 selects the flash voltage, high selects 1.8 V, and the 3.3 V flash can't be read.`,
+            },
+            {
+              t: 'It works, since RX is only an input',
+              why: `Being an input is exactly what lets the GPS set the pin's level. The trouble is what that level is at the moment of reset.`,
+            },
+            {
+              t: 'Bytes arrive garbled until the GPS has settled',
+              why: `Garbled bytes come from a baud or level mismatch. This pin choice causes trouble before any firmware runs at all.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Power both sides before the signal flows.** The input limit of VDD + 0.3 V is relative to the ESP32's own supply. When the ESP32 is unpowered, its VDD is 0 V, so an idle-high TX from a device on its own supply already puts the pin far above that limit. Join the grounds first, power the boards together (or power the ESP32 first), and if the device must stay powered while the ESP32 is off, put a series resistor or a level shifter in the line and check the device's datasheet for its idle state.`,
     },
 
     `## Events, and where a message ends

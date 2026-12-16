@@ -1524,6 +1524,12 @@ Two rules for a measurement you can trust. Sample at least ten times faster than
 
 To get the numbers out, use the analyser's statistics, or export the edges and compute the histogram.`,
       {
+        t: 'figure',
+        caption:
+          'An illustrative GPIO trace of a periodic task (proportions not to scale). The high time is execution plus any preemption, the period runs from rising edge to rising edge, and jitter is how far that edge moves from one period to the next.',
+        svg: figGpioTrace,
+      },
+      {
         t: 'code',
         lang: 'c',
         status: 'hw',

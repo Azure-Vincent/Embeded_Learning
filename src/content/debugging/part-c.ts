@@ -684,6 +684,44 @@ Use \`size\` instead, or \`size -A\` for a per-section list. Then make two compa
         md: `This is the question from the start of the lesson, and now you can answer it.\n\n- **Debugger**: the ELF, always. It's the only file with symbols and line numbers.\n- **Flashing through a debug probe**: ELF or HEX. Both carry addresses, so the tool can't put the bytes in the wrong place.\n- **A bootloader's update protocol**: whatever that bootloader defines. Usually that's a \`.bin\` or a vendor image, at an address the protocol fixes. The eCTF flows for 2024 to 2026 produce a \`.bin\` for the competition bootloader.\n- **Release archive**: keep the ELF that matches every binary you ship. Without it you can't decode a crash address that comes back from the field.`,
       },
       {
+        t: 'worked',
+        title: 'Flashing a .bin without overwriting the bootloader',
+        problem: `On a development board you own, a bootloader of yours occupies \`0x0000\` to \`0x5FFF\`, and your application is linked to run behind it. Your flashing tool takes a \`.bin\` and a start address. \`readelf -l app.elf\` shows the first LOAD segment at PhysAddr \`0x00006000\`, and \`app.bin\` is 0x3A20 bytes long. Which address do you give the tool, and how do you check that the write stays clear of the bootloader?`,
+        steps: [
+          {
+            ask: 'Where does the first byte of the .bin belong?',
+            md: `A \`.bin\` made by \`objcopy\` starts at the lowest load address in the ELF, so its first byte belongs at the first LOAD segment's PhysAddr: **0x6000**. That is the address to give the tool.`,
+          },
+          {
+            ask: 'Which bytes of flash will the write cover?',
+            md: `From 0x6000 to 0x6000 + 0x3A20 − 1 = **0x9A1F**.`,
+          },
+          {
+            ask: 'Does that range touch the bootloader?',
+            md: `The bootloader ends at 0x5FFF and the write starts at 0x6000, so they don't overlap. Flash is erased in whole sectors, so also confirm in the datasheet that 0x6000 starts a sector on your chip. Otherwise the erase before the write could reach back into the bootloader's last sector.`,
+          },
+          {
+            ask: 'What would have happened if you had typed 0 as the address?',
+            md: `The same 0x3A20 bytes would land on 0x0000 to 0x3A1F, on top of the bootloader. At the next reset the chip would start from your application's bytes as if they were the bootloader, and every absolute address in them would be wrong. To recover you would need another way in, such as the debug port.`,
+          },
+          {
+            md: `The safer habit is to flash the ELF or the HEX file when the tool accepts them. They carry their own addresses, so the tool can't place the bytes at the wrong offset.`,
+          },
+        ],
+        takeaway: `Give the tool 0x6000. The write covers 0x6000 to 0x9A1F and leaves the bootloader alone. Whenever a file carries no address, take the address from the ELF's program headers and check the whole range against what must not be touched before you write.`,
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Before you flash a file',
+        md: `Writing flash replaces what was there. A wrong offset can overwrite a bootloader, or a configuration area your board needs in order to start.
+
+- Prefer the ELF or HEX file. They carry addresses, so the tool can't misplace the bytes.
+- With a \`.bin\`, take the address from \`readelf -l\` and check the whole range against the memory map before you write.
+- Back up what is on the board first (the next lesson shows how), and keep the ELF that matches every image you flash.
+- Try any new flashing step on a development board before you use it on one you can't afford to lose.`,
+      },
+      {
         t: 'widget',
         name: 'firmware-inspector',
         props: { image: 'demo' },
@@ -946,6 +984,30 @@ So far we've been identifying the processor. Look near it for an 8-pin SOIC or s
 You identify it the same way, by its markings. You can also ask it electrically. The standard JEDEC "read ID" command (\`0x9F\`) returns a manufacturer byte, a memory-type byte and a capacity byte. Tools such as esptool's \`flash-id\` command send it and print the answer for you.
 
 The original ESP32 keeps its firmware in a chip like this, inside the module's metal can.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "A chip's marking leads you to a datasheet that lists the part as 48-pin, but the package on your board has 32 pins. What should you conclude before you probe anything?",
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'The pinout you have does not describe this chip',
+                ok: true,
+                why: `One part number often comes in several package variants, and a different pin count means a different pinout. Until you find the variant that matches, any pin number from that page could be wrong.`,
+              },
+              {
+                t: 'The extra 16 pins are unused, so the first 32 still match',
+                why: `Pin numbering is set per package. A smaller package isn't the larger one with pins cut off, so the positions don't line up.`,
+              },
+              {
+                t: 'The marking is false, so the chip has to be a counterfeit',
+                why: `A remarked part is one possible explanation, but a different variant of the same family is at least as likely. You need more evidence, such as the power pins or the debug ID, before deciding.`,
+              },
+            ],
+          },
+        ],
+      },
       `## Three ways firmware leaves a board
 
 Now that you know what the chips are, how do the bytes come out? There are three paths.

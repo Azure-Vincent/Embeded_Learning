@@ -8042,7 +8042,7 @@ To use it, enable it in menuconfig and add a \`coredump\` partition. After the n
               why: `With a \`coredump\` partition, the panic handler saves the state of all tasks, and \`idf.py coredump-info\` reads it back after the event.`,
             },
             {
-              t: 'Logging \`esp_reset_reason()\` at boot',
+              t: 'Logging `esp_reset_reason()` at boot',
               why: `The reset reason tells you what kind of restart it was, which is worth having, but it carries no backtrace.`,
             },
             {

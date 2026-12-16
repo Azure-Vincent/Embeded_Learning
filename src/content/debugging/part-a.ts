@@ -83,6 +83,58 @@ Three consequences follow directly from that table.
    GND ----+-------------------+         GND ------------------------+`,
         caption: `The two ways a meter joins a circuit. In volts mode it sits alongside the load and barely disturbs it. In current mode it becomes part of the circuit.`,
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'With the meter set to DC current, you touch the probes across the 3V3 rail and GND of a powered board. What happens?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: `The rail is shorted through the meter's shunt`,
+                ok: true,
+                why: `In current mode the meter is a near-short, so placing it across the rail gives the supply a low-resistance path to ground. The meter's fuse blows, or the rail collapses and the regulator or USB port is stressed.`,
+              },
+              {
+                t: 'The meter shows the current the whole board draws',
+                why: `For that, the board's current has to flow through the meter, which means breaking the circuit and letting the meter bridge the gap. Touching the probes across the rail puts the meter alongside the load instead.`,
+              },
+              {
+                t: 'Very little, because a meter across a part barely disturbs it',
+                why: `That's true in volts mode, where the meter is about 10 MΩ. The current mode connects a small shunt resistor between the probes, which is close to a wire.`,
+              },
+              {
+                t: 'It reads zero, since no current flows between the two probes',
+                why: `Current flows whenever a conducting path joins two points at different voltages. In this mode the meter is a very low-resistance path between 3.3 V and 0 V.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: `When the meter's 10 MΩ starts to matter`,
+        problem: `You want to check the midpoint of a divider made of two 1 MΩ resistors across a 3.30 V rail. High-value resistors like these keep the divider's own current small. With nothing attached, the midpoint sits at 1.65 V. Your meter in DC volts presents about 10 MΩ between its probes. What does it read, and should you trust that reading?`,
+        steps: [
+          {
+            ask: 'Where does the meter connect, and what does that do to the divider?',
+            md: `In volts mode the meter goes in parallel, here across the lower 1 MΩ resistor (midpoint to ground). Its 10 MΩ now shares the lower leg with that resistor, so the lower leg is no longer 1 MΩ.`,
+          },
+          {
+            ask: 'What resistance is the lower leg now?',
+            md: `Two resistances in parallel: 1 MΩ × 10 MΩ / (1 MΩ + 10 MΩ) ≈ 0.909 MΩ.`,
+          },
+          {
+            ask: 'What voltage does the divider give with that leg?',
+            md: `3.30 V × 0.909 / (1 + 0.909) ≈ 1.571 V. The meter reads about 1.57 V, which is 0.08 V below the unloaded 1.65 V, an error of about 4.8 %.`,
+          },
+          {
+            ask: 'How would the same meter behave on a 100 kΩ divider?',
+            md: `The lower leg becomes 100 kΩ × 10 MΩ / (100 kΩ + 10 MΩ) ≈ 99.0 kΩ, and the midpoint reads 3.30 V × 99.0 / (100 + 99.0) ≈ 1.64 V, an error of about 0.5 %. That's why the meter's resistance goes unnoticed on most logic and supply nodes.`,
+          },
+        ],
+        takeaway: `Volts mode barely disturbs a node whose resistances are far below the meter's 10 MΩ. When they're within about a factor of ten of it, work out the loaded value first, and compare the reading with that before you decide something on the board is wrong.`,
+      },
       `## Five ways you'll use the meter on real hardware
 
 **Finding ground.** Put the meter in continuity mode and hold one probe on a known ground: the USB connector shell, a mounting hole ring, or the negative terminal of a large capacitor. Touching the other probe around the board then finds every other ground point in seconds. You'll use this in the UART lesson to identify an unlabelled header.
@@ -99,6 +151,40 @@ Three consequences follow directly from that table.
         kind: 'mistake',
         title: 'Leads left in the current jack',
         md: `Most meters have a separate socket for current. Suppose you finish a current measurement, leave the red lead in that socket, and then put the probes across the 5 V rail to check its voltage. The dial may say volts, but the lead is still wired to the shunt, so the meter is still a near-short and it's now connected across the supply.\n\nAt best the meter's fuse blows. At worst the rail collapses, the regulator overheats, or a USB port shuts down.\n\nMake it a habit: the red lead goes back to the V jack the moment a current measurement ends.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Before the first power-up of a board you built, you measure 3V3 to GND with the power off. The meter shows 0.8 Ω and the reading stays there. What do you do next?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Keep it unpowered and look for a bridge or reversed part',
+                ok: true,
+                why: `A reading near 0 Ω that doesn't climb is a short. Powering a shorted rail heats the regulator and the short itself, so you find it while the power is still off.`,
+              },
+              {
+                t: 'Power it up, since a rail is a large copper area and reads low',
+                why: `A copper plane is low resistance along its own net, but the rail and ground are separate nets. A healthy rail reads hundreds of ohms or more to ground once its capacitors have charged.`,
+              },
+              {
+                t: 'Wait a few seconds for the capacitors to charge, then power up',
+                why: `Charging shows as a reading that climbs. A reading that sits at 0.8 Ω has nothing left to charge and isn't going to change.`,
+              },
+              {
+                t: 'Power it up and measure the rail in DC volts to confirm the fault',
+                why: `The resistance reading has already told you about the fault. Applying power adds current and heat to it without giving you information you need at this point.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: before the probes touch a board',
+        md: `Set the dial and check which sockets the leads are in before a probe touches anything, never while it's on the circuit. Resistance, continuity and diode modes go on an unpowered board only, because otherwise the meter's test current and the board's supply meet in your measurement and in the pins.\n\nOn fine-pitch parts, a probe tip that slips between two pins shorts them together while the board is powered. Where you can, measure on a test point, a decoupling capacitor pad or a resistor end instead of the chip's legs, and steady your hand against the bench. For a measurement you'll repeat, solder a short wire or attach a hook clip with the power off, then switch on.\n\nFor the first power-up of a board you built, use a bench supply with a current limit set a little above what the board should draw. A short you missed then only pulls the supply into its limit, instead of heating parts until something fails.`,
       },
       `## Worked example: a rail that is "fine"
 

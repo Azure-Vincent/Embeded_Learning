@@ -6481,7 +6481,7 @@ void app_main(void)
           kind: 'code',
           choices: [
             {
-              t: 'It prints a report naming `control` every timeout, and keeps running',
+              t: 'Repeated reports naming `control`; no reset',
               ok: true,
               why: `The task stops feeding, so the watchdog expires and reports it. By default the TWDT only warns; it resets only when configured to panic.`,
             },
@@ -6522,6 +6522,57 @@ Feed from the task being watched, at a point that's reached only when its real w
       md: `**For a product, make the task watchdog reset the chip.** The default TWDT action is a warning only. That's right during development, when you can read the report, and wrong in the field, where nobody is reading.
 
 Enable the panic option so that a hung device restarts. Then make sure the restart path is safe: outputs go to a defined state at boot, and the reset reason is recorded.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Proving that the watchdog really resets the device',
+      problem: `You have enabled "Invoke panic handler on Task Watchdog timeout" with the default 5 s timeout, and \`control_task\` from the example is subscribed. Before the firmware ships, you want to see the reset happen and confirm that the device comes back in a safe state. Plan the test.`,
+      steps: [
+        {
+          ask: 'Where do you run it?',
+          md: `On a development board, with the outputs connected to LEDs or nothing rather than to the real actuators. A test that resets the chip repeatedly shouldn't be able to move anything.`,
+        },
+        {
+          ask: 'How do you make the task stop feeding on demand?',
+          md: `Add a test-only switch in a test build, for example: if a spare input pin reads low, \`read_sensor_ok()\` returns false. The task keeps running, but the feed is no longer reached, which is the fault you want to simulate.`,
+        },
+        {
+          ask: 'What should you observe, and when?',
+          md: `About 5 s after you trigger the fault, a watchdog report and a panic, then a reboot. At the next boot, \`esp_reset_reason()\` should print \`ESP_RST_TASK_WDT\`.`,
+        },
+        {
+          md: `Watch the outputs through the reset: they should go to their defined boot state, not hold their last value. Then release the fault and confirm the device returns to normal operation. Remove the test switch (or compile it out) before the production build.`,
+        },
+      ],
+      takeaway: `A watchdog you haven't seen fire is unverified. Inject the fault deliberately on harmless hardware, check the reset reason and the outputs, then remove the test hook.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'What a reset loop does to the rest of the system',
+      problem: `A fault that persists after reboot (a disconnected sensor, say) makes the panic-enabled task watchdog fire about 5 s after every boot, and booting takes about 1 s. The firmware also writes the reset reason to flash at every boot. How often does each happen, and what should change?`,
+      steps: [
+        {
+          ask: 'How many resets per hour?',
+          md: `One cycle is about \`5 + 1 = 6 s\`, so \`3600 / 6 = 600\` resets per hour.`,
+        },
+        {
+          ask: 'How many flash writes per day does that make?',
+          md: `\`600 × 24 = 14 400\` writes a day, from logging the reset reason alone. Flash wears out with repeated writes, so a device left in this state is using up its flash for nothing.`,
+        },
+        {
+          ask: 'What do you change?',
+          md: `Keep reporting the reset reason over the log or the network, but write it to flash only when it differs from the value already stored. Better still, handle the foreseeable fault in code (as in the download exercise): detect the missing sensor, report it, and run in a degraded mode instead of letting the watchdog reset the chip every few seconds.`,
+        },
+      ],
+      takeaway: `A watchdog reset turns a hang into a reboot; a persistent fault turns it into a reboot loop. Work out what each boot does (flash writes, outputs, network traffic) and multiply by the loop rate.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Turn on the resetting watchdog in stages.** Switching the task watchdog from "warn" to "panic" changes what a fielded device does when something goes wrong, so try it on a development unit first, with the fault-injection test above. Check that the outputs are safe through a reset and that nothing at boot (a flash write, a relay pulse, a burst of network traffic) becomes harmful when it repeats every few seconds. Then roll it out to a few units before all of them.`,
     },
 
     {

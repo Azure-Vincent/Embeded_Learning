@@ -1502,6 +1502,34 @@ The repository must contain the **recipe**: a Dockerfile or equivalent, pinned v
 
 So the full definition of reproducible is: the same source **and the same secrets** give the same image.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Two builds of the same commit, made in `/build/a` and `/build/b` with the same pinned container and `SOURCE_DATE_EPOCH` set, still differ. Comparing them shows each image contains its own checkout path, from an `assert` message that uses `__FILE__`. Which change makes them match?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Add `-ffile-prefix-map=$(pwd)=.`',
+              ok: true,
+              why: 'The flag rewrites the build directory prefix in `__FILE__` and in debug information, so both builds embed the same relative path.',
+            },
+            {
+              t: 'Strip the debug symbols before comparing',
+              why: 'Stripping removes symbols and debug data, but a path that `__FILE__` placed in a string is ordinary data in the image and stays.',
+            },
+            {
+              t: 'Set `SOURCE_DATE_EPOCH` to the commit time',
+              why: 'That variable fixes timestamps only, and here it is already set. A difference in paths is untouched by it.',
+            },
+            {
+              t: 'Sort the source list in the Makefile',
+              why: 'Sorting fixes the order in which files are compiled and linked. It cannot change a path that is embedded inside each object.',
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'exercise',

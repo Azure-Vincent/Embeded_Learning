@@ -249,6 +249,63 @@ With either scheme, resynchronisation is trivial and certain: the receiver waits
 
 The weakness is that the start byte *can* occur inside the payload, so a receiver that is out of step may lock onto a false start. What exposes a false start is a check value computed over the frame, which is the subject of the next lesson. When the check fails, the parser has to hunt for a start byte again.`,
       {
+        t: 'figure',
+        caption:
+          'What one lost byte does to a receiver that counts fixed 6-byte messages: from then on, every reading it decodes is built from two messages.',
+        svg: '<svg viewBox="0 0 640 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><text x="10" y="62" text-anchor="start" fill="currentColor">sent</text><text x="10" y="152" text-anchor="start" fill="currentColor">B reads</text><rect x="100" y="40" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="120" y="62" text-anchor="middle" fill="currentColor">A1</text><rect x="144" y="40" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="164" y="62" text-anchor="middle" fill="currentColor">A2</text><rect x="188" y="40" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="208" y="62" text-anchor="middle" fill="currentColor">A3</text><rect x="232" y="40" width="40" height="34" fill="none" stroke="var(--bad)" stroke-dasharray="4 3"/><text x="252" y="62" text-anchor="middle" fill="currentColor">A4</text><text x="252" y="96" text-anchor="middle" fill="currentColor">lost</text><rect x="276" y="40" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="296" y="62" text-anchor="middle" fill="currentColor">A5</text><rect x="320" y="40" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="340" y="62" text-anchor="middle" fill="currentColor">A6</text><rect x="364" y="40" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="384" y="62" text-anchor="middle" fill="currentColor">B1</text><rect x="408" y="40" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="428" y="62" text-anchor="middle" fill="currentColor">B2</text><rect x="452" y="40" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="472" y="62" text-anchor="middle" fill="currentColor">B3</text><rect x="496" y="40" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="516" y="62" text-anchor="middle" fill="currentColor">B4</text><rect x="540" y="40" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="560" y="62" text-anchor="middle" fill="currentColor">B5</text><rect x="584" y="40" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="604" y="62" text-anchor="middle" fill="currentColor">B6</text><rect x="100" y="130" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="120" y="152" text-anchor="middle" fill="currentColor">A1</text><rect x="144" y="130" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="164" y="152" text-anchor="middle" fill="currentColor">A2</text><rect x="188" y="130" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="208" y="152" text-anchor="middle" fill="currentColor">A3</text><rect x="232" y="130" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="252" y="152" text-anchor="middle" fill="currentColor">A5</text><rect x="276" y="130" width="40" height="34" fill="var(--sig1)" fill-opacity="0.2" stroke="currentColor"/><text x="296" y="152" text-anchor="middle" fill="currentColor">A6</text><rect x="320" y="130" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="340" y="152" text-anchor="middle" fill="currentColor">B1</text><rect x="364" y="130" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="384" y="152" text-anchor="middle" fill="currentColor">B2</text><rect x="408" y="130" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="428" y="152" text-anchor="middle" fill="currentColor">B3</text><rect x="452" y="130" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="472" y="152" text-anchor="middle" fill="currentColor">B4</text><rect x="496" y="130" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="516" y="152" text-anchor="middle" fill="currentColor">B5</text><rect x="540" y="130" width="40" height="34" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/><text x="560" y="152" text-anchor="middle" fill="currentColor">B6</text><rect x="584" y="130" width="40" height="34" fill="var(--sig3)" fill-opacity="0.2" stroke="currentColor"/><text x="604" y="152" text-anchor="middle" fill="currentColor">C1</text><path d="M100 172 V180 H360 V172" fill="none" stroke="currentColor"/><text x="230.0" y="200" text-anchor="middle" fill="currentColor">reading 1: mixes two messages</text><path d="M364 172 V180 H624 V172" fill="none" stroke="currentColor"/><text x="494.0" y="200" text-anchor="middle" fill="currentColor">reading 2: mixes two messages</text><text x="10" y="24" text-anchor="start" fill="currentColor">Each message is 6 bytes; one byte is lost on the wire.</text></svg>',
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Your board sends binary readings to a PC through a USB-serial adapter, which passes bytes on in bursts with variable delays. Which way of marking boundaries stops being reliable?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Time gaps between frames',
+                ok: true,
+                why: 'The adapter adds and removes pauses of its own, so the silences the receiver sees no longer match the ones the sender left.',
+              },
+              {
+                t: 'COBS with a 0x00 delimiter',
+                why: 'The delimiter is a byte value in the stream. Delaying bytes does not change their values, so the receiver still finds every boundary.',
+              },
+              {
+                t: 'A start byte followed by a length',
+                why: 'The receiver counts bytes after the start marker, and a count is not affected by how the bytes were spaced in time.',
+              },
+              {
+                t: 'Text lines ending in a newline',
+                why: 'A newline is still a newline however late it arrives. The cost of this choice is converting binary data to text, not lost boundaries.',
+              },
+            ],
+          },
+          {
+            q: 'A SLIP sender has the data bytes `41 C0 DB`. Which bytes go on the wire, including the END byte?',
+            kind: 'code',
+            choices: [
+              {
+                t: '41 DB DC DB DD C0',
+                ok: true,
+                why: 'Each 0xC0 in the data becomes DB DC and each 0xDB becomes DB DD, so the only C0 left on the wire is the END byte that closes the frame.',
+              },
+              {
+                t: '41 C0 DB C0',
+                why: 'The data byte 0xC0 goes out unchanged here, so the receiver would end the frame after the first data byte.',
+              },
+              {
+                t: '41 DB DC DB C0',
+                why: 'The 0xDB in the data has been left as it is. A receiver treats a bare DB as the start of an escape pair, so it misreads what follows.',
+              },
+              {
+                t: '41 DB DD DB DC C0',
+                why: "The two escape pairs are in the wrong order. Decoding this gives 41 DB C0, with the two data bytes in each other's places.",
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'ascii',
         caption:
           'COBS worked on two examples. Read each code byte as "the next zero (or the end) is this many bytes ahead".',
@@ -287,6 +344,32 @@ encoded:  02 11 01 01 01  00`,
           },
         ],
       },
+      {
+        t: 'worked',
+        title: 'COBS-encoding a packet that ends in a zero',
+        problem:
+          'Encode the 6-byte packet `45 2A 00 00 17 00` with COBS and add the frame delimiter, then decode your result to check it. This case differs from the figure above in two ways: two zeros in a row, and a zero as the very last data byte.',
+        steps: [
+          {
+            ask: 'How do you split the packet before choosing any code bytes?',
+            md: 'Treat every 0x00 as the end of a run, and the end of the packet as one more run end. The runs are `45 2A` (ended by the first zero), an empty run (ended by the second zero), `17` (ended by the third zero), and an empty run at the end of the packet.',
+          },
+          {
+            ask: 'What code byte does each run get?',
+            md: "A run's code is its length plus one. `45 2A` gets 0x03, the empty run gets 0x01, `17` gets 0x02, and the empty final run gets 0x01.",
+          },
+          {
+            ask: 'What goes on the wire?',
+            md: 'Each code is followed by its run: `03 45 2A 01 02 17 01`, then the delimiter `00`. That is 8 bytes on the wire for 6 bytes of data, and the only zero is the delimiter.',
+          },
+          {
+            ask: 'How do you confirm that it decodes back to the original?',
+            md: '03: copy `45 2A`, then write a zero because more codes follow. 01: copy nothing, write a zero. 02: copy `17`, write a zero. 01: this is the last code, so it copies nothing and adds no zero. You get `45 2A 00 00 17 00`, the original 6 bytes. Passing the packet through `cobs_encode` and `cobs_decode` above gives the same bytes.',
+          },
+        ],
+        takeaway:
+          'The frame is `03 45 2A 01 02 17 01 00`. Split at the zeros, give each run the code "length plus one", and remember that the end of the packet closes a run too. Decoding by hand like this is how you check an encoder before you trust it on a link.',
+      },
       `## What goes inside a frame
 Marking the boundaries is half of the design. The other half is deciding what the frame carries besides the data. Here is a typical binary frame, the kind you'll design in Lab B:`,
       {
@@ -324,6 +407,30 @@ The shifts work on the value, whatever order the CPU stores it in, so that code 
         name: 'endianness',
         props: { value: 0x12345678 },
         caption: 'Look at the same 32-bit value laid out in both byte orders, then do the network-order task.',
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A sender puts 500 (0x01F4) on the wire in network order. The receiver decodes it with `v = (uint16_t)(buf[0] | (buf[1] << 8));`. What value does the receiver get?',
+            kind: 'code',
+            choices: [
+              {
+                t: '0xF401',
+                ok: true,
+                why: 'The bytes arrive as 01 F4, and this line treats the first byte as the low one, so 0xF4 ends up in the high byte. The reading is 62465 instead of 500.',
+              },
+              {
+                t: '0x01F4',
+                why: 'Getting 0x01F4 back needs the first byte shifted up by 8. This line shifts the second byte instead.',
+              },
+              {
+                t: '0x00F4',
+                why: 'Both bytes are ORed into the result and neither is discarded, so the value cannot be a single byte.',
+              },
+            ],
+          },
+        ],
       },
       `### TLV: fields that describe themselves
 A fixed layout like the one above is awkward when you expect messages to gain new optional fields over time. For that case, encode each field as **type, length, value** (TLV): a tag byte, a length byte, then the data.
@@ -379,6 +486,57 @@ When the parser detects an error (a bad length, a bad check or a timeout), it ha
 Even with these rules, a start marker plus length has a limit. A false SOF inside a payload can make the parser consume the beginning of the next real frame while it finds out. It will lose a frame or two and then recover. Protocols that can't afford that use byte stuffing, where a delimiter is never ambiguous.
 
 In the exercise below you'll build a parser of this kind. Its frame format is deliberately small: SOF 0x7E, a LEN byte (1 to 8), LEN payload bytes, and a check byte equal to the sum of LEN and all payload bytes modulo 256.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'The parser described above receives `7E 03 41 42`, then 50 ms of silence (the sender reset), then a good frame `7E 02 6F 6B DC`. It has no silence reset. What does it print?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`BAD`',
+                ok: true,
+                why: 'It is still waiting for a third payload byte, so it takes 7E as that byte and 02 as the check. 03 + 41 + 42 + 7E = 0x104, which keeps 0x04, so it prints BAD. It then hunts past 6F 6B DC without finding a 7E, and the good frame is lost.',
+              },
+              {
+                t: '`BAD`, then `[ok]`',
+                why: "After the failed check the parser hunts for 0x7E, but the second frame's 7E has already been used up as a payload byte.",
+              },
+              {
+                t: '`[ok]`',
+                why: 'The parser has no way to know the first frame was abandoned. Without a silence reset it is still in the payload state when the second frame starts.',
+              },
+              {
+                t: '`LEN`',
+                why: 'The length byte 03 is in range, so the length test passes. The damage only shows up later, at the check.',
+              },
+            ],
+          },
+          {
+            q: "A TLV parser has read a field's tag (0x09, which it does not know) and its length byte (7). Only 5 bytes of the message remain. What should it do?",
+            kind: 'security',
+            choices: [
+              {
+                t: 'Reject the whole message',
+                ok: true,
+                why: 'The field claims more bytes than exist. Skipping it would move the read position 2 bytes past the end of the message, so a length that does not fit makes the message malformed, whatever the tag.',
+              },
+              {
+                t: 'Skip 7 bytes and read the next tag',
+                why: 'Skipping an unknown field is right when its length fits. Here it would read beyond the data that was received.',
+              },
+              {
+                t: 'Treat tag 0x09 as the end of the message',
+                why: 'An unknown tag carries no meaning for this parser. Guessing that it marks the end would silently drop any fields that follow in valid messages.',
+              },
+              {
+                t: "Take the 5 bytes as the field's value",
+                why: 'Accepting a shorter value than the length claims means the parser and the sender now disagree about where each field starts.',
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'widget',
         name: 'c-lab',
@@ -588,6 +746,38 @@ The fixes are the rules from this lesson:
 
 Each rule costs a few lines of code.`,
       {
+        t: 'worked',
+        title: 'Setting the limits for the update protocol',
+        problem:
+          'Take the firmware update protocol from the case above: SOF (1 byte), a 16-bit length, a payload of at most 1024 bytes, and a CRC-32 (4 bytes), at 115200 baud, 8N1. Work out the length limit, the time of the longest legal frame, an inter-byte timeout and a retry budget. The 1 ms timeout, the 200 ms reply allowance and the 3 retries are illustrative choices, not values from a standard.',
+        steps: [
+          {
+            ask: 'Which length values must the parser refuse, and when?',
+            md: 'Any LEN above 1024 is refused **as soon as the second length byte arrives**, before a single payload byte is stored. That one comparison removes the 64 kB wait from the case above.',
+          },
+          {
+            ask: 'How long does the longest legal frame take on the wire?',
+            md: "1 + 2 + 1024 + 4 = 1031 bytes. At 10 bits per byte that is 10 310 bits, and 10 310 / 115 200 = **89.5 ms**. A sender that waits for an acknowledgement must allow at least this, plus the receiver's processing time.",
+          },
+          {
+            ask: 'How long should the receiver tolerate silence between two bytes of one frame?',
+            md: 'One byte takes 10 / 115 200 s = **86.8 µs**. The timeout must exceed that by a healthy factor, so that a slightly late byte is not mistaken for an abandoned frame. 1 ms is about 11.5 byte times. If a USB adapter or an operating system sits in the path, measure the gaps it really produces before you settle on the value.',
+          },
+          {
+            ask: 'At worst, how long does a failing block take before the sender reports it?',
+            md: 'With 200 ms allowed for each reply and 3 retries after the first attempt, the sender spends at most 4 × (89.5 ms + 200 ms) = **1158 ms** on one block and then sends an abort. The update fails with a message after about a second, instead of hanging until someone cuts the power.',
+          },
+        ],
+        takeaway:
+          'Refuse LEN > 1024 on arrival, reset after 1 ms of silence, and abort after about 1.16 s. Every limit follows from the frame format and the bit rate, so you can derive the same set for any protocol you design.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: changing an update protocol',
+        md: "A bug in the parser of a field-update protocol can leave a device unable to receive the fix for that bug. Test a new parser on a development unit first, and feed it the bad cases from this lesson (oversized lengths, wrong checks, frames cut off halfway) before any good frame. Keep a known-good image and a way to load it that does not depend on the new parser. Use the version field so that old and new firmware recognise each other's frames, and roll the change out to a few devices before the rest.",
+      },
+      {
         t: 'refs',
         items: [
           {
@@ -745,6 +935,34 @@ A mismatch proves the frame is damaged. A match does **not** prove it is intact:
 
 Let's work the additive checksum for the frame content \`03 A1 B2 C3\`. The sum is 0x03 + 0xA1 + 0xB2 + 0xC3 = 0x219. Keeping the low 8 bits drops the leading 2, so the checksum is **0x19**.`,
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A two-byte message `A5 3C` is protected by an XOR check byte. Which received version would the receiver accept as undamaged?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`A4 3D`',
+                ok: true,
+                why: 'Bit 0 has flipped in both bytes. The two flips sit in the same bit position, so they cancel in the XOR and the check byte still matches.',
+              },
+              {
+                t: '`A4 3C`',
+                why: 'Only one bit has changed, and an XOR check catches every single-bit error.',
+              },
+              {
+                t: '`A4 3E`',
+                why: 'The two flips are in different bit positions (bit 0 and bit 1), so each one shows up in the XOR.',
+              },
+              {
+                t: '`25 3C`',
+                why: 'This is one flipped bit (bit 7 of the first byte), and it changes the XOR in that position.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'predict',
         q: 'A message protected by an 8-bit additive checksum arrives with two of its bytes swapped: `12 34 56` became `34 12 56`. Does the receiver notice?',
         choices: [
@@ -829,6 +1047,40 @@ Step 2 is the paper method in another form. A top bit of 1 is the "leading bit i
 
 After the eighth step the register holds the answer: the CRC-8 of 0x80 is 0x89.`,
       {
+        t: 'figure',
+        caption:
+          'The CRC-8 (0x07) register as hardware: each step shifts every bit one place left, and the bit that falls out of b7 is fed back through XOR gates into b2, b1 and b0. In software the message byte is XORed into the register before its eight steps.',
+        svg: '<svg viewBox="0 0 720 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><rect x="60" y="60" width="50" height="50" fill="var(--surface)" stroke="currentColor"/><text x="85" y="90" text-anchor="middle" fill="currentColor">b7</text><path d="M140 85 H114" stroke="currentColor"/><path d="M110 85 l6 -4 v8 z" fill="currentColor"/><rect x="140" y="60" width="50" height="50" fill="var(--surface)" stroke="currentColor"/><text x="165" y="90" text-anchor="middle" fill="currentColor">b6</text><path d="M220 85 H194" stroke="currentColor"/><path d="M190 85 l6 -4 v8 z" fill="currentColor"/><rect x="220" y="60" width="50" height="50" fill="var(--surface)" stroke="currentColor"/><text x="245" y="90" text-anchor="middle" fill="currentColor">b5</text><path d="M300 85 H274" stroke="currentColor"/><path d="M270 85 l6 -4 v8 z" fill="currentColor"/><rect x="300" y="60" width="50" height="50" fill="var(--surface)" stroke="currentColor"/><text x="325" y="90" text-anchor="middle" fill="currentColor">b4</text><path d="M380 85 H354" stroke="currentColor"/><path d="M350 85 l6 -4 v8 z" fill="currentColor"/><rect x="380" y="60" width="50" height="50" fill="var(--surface)" stroke="currentColor"/><text x="405" y="90" text-anchor="middle" fill="currentColor">b3</text><path d="M460 85 H434" stroke="currentColor"/><path d="M430 85 l6 -4 v8 z" fill="currentColor"/><rect x="460" y="60" width="50" height="50" fill="var(--surface)" stroke="currentColor"/><text x="485" y="90" text-anchor="middle" fill="currentColor">b2</text><circle cx="525" cy="85" r="9" fill="none" stroke="currentColor"/><path d="M516 85 H534 M525 76 V94" stroke="currentColor"/><path d="M540 85 H534" stroke="currentColor"/><path d="M516 85 H514" stroke="currentColor"/><path d="M510 85 l6 -4 v8 z" fill="currentColor"/><path d="M525 160 V94" stroke="var(--copper)" stroke-width="2"/><rect x="540" y="60" width="50" height="50" fill="var(--surface)" stroke="currentColor"/><text x="565" y="90" text-anchor="middle" fill="currentColor">b1</text><circle cx="605" cy="85" r="9" fill="none" stroke="currentColor"/><path d="M596 85 H614 M605 76 V94" stroke="currentColor"/><path d="M620 85 H614" stroke="currentColor"/><path d="M596 85 H594" stroke="currentColor"/><path d="M590 85 l6 -4 v8 z" fill="currentColor"/><path d="M605 160 V94" stroke="var(--copper)" stroke-width="2"/><rect x="620" y="60" width="50" height="50" fill="var(--surface)" stroke="currentColor"/><text x="645" y="90" text-anchor="middle" fill="currentColor">b0</text><path d="M60 85 H30 V160 H695 V85 H676" fill="none" stroke="var(--copper)" stroke-width="2"/><path d="M670 85 l7 -4 v8 z" fill="var(--copper)"/><text x="30" y="50" text-anchor="start" fill="currentColor">bit out</text><text x="380" y="32" text-anchor="middle" fill="currentColor">each step: shift left one place</text><text x="380" y="188" text-anchor="middle" fill="currentColor">feedback: when the bit shifted out is 1, XOR 0x07 into b2, b1, b0</text></svg>',
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Using the same generator `1011` as the long division above, what is the 3-bit CRC of the message `1001`?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '110',
+                ok: true,
+                why: 'Append three zeros to get 1001000. XOR 1011 under the leading 1 to get 0010000, then under the next 1 to get 0000110. The remainder is the last three bits.',
+              },
+              {
+                t: '011',
+                why: 'This has the right bits in reverse order. The remainder is read left to right, in the same order as the message.',
+              },
+              {
+                t: '000',
+                why: 'A zero remainder would mean 1011 divides 1001000 exactly, but the first XOR leaves a 1 that still has to be divided.',
+              },
+              {
+                t: '111',
+                why: 'That is the remainder for the message 110101 in the worked division. A different message gives a different remainder.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'exercise',
         prompt:
           'Compute by hand the CRC-8 (generator 0x07, register starts at 0x00, no reflection, no final XOR) of the single byte **0xC2**. Answer in hex.',
@@ -845,6 +1097,32 @@ After the eighth step the register holds the answer: the CRC-8 of 0x80 is 0x89.`
           nudge:
             'Check the first two steps: both have the top bit set, so both XOR with 0x07 after shifting. After that the register is 0x01.',
         },
+      },
+      {
+        t: 'worked',
+        title: 'CRC-8 of two bytes: carrying the register forward',
+        problem:
+          'Compute the CRC-8 (generator 0x07, register starting at 0x00, no reflection, no final XOR) of the two-byte message `12 34`. The table above handled one byte. Here you see what happens to the register between bytes.',
+        steps: [
+          {
+            ask: 'What is in the register after loading the first byte?',
+            md: 'The register starts at 0x00, so 0x00 XOR 0x12 = **0x12**.',
+          },
+          {
+            ask: 'Run the eight steps for the first byte. Which of them XOR in 0x07?',
+            md: 'Only the steps where the top bit is 1 before the shift. 0x12 → 0x24 → 0x48 → 0x90 are plain shifts. 0x90 has its top bit set, so step 4 gives 0x20 XOR 0x07 = 0x27. Then 0x4E, then 0x9C, then step 7 gives 0x38 XOR 0x07 = 0x3F, and step 8 gives 0x7E. After the first byte the register holds **0x7E**.',
+          },
+          {
+            ask: 'How does the second byte enter?',
+            md: 'XOR it into the register you have, without resetting it: 0x7E XOR 0x34 = **0x4A**. The register holds the remainder of the division so far, and the new byte continues that division.',
+          },
+          {
+            ask: 'Run the eight steps for 0x4A.',
+            md: '0x4A → 0x94 → 0x2F (0x28 XOR 0x07) → 0x5E → 0xBC → 0x7F (0x78 XOR 0x07) → 0xFE → 0xFB (0xFC XOR 0x07) → 0xF1 (0xF6 XOR 0x07). The CRC is **0xF1**.',
+          },
+        ],
+        takeaway:
+          'The CRC-8 of `12 34` is 0xF1, and the `crc8` function below gives the same value. The register is never reset between bytes, which is how the CRC of a frame comes to depend on every byte and on its position.',
       },
       {
         t: 'widget',
@@ -905,6 +1183,34 @@ When you write a protocol document yourself, give all six parameters **and** the
           {
             lines: '93-98',
             md: 'This is the byte-swap experiment from the prediction above. The two sums come out equal and the two CRCs differ.',
+          },
+        ],
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Your CRC-16 routine is the reflected 0x8005 loop with the register starting at 0x0000, and it returns 0xBB3D for `123456789`. The device you talk to uses CRC-16/MODBUS. What do you change?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'The initial value, to 0xFFFF',
+                ok: true,
+                why: 'The two CRCs share width, polynomial, reflection and final XOR. Only the starting value differs, and 0xBB3D is the ARC check value.',
+              },
+              {
+                t: 'The polynomial, to 0x1021',
+                why: 'A different polynomial gives a different CRC altogether. The MODBUS row in the table keeps 0x8005.',
+              },
+              {
+                t: 'Reflection, so bytes go in MSB first',
+                why: 'MODBUS is reflected, like ARC. Turning reflection off moves you further away from it.',
+              },
+              {
+                t: 'The final XOR, to 0xFFFF',
+                why: 'Neither of these CRCs XORs the result at the end, so adding one gives a value that matches neither.',
+              },
+            ],
           },
         ],
       },
@@ -1031,6 +1337,36 @@ int main(void)
         },
       },
       {
+        t: 'worked',
+        title: 'Computing and placing a CRC-16 in a frame',
+        problem:
+          'Build the complete frame for the layout in the framing lesson (SOF, VER, TYPE, SEQ, LEN, payload, then the CRC-16 high byte and low byte) with SOF 0x7E, VER 0x01, TYPE 0x10, SEQ 0x05 and a 2-byte payload carrying the value 500 in network order. The protocol document says the CRC is CRC-16/CCITT-FALSE over every byte after SOF.',
+        steps: [
+          {
+            ask: 'Before computing anything, how do you know your CRC function is the right one?',
+            md: "Run it on the ASCII string `123456789` and compare with the check value in the table: CRC-16/CCITT-FALSE must give **0x29B1**. If it doesn't, nothing you compute after this can be trusted.",
+          },
+          {
+            ask: 'Which bytes go into the CRC?',
+            md: '500 = 0x01F4, sent as `01 F4`, so LEN = 0x02. Everything after SOF is covered: `01 10 05 02 01 F4`, six bytes. The SOF byte 0x7E is left out.',
+          },
+          {
+            ask: 'What is the CRC, and in which order do its bytes go?',
+            md: 'Running the function over those six bytes gives **0x0165**. The layout puts the high byte first, so the frame ends `01 65`.',
+          },
+          {
+            ask: 'What does the complete frame look like?',
+            md: '`7E 01 10 05 02 01 F4 01 65`: 9 bytes, which is 90 bits in 8N1, or 0.78 ms at 115200 baud.',
+          },
+          {
+            ask: 'How can the receiver check it?',
+            md: 'It recomputes the CRC over the six covered bytes and compares the result with `01 65`. For this CRC (not reflected, no final XOR) there is also a shortcut: run the CRC over the covered bytes **and** the two CRC bytes, high byte first, and an intact frame gives **0x0000**.',
+          },
+        ],
+        takeaway:
+          'The frame is `7E 01 10 05 02 01 F4 01 65`. The order of work carries over to any CRC: prove the function against its check value, settle coverage and byte order, and only then compute.',
+      },
+      {
         t: 'callout',
         kind: 'decision',
         title: 'Which check for which job?',
@@ -1046,6 +1382,12 @@ A CRC's guarantees hold only up to a maximum message length, and that length dep
         kind: 'mistake',
         title: 'A CRC that covers the wrong bytes',
         md: "When two CRC implementations fail to interoperate, the cause is usually outside the algorithm. One side includes the start byte and the other doesn't. One covers the length field and the other covers only the payload. One sends the CRC high byte first and the other sends the low byte first. Coverage also decides what the CRC protects: if it doesn't cover the length and type fields, a corrupted header passes unnoticed. Cover everything after the start marker, and write the range and the byte order down.",
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: checking an image before you write flash',
+        md: 'Where a CRC guards a firmware image, the order of operations decides whether a bad download costs you a retry or a device that no longer boots. Receive the whole image into a separate area, check its CRC over the exact covered range, and only then erase or replace the running image. Keep the previous known-good image until the new one has booted. If you change the CRC parameters of a deployed protocol, prove the new function against its check value on a host first, and change the version field so that devices with old firmware reject the new frames cleanly. As the end of this lesson explains, a CRC protects against accidents only.',
       },
       `## What a CRC does not protect against
 A CRC detects **accidental** damage. It offers no protection against anyone who changes a message on purpose.
@@ -1265,11 +1607,45 @@ Most small systems have exactly one I2C controller, and none of this is exercise
           'To find the winner, compare the address bytes most significant bit first. The first position where they differ decides it, and the 0 wins. B continues its read undisturbed. A reports arbitration lost to its driver, waits for the STOP, and tries again.',
       },
       {
+        t: 'figure',
+        caption:
+          'The two addresses from the prediction on the wired-AND SDA line. At bit 6, A releases the line to send a 1, reads the 0 that B drives, and withdraws. Levels are drawn as ideal logic levels, and the clock is not shown.',
+        svg: '<svg viewBox="0 0 640 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><text x="182.0" y="30" text-anchor="middle" fill="currentColor">bit 1</text><path d="M150 40 V200" stroke="var(--line)"/><text x="246.0" y="30" text-anchor="middle" fill="currentColor">bit 2</text><path d="M214 40 V200" stroke="var(--line)"/><text x="310.0" y="30" text-anchor="middle" fill="currentColor">bit 3</text><path d="M278 40 V200" stroke="var(--line)"/><text x="374.0" y="30" text-anchor="middle" fill="currentColor">bit 4</text><path d="M342 40 V200" stroke="var(--line)"/><text x="438.0" y="30" text-anchor="middle" fill="currentColor">bit 5</text><path d="M406 40 V200" stroke="var(--line)"/><text x="502.0" y="30" text-anchor="middle" fill="currentColor">bit 6</text><path d="M470 40 V200" stroke="var(--line)"/><text x="566.0" y="30" text-anchor="middle" fill="currentColor">bit 7</text><path d="M534 40 V200" stroke="var(--line)"/><path d="M598 40 V200" stroke="var(--line)"/><path d="M150 48H214V72H278V48H342V72H406V72H470V48H534" fill="none" stroke="var(--sig1)" stroke-width="2"/><text x="10" y="65" text-anchor="start" fill="currentColor">A sends 0x52</text><path d="M150 98H214V122H278V98H342V122H406V122H470V122H534V122H598" fill="none" stroke="var(--sig2)" stroke-width="2"/><text x="10" y="115" text-anchor="start" fill="currentColor">B sends 0x50</text><path d="M150 148H214V172H278V148H342V172H406V172H470V172H534V172H598" fill="none" stroke="currentColor" stroke-width="2"/><text x="10" y="165" text-anchor="start" fill="currentColor">SDA on the bus</text><path d="M534 48 H598" fill="none" stroke="var(--sig1)" stroke-width="2" stroke-dasharray="5 4"/><rect x="470" y="40" width="64" height="160" fill="var(--warn)" fill-opacity="0.15"/><text x="502.0" y="224" text-anchor="middle" fill="currentColor">A sent 1, read 0: A stops</text><text x="572.0" y="250" text-anchor="middle" fill="currentColor">A released (dashed)</text></svg>',
+      },
+      {
         t: 'widget',
         name: 'can-arbitration',
         props: { challenge: 'predict-winner' },
         caption:
           'This is the same wired-AND contest, with CAN identifiers. Do the task first: write the three identifiers in binary and name the winner before you answer. Then switch to the Explore tab and try two nodes whose identifiers differ only in the last bit, and after that two identical identifiers.',
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Two I2C controllers drive SCL together. On its own, A would hold SCL low for 1.5 µs and high for 1.0 µs; B would hold it low for 1.3 µs and high for 1.2 µs. What clock period does the bus get?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '2.5 µs',
+                ok: true,
+                why: 'The line stays low until both release it, so the longer low (1.5 µs) sets the low time. It goes low again as soon as either pulls it down, so the shorter high (1.0 µs) sets the high time.',
+              },
+              {
+                t: '2.7 µs',
+                why: "That pairs A's low with B's high. The high period ends as soon as the first controller pulls SCL low again, so the longer high never completes.",
+              },
+              {
+                t: '2.3 µs',
+                why: "That pairs B's low with A's high, but SCL cannot rise while A is still holding it low.",
+              },
+              {
+                t: '2.4 µs',
+                why: 'The two clocks are not averaged. A wired-AND line follows whichever controller is holding it low.',
+              },
+            ],
+          },
+        ],
       },
       `## Family 3: when the wire cannot arbitrate (RS-485)
 Bitwise arbitration needed a bus where one state can be overridden. RS-485 doesn't have one: its driver actively drives both states. If two drivers are enabled at once they fight, the bus carries an undefined level, and neither can reliably tell from reading back that it lost.
@@ -1287,6 +1663,34 @@ Whichever scheme you use, the half-duplex line imposes its own timing rules:
 - **Driver enable.** A node enables its driver just before its start bit, and must disable it right after the **last stop bit has left the pin**. That moment is one or more byte times later than the moment the last byte was written to the UART. If you release too early you cut off the frame, and if you release too late you collide with the reply. Use the UART's "transmission complete" event, or its hardware RS-485 mode if it has one (the ESP-IDF UART driver has such a mode).
 - **Turnaround time.** After receiving a request, a responder waits a defined minimum before enabling its driver. That gives the requester time to release the bus.
 - **Idle biasing.** With all drivers disabled, the pair floats. A pair of bias resistors (or fail-safe receivers) holds it in the idle state so that receivers don't see noise as start bits.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "On a polled RS-485 bus, node 7's firmware hangs while its driver is enabled. What does the controller see?",
+            kind: 'arch',
+            choices: [
+              {
+                t: 'The whole bus stops working',
+                ok: true,
+                why: 'An enabled driver keeps driving the pair even while its firmware is stuck, so every request and every reply has to fight it, and nothing gets through reliably.',
+              },
+              {
+                t: 'Only node 7 stops replying',
+                why: 'That would hold if a hung node went quiet. An enabled driver keeps driving the shared pair whether its firmware runs or not.',
+              },
+              {
+                t: 'Replies get through after a retry',
+                why: 'Retrying does not help while the faulty driver stays enabled. The contention lasts as long as the hang does.',
+              },
+              {
+                t: 'The bias resistors keep the bus idle',
+                why: 'Bias resistors only set the level when no driver is enabled. An active driver overrides them.',
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'exercise',
         prompt:
@@ -1322,6 +1726,38 @@ A bus's nominal bit rate isn't its true throughput. Arbitration and framing over
         md: 'The "transmit register empty" flag rises when the last byte moves into the shift register. That is a full byte time before its stop bit ends. If your firmware drops driver-enable on that flag, it chops off the last byte, and the receiver sees a frame with a damaged final byte or CRC, every time. The typical symptom is "CRC errors on every frame, but a capture at the sender\'s UART pin looks perfect". Wait for transmission *complete* instead.',
       },
       {
+        t: 'worked',
+        title: 'Timing driver-enable on a 9600-baud RS-485 link',
+        problem:
+          'A Modbus RTU controller sends an 8-byte request at 9600 baud, 8N1, over RS-485. Its firmware can take up to 0.5 ms to react to an interrupt (an illustrative figure: measure your own). Work out when it releases the driver, and whether the 3.5-character silent gap from the framing lesson gives the responder enough margin.',
+        steps: [
+          {
+            ask: 'How long does one byte take, and the whole request?',
+            md: '10 bits / 9600 bit/s = **1.042 ms** per byte. The request takes 8 × 1.042 ms = **8.33 ms**.',
+          },
+          {
+            ask: 'What goes wrong if the driver is released on "transmit register empty"?',
+            md: 'That flag rises when the last byte moves into the shift register, a full byte time before its stop bit ends. Releasing there cuts off about 1.04 ms of signal, which is the entire last byte, so the responder sees a CRC failure on every frame.',
+          },
+          {
+            ask: 'If it waits for "transmission complete" instead, when is the driver actually off?',
+            md: 'The flag rises as the last stop bit ends, 8.33 ms after the request started. With up to 0.5 ms of reaction time, the driver is off somewhere between **8.33 ms and 8.83 ms**.',
+          },
+          {
+            ask: "Does the responder's gap leave enough margin?",
+            md: '3.5 characters = 3.5 × 1.042 ms = **3.65 ms**. A responder that waits at least that long after the last byte starts driving no earlier than 8.33 + 3.65 = 11.98 ms. That is 3.15 ms after the latest moment the controller lets go, so the two drivers never overlap.',
+          },
+        ],
+        takeaway:
+          "Release on transmission complete, and check that your worst-case release is earlier than the responder's turnaround. At 9600 baud the margin here is 3.15 ms. The gap shrinks with the byte time when you raise the baud rate, but your interrupt latency does not, so recheck the margin every time you change the rate.",
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: adding a node to a live RS-485 bus',
+        md: 'One node with its driver stuck on takes every node on the pair down with it. Before you connect a new or reflashed node to a working bus, check on the bench that its driver stays disabled from power-on through reset and boot, when the pin that controls it may not be configured yet (an external resistor that holds the driver disabled covers that window). Connect one node at a time and watch the bus for a few polling cycles before you add the next. Make sure you can disconnect the node quickly, so that a mistake costs a few polls and not a production outage.',
+      },
+      {
         t: 'callout',
         kind: 'decision',
         title: 'Matching arbitration to the system',
@@ -1339,6 +1775,12 @@ That gives you collision *detection* per byte. It isn't CAN's lossless arbitrati
 Now add rules on top. On a mismatch, stop, wait a random time (longer for the lower-priority node), and retry. Protect frames with a CRC, and acknowledge them.
 
 These are the elements CAN is built from, and here we've derived them from the properties of the wire. The spoiled frame is the reason CAN does the comparison per bit instead.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: joining two outputs on one wire',
+        md: "Two push-pull outputs driving opposite levels form a low-resistance path from supply to ground through both output stages, and the current can exceed what either pin is rated for. Configure both pins as open-drain, and confirm it in the firmware of both boards, before you connect the wire. Fit the pull-up, power the boards and measure the idle level (it should sit at the pull-up rail) before you send any data. Check the pin current limits in each datasheet's absolute maximum ratings rather than assuming a brief short is harmless.",
+      },
     ],
     quiz: [
       {
@@ -1510,6 +1952,66 @@ Then compare logic families. A 5 V signal into a 3.3 V pin, or RS-232 anywhere n
         title: 'Why bottom-up, when the bug is usually in the software?',
         md: "Because the rungs don't cost the same. Rungs 1 to 3 take two minutes with a multimeter, and they eliminate the faults that make every higher-level observation misleading. If you skip them and the answer turns out to be a loose ground wire, that costs you hours. If it turns out not to be, skipping them cost you nothing, but you couldn't have known that in advance.",
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'With an I2C bus idle, a multimeter reads 3.3 V on SDA and 0.1 V on SCL. What do you look into before decoding anything?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'What holds SCL low',
+                ok: true,
+                why: 'An idle I2C line should sit at the pull-up rail. 0.1 V means a missing pull-up, a short or a device driving SCL low, and no higher rung can work until that is fixed.',
+              },
+              {
+                t: 'The form of the target address',
+                why: 'Addressing is rung 5. With a clock line that cannot rise, no address byte reaches any target.',
+              },
+              {
+                t: 'Whether the clock is too fast',
+                why: 'Clock speed matters when edges are slow, but this line never leaves 0 V. That is a level or wiring fault.',
+              },
+              {
+                t: 'Whether SDA and SCL are swapped',
+                why: 'Swapped wires would still leave both lines idling at the pull-up rail, so a swap cannot explain a line at 0.1 V.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'A 5 V sensor on a 3.3 V UART: rung 2 before you connect',
+        problem:
+          "A sensor module runs from 5 V, and you want to wire its TX to a 3.3 V MCU's RX at 115200 baud. Before connecting anything, you measure the sensor's TX at 5.0 V while idle. Check the level, size a resistive divider for this one-way line, and check that the divider is fast enough. The 20 pF of pin and wire capacitance is an illustrative figure.",
+        steps: [
+          {
+            ask: 'What does the 5.0 V reading tell you?',
+            md: 'It is a 5 V signal heading for a 3.3 V pin, which is the rung 2 fault this lesson says to fix before anything else. Leave it unconnected until the level is converted.',
+          },
+          {
+            ask: 'Which divider brings 5 V below the 3.3 V rail?',
+            md: "With 10 kΩ in series and 18 kΩ to ground, a high becomes 5.0 V × 18 / (10 + 18) = **3.21 V**, and a low stays at 0 V. Check that 3.21 V is above the MCU's VIH in its datasheet.",
+          },
+          {
+            ask: 'Is the divider fast enough for 115200 baud?',
+            md: 'The pin sees the two resistors in parallel: 10 kΩ × 18 kΩ / 28 kΩ = **6.43 kΩ**. With 20 pF the time constant is 6.43 kΩ × 20 pF = **129 ns**. A bit at 115200 baud lasts **8.68 µs**, about 67 times longer, so the edges settle well inside each bit.',
+          },
+          {
+            ask: 'Does the other direction need anything?',
+            md: "The MCU's TX gives the sensor's RX at most 3.3 V. Whether that counts as a high depends on the sensor's VIH, so look it up. A divider cannot raise a level, so if 3.3 V is too low you need a level shifter for that direction.",
+          },
+        ],
+        takeaway:
+          'A 10 kΩ / 18 kΩ divider gives 3.21 V with a 129 ns time constant. The habit carries over: measure the idle level first, convert before connecting, and ask the level question separately for each direction.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: measuring before you connect',
+        md: "The lower rungs are measured with the boards as they are, before you add a connection. Measure a signal's idle level with a multimeter before you wire it to another board or to an analyser input: a 5 V or RS-232 line on a 3.3 V pin can damage it. Connect grounds first and disconnect them last. Don't drive signals into a board that is unpowered, since, as rung 1 notes, it can be partly powered through its protection diodes. Clip an oscilloscope's ground lead only to the circuit's ground, because on mains-earthed equipment that clip is tied to earth.",
+      },
       `## Symptoms and what they point to
 The ladder tells you the order to check in. Often the symptom itself also suggests which rung is most likely at fault. This table lists common symptoms, the layer (rung number) each usually points to, and what to suspect first.
 
@@ -1541,6 +2043,34 @@ You separate these causes with experiments, one for each:
 - Separate or re-route the wires, pairing each signal with a ground. If that helps, it was crosstalk.
 - Power the noisy load from a separate supply. If that helps, it was shared-ground noise.
 - Look at the analog waveform with an oscilloscope, because a logic analyser has already thrown that information away.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An intermittent UART fault: lowering the baud rate changes nothing, re-routing the wires changes nothing, and powering the motor from its own supply makes the errors stop. What was the mechanism?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Shared-ground noise',
+                ok: true,
+                why: "The experiment that worked took the motor's current out of the signal's ground return, so the moving ground reference was the cause.",
+              },
+              {
+                t: 'Slow or ringing edges',
+                why: 'Edge problems get better at a lower bit rate, and lowering the rate made no difference here.',
+              },
+              {
+                t: 'Crosstalk between wires',
+                why: 'Coupling between neighbouring wires is reduced by re-routing them, and that experiment made no difference.',
+              },
+              {
+                t: 'A small baud-rate mismatch',
+                why: 'A rate error has nothing to do with how the motor is powered, so the supply change would not have cured it.',
+              },
+            ],
+          },
+        ],
+      },
       `## The method applied: three worked diagnoses
 The table tells you where to look first. It doesn't tell you the cause. Only a **measurement** does that.
 
@@ -1583,6 +2113,38 @@ Notice which tool found this. A multimeter passed this rung, and a logic analyse
 The cause: the firmware toggles a GPIO that isn't the one routed to the chip's CS pin. The chip was never selected, so it never drove MISO, and the pull-up supplied the 0xFF. Changing the SPI mode (rung 4) or the command (rung 6) could never have helped. The evidence was one line that didn't move.
 
 In all three cases the diagnosis is a sentence of the form "*this measurement* shows *this rung* is wrong". If you can't say that sentence yet, you're still guessing. Go back down the ladder and measure.`,
+      {
+        t: 'figure',
+        caption:
+          'An open-drain line rising through its pull-up. The rise time t_r is measured between 30 % and 70 % of the supply, as in case 2. The curve is an ideal RC charge, drawn to show the shape, not a capture.',
+        svg: '<svg viewBox="0 0 640 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><path d="M90 210 V220" stroke="currentColor"/><path d="M90 40 V210 H610" fill="none" stroke="currentColor"/><path d="M90 50.0 H600" stroke="var(--line)" stroke-dasharray="4 4"/><text x="82" y="55" text-anchor="end" fill="currentColor">3.3 V</text><path d="M90 98.0 H600" stroke="var(--line)" stroke-dasharray="4 4"/><text x="82" y="103.0" text-anchor="end" fill="currentColor">70 %</text><path d="M90 162.0 H600" stroke="var(--line)" stroke-dasharray="4 4"/><text x="82" y="167.0" text-anchor="end" fill="currentColor">30 %</text><path d="M90 210.0 H600" stroke="var(--line)" stroke-dasharray="4 4"/><text x="82" y="215" text-anchor="end" fill="currentColor">0 V</text><polyline points="90.0,210.0 92.5,206.8 95.1,203.7 97.7,200.7 100.2,197.7 102.8,194.8 105.3,191.9 107.8,189.1 110.4,186.3 113.0,183.6 115.5,181.0 118.0,178.4 120.6,175.9 123.2,173.4 125.7,170.9 128.2,168.5 130.8,166.2 133.3,163.9 135.9,161.6 138.4,159.4 141.0,157.3 143.6,155.1 146.1,153.0 148.7,151.0 151.2,149.0 153.8,147.0 156.3,145.1 158.9,143.2 161.4,141.4 163.9,139.6 166.5,137.8 169.1,136.1 171.6,134.4 174.2,132.7 176.7,131.1 179.2,129.5 181.8,127.9 184.3,126.3 186.9,124.8 189.4,123.3 192.0,121.9 194.6,120.5 197.1,119.1 199.6,117.7 202.2,116.4 204.8,115.1 207.3,113.8 209.8,112.5 212.4,111.3 214.9,110.0 217.5,108.9 220.1,107.7 222.6,106.6 225.2,105.4 227.7,104.3 230.2,103.3 232.8,102.2 235.3,101.2 237.9,100.2 240.4,99.2 243.0,98.2 245.5,97.2 248.1,96.3 250.7,95.4 253.2,94.5 255.8,93.6 258.3,92.7 260.9,91.9 263.4,91.1 265.9,90.3 268.5,89.5 271.0,88.7 273.6,87.9 276.1,87.2 278.7,86.4 281.2,85.7 283.8,85.0 286.4,84.3 288.9,83.6 291.5,83.0 294.0,82.3 296.6,81.7 299.1,81.0 301.6,80.4 304.2,79.8 306.8,79.2 309.3,78.7 311.9,78.1 314.4,77.5 317.0,77.0 319.5,76.4 322.1,75.9 324.6,75.4 327.1,74.9 329.7,74.4 332.2,73.9 334.8,73.5 337.4,73.0 339.9,72.5 342.4,72.1 345.0,71.7 347.6,71.2 350.1,70.8 352.7,70.4 355.2,70.0 357.8,69.6 360.3,69.2 362.9,68.8 365.4,68.5 368.0,68.1 370.5,67.7 373.1,67.4 375.6,67.0 378.1,66.7 380.7,66.4 383.2,66.0 385.8,65.7 388.3,65.4 390.9,65.1 393.4,64.8 396.0,64.5 398.6,64.2 401.1,63.9 403.6,63.7 406.2,63.4 408.8,63.1 411.3,62.9 413.9,62.6 416.4,62.4 418.9,62.1 421.5,61.9 424.1,61.6 426.6,61.4 429.2,61.2 431.7,61.0 434.2,60.8 436.8,60.5 439.4,60.3 441.9,60.1 444.4,59.9 447.0,59.7 449.5,59.5 452.1,59.3 454.6,59.2 457.2,59.0 459.8,58.8 462.3,58.6 464.8,58.5 467.4,58.3 469.9,58.1 472.5,58.0 475.1,57.8 477.6,57.7 480.2,57.5 482.7,57.4 485.2,57.2 487.8,57.1 490.4,56.9 492.9,56.8 495.5,56.7 498.0,56.5 500.6,56.4 503.1,56.3 505.6,56.1 508.2,56.0 510.8,55.9 513.3,55.8 515.8,55.7 518.4,55.6 521.0,55.4 523.5,55.3 526.0,55.2 528.6,55.1 531.1,55.0 533.7,54.9 536.2,54.8 538.8,54.7 541.4,54.6 543.9,54.6 546.5,54.5 549.0,54.4 551.5,54.3 554.1,54.2 556.7,54.1 559.2,54.0 561.8,54.0 564.3,53.9 566.9,53.8 569.4,53.7 572.0,53.7 574.5,53.6 577.0,53.5 579.6,53.4 582.1,53.4 584.7,53.3 587.2,53.2 589.8,53.2 592.3,53.1 594.9,53.1 597.5,53.0 600.0,52.9" fill="none" stroke="var(--sig1)" stroke-width="2.5"/><path d="M135.5 162.0 V210" stroke="var(--copper)" stroke-dasharray="3 3"/><path d="M243.5 98.0 V210" stroke="var(--copper)" stroke-dasharray="3 3"/><path d="M135.5 232 H243.5" stroke="var(--copper)" stroke-width="2"/><text x="255.50653255155686" y="237" text-anchor="start" fill="currentColor">t_r = 0.8473 × R_p × C_b (rise from 30 % to 70 %)</text><text x="600" y="30" text-anchor="end" fill="currentColor">SCL released at t = 0, rising through R_p</text></svg>',
+      },
+      {
+        t: 'worked',
+        title: 'A silent UART link, measured rung by rung',
+        problem:
+          "Two 3.3 V boards, A and B, share a ground wire and two signal wires, and B never receives anything from A. With both boards powered and idle you measure: 3.30 V at each MCU's supply pin; continuity on the ground wire; 3.3 V at both ends of the wire from A's pin labelled TX; 0.4 V, drifting when you touch it, on the wire from A's pin labelled RX. B's silkscreen shows that the first wire lands on B's TX pin. These readings belong to the exercise; they are not a real capture.",
+        steps: [
+          {
+            ask: 'Do rungs 1 and 2 pass?',
+            md: 'The supply at both chips is 3.30 V and the grounds are joined, so rung 1 passes. A TX line idling at 3.3 V on 3.3 V logic is right for rung 2. The drifting 0.4 V line is the clue: nothing is driving it.',
+          },
+          {
+            ask: 'What does a floating line tell you about the pins on it?',
+            md: "An output always drives its line, so a line that floats has only inputs on it. That wire joins A's RX to B's RX.",
+          },
+          {
+            ask: 'So what is on the first wire?',
+            md: "It joins A's TX to B's TX: two outputs on one wire, while B's RX hears nothing. Rung 3, wiring, fails, because the link is not crossed.",
+          },
+          {
+            ask: 'Why fix it before anyone sends data, and how?',
+            md: 'Both outputs idle high, so the wire looks healthy for now. The first time one sends a 0 while the other holds a 1, two push-pull outputs fight. Power both boards down, swap the two wires at one end so that each TX meets an RX, then power up and measure again: each wire should now sit at 3.3 V, driven from one end.',
+          },
+        ],
+        takeaway:
+          'Two readings located the fault: one driven line and one floating line. The rule that a line with only inputs on it floats, while a line with an output on it sits at a firm level, works on any unknown wiring.',
+      },
       {
         t: 'exercise',
         prompt: `A CAN node on a two-node bench network retransmits the same frame without end. You measure: 5.0 V at both transceivers' supply pins and a common ground; CAN_H and CAN_L both at about 2.5 V when idle; with the power off, **120 Ω** between CAN_H and CAN_L; both nodes configured for 500 kbit/s. Which rung of the ladder (1 to 6) does the evidence say is wrong?`,
@@ -1694,6 +2256,34 @@ The analyser's input capacitance also loads the line slightly. When the digits l
         solution:
           '1 000 000 / 115 200 = **8.7** samples per bit. That\'s enough to decode. But a bit time read off this capture is uncertain by about 1 part in 9, which is too coarse to tell 115200 from a rate 5 % away. Use a higher sample rate when the question is "what exactly is the baud rate?".',
         answer: { type: 'number', value: 8.7, tol: 0.1 },
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "You need to measure a baud rate near 9600 to within about 1 %. Going by this lesson's rule that 10 samples per bit leave about 10 % uncertainty, what sample rate do you need at least?",
+            kind: 'concept',
+            choices: [
+              {
+                t: 'About 1 MHz',
+                ok: true,
+                why: 'An uncertainty of about 1 part in N needs about N samples per bit, so 100 samples × 9600 bits per second is 960 kHz.',
+              },
+              {
+                t: 'About 96 kHz',
+                why: 'Ten samples per bit is enough to decode, but it leaves the bit-time measurement uncertain by about 10 %.',
+              },
+              {
+                t: 'About 38 kHz',
+                why: 'Four samples per bit is the minimum for decoding, and a measurement at that rate is uncertain by about a quarter of a bit.',
+              },
+              {
+                t: 'About 19 kHz',
+                why: 'Two samples per bit cannot reliably place a sample in mid-bit, let alone measure the bit time.',
+              },
+            ],
+          },
+        ],
       },
       {
         t: 'widget',

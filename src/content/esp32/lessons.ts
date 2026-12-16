@@ -6786,6 +6786,31 @@ Put the first two rules together and you can't overwrite a value in place. A sto
 
 Where does the storage live? The **partition table** from the build lesson divides flash into regions, each with a type and a purpose. The default table gives NVS a 24 kB (\`0x6000\`) partition at \`0x9000\`.`,
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A flash byte currently reads `0x0F`. Without erasing, you program `0xF0` into it. What does it read afterwards?',
+          kind: 'concept',
+          choices: [
+            {
+              t: '`0x00`',
+              ok: true,
+              why: `Programming can only turn 1s into 0s. Bits that are 0 in either value end up 0, so the result is \`0x0F & 0xF0 = 0x00\`.`,
+            },
+            {
+              t: '`0xF0`',
+              why: `That would need the low four bits to go from 1 to 0 (allowed) and the high four from 0 to 1, which only an erase can do.`,
+            },
+            {
+              t: '`0xFF`',
+              why: `All ones is the erased state. Programming never sets bits back to 1; it can only clear them.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## NVS: non-volatile storage
 
 NVS is ESP-IDF's key-value store for small items: settings, counters, calibration, credentials.
@@ -6798,6 +6823,30 @@ Four things to know before you use it:
 - Values are **typed**: integers of 8 to 64 bits, strings, and blobs (arbitrary bytes). Reading with the wrong type fails.
 - Changes are guaranteed to be on flash only after **\`nvs_commit\`**.
 - NVS is for small values. For files or large data, use a file-system partition (SPIFFS, LittleFS or FAT with wear levelling).`,
+
+    {
+      t: 'figure',
+      caption: `Why NVS never overwrites in place: each write of a key appends a new entry, the newest one is current, and pages are erased only once everything in them is stale. Entry sizes and counts are illustrative.`,
+      svg: `<svg viewBox="0 0 700 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="nvArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <text x="230" y="35" text-anchor="middle" fill="var(--muted)">one NVS page, entries in write order</text>
+  <rect x="30" y="50" width="400" height="30" fill="var(--surface)" stroke="currentColor"/>
+  <text x="45" y="70" fill="var(--muted)">boots = 1   (stale)</text>
+  <rect x="30" y="80" width="400" height="30" fill="var(--surface)" stroke="currentColor"/>
+  <text x="45" y="100" fill="var(--muted)">boots = 2   (stale)</text>
+  <rect x="30" y="110" width="400" height="30" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="45" y="130" fill="currentColor">boots = 3   (current)</text>
+  <rect x="30" y="140" width="400" height="30" fill="none" stroke="currentColor" stroke-dasharray="4 4"/>
+  <text x="45" y="160" fill="var(--muted)">erased: all bits 1</text>
+  <rect x="30" y="170" width="400" height="30" fill="none" stroke="currentColor" stroke-dasharray="4 4"/>
+  <text x="45" y="190" fill="var(--muted)">erased: all bits 1</text>
+  <line x1="470" y1="155" x2="434" y2="155" stroke="currentColor" stroke-width="1.5" marker-end="url(#nvArr)"/>
+  <text x="478" y="160" fill="currentColor">next write appends here</text>
+  <text x="570" y="70" text-anchor="middle" fill="currentColor">A page holding only</text>
+  <text x="570" y="90" text-anchor="middle" fill="currentColor">stale entries is</text>
+  <text x="570" y="110" text-anchor="middle" fill="currentColor">erased and reused.</text>
+</svg>`,
+    },
 
     {
       t: 'code',
@@ -6865,6 +6914,31 @@ void app_main(void)
       ],
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A fielded unit that stores its Wi-Fi credentials in NVS gets `ESP_ERR_NVS_NO_FREE_PAGES` from `nvs_flash_init` after an update, and runs the recovery path in this example. What does the user notice?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Its stored settings, Wi-Fi included, are gone',
+              ok: true,
+              why: `The recovery erases the whole NVS partition before initialising it again. Every stored value is deleted, so the device comes up as if new.`,
+            },
+            {
+              t: 'Nothing, because only stale entries are erased',
+              why: `Reclaiming stale pages is what NVS does in normal operation. This recovery path erases the partition as a whole.`,
+            },
+            {
+              t: 'The device stops booting until it is reflashed',
+              why: `After the erase, the second \`nvs_flash_init\` succeeds on an empty partition. The device runs; it has lost its data.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## How often you can afford to write
 
 Let's see how far the log structure stretches the erase budget. Each \`nvs_set\` of a small value consumes one 32-byte entry, and a 4 kB page holds 126 entries before it must be erased. So NVS divides your write rate by a large factor before it turns into erase cycles, and it spreads the erases over all its pages.
@@ -6872,6 +6946,97 @@ Let's see how far the log structure stretches the erase budget. Each \`nvs_set\`
 That doesn't make writes free. The right design is still to **write when the value changes, not periodically**. For values that change constantly (an energy counter), save on a schedule of minutes, or on a power-fail warning, and not on every sample.
 
 Two commands help during development when you want to examine or reset stored data. \`idf.py erase-flash\` wipes everything, including NVS. \`esptool read-flash\` can dump the partition.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An energy meter updates its running total every second and must not lose much of it at a power cut. Which save policy fits flash best?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Save every few minutes, or on a power-fail warning',
+              ok: true,
+              why: `That bounds what a power cut can lose while keeping the write rate low, so the erase budget lasts for the life of the product.`,
+            },
+            {
+              t: 'Save on every update, since NVS levels wear',
+              why: `Wear levelling stretches the erase budget but doesn't make writes free. One write a second all day still uses it up far faster than needed.`,
+            },
+            {
+              t: 'Keep it in RAM only, and never save it',
+              why: `RAM is lost at every power cut, so the total would start from zero each time. Some saving is needed; the question is how often.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'The thermostat from the start of this lesson, three ways',
+      problem: `The thermostat writes its setpoint to flash. Take an endurance of 100 000 erases per sector (illustrative), and for NVS the same figures as the exercise below: 126 entries per page and 5 usable pages. Compare (a) erasing one sector for every write, once a second; (b) NVS, once a second; (c) NVS, only when the setpoint changes, about 20 times a day.`,
+      steps: [
+        {
+          ask: 'How long does design (a) last?',
+          md: `One erase per write, 86 400 writes a day: \`100 000 / 86 400 ≈ 1.16\` days.`,
+        },
+        {
+          ask: 'How many writes does the NVS partition allow in total?',
+          md: `\`126 × 5 × 100 000 = 63 000 000\` writes.`,
+        },
+        {
+          ask: 'How long does design (b) last?',
+          md: `\`63 000 000 / 86 400 ≈ 729\` days, about 2 years. A big improvement, and still shorter than most products are expected to work.`,
+        },
+        {
+          ask: 'And design (c)?',
+          md: `\`63 000 000 / 20 ≈ 3 150 000\` days, thousands of years. The write budget stops being a concern at all.`,
+        },
+      ],
+      takeaway: `Wear levelling multiplies the budget; writing only on change divides the demand. The second usually matters more, so decide when a value really needs saving before you rely on the library.`,
+    },
+
+    {
+      t: 'worked',
+      title: "Backing up a board's settings before you erase it",
+      problem: `A development board shows odd behaviour after an update, and the advice is to erase the flash and retest. The board holds Wi-Fi credentials and a calibration value in NVS that you'd rather not re-enter. It uses the default partition table (NVS at \`0x9000\`, size \`0x6000\`) on \`/dev/ttyUSB0\`.`,
+      steps: [
+        {
+          ask: 'How do you save the NVS partition first?',
+          md: `Read exactly that region to a file:
+
+\`\`\`sh
+esptool -p /dev/ttyUSB0 read-flash 0x9000 0x6000 nvs-backup.bin
+\`\`\`
+
+Check the file is \`0x6000\` = 24 576 bytes long before going on.`,
+        },
+        {
+          md: `Now erase and retest with \`idf.py -p /dev/ttyUSB0 erase-flash flash monitor\`. If the odd behaviour is gone, old stored values were the cause, and you've learned that the new firmware needs a migration (or a schema version check).`,
+        },
+        {
+          ask: 'How do you put the settings back if you decide to?',
+          md: `Write the file to the same offset:
+
+\`\`\`sh
+esptool -p /dev/ttyUSB0 write-flash 0x9000 nvs-backup.bin
+\`\`\`
+
+Only do this with the same partition layout, and remember that it also restores any old value that caused the problem.`,
+        },
+        {
+          md: `Treat \`nvs-backup.bin\` as sensitive: without NVS encryption it contains the credentials in plain bytes. Keep it off shared drives and delete it when you no longer need it.`,
+        },
+      ],
+      takeaway: `Before an irreversible step, save what you can't recreate, and check the copy. A read of one partition is cheap; re-provisioning a device is not.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Decide what an erase may cost before you ship the recovery path.** The \`nvs_flash_erase\` recovery in the example deletes every stored value. On a development board that is convenient; on a product it can delete provisioning, credentials or calibration that the user can't restore. For data that must survive, consider a separate partition that the recovery doesn't touch, and test the recovery on a spare unit with realistic stored data. During development, back up the partition with \`read-flash\` before \`erase-flash\`.`,
+    },
 
     {
       t: 'callout',

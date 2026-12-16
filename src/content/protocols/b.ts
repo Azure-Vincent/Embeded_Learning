@@ -86,6 +86,11 @@ MOSI  -----<  1 ><  0 ><  1 ><  0 ><  0 ><  1 ><  0 ><  1 >--
       first falling edge puts the bit out, the rising edge samples it`,
       },
       {
+        t: 'figure',
+        caption: `The four SPI modes over the first four clocks after CS falls. A dot marks each sampling edge; the number of clocks drawn is illustrative.`,
+        svg: `<svg viewBox="0 0 680 335" role="img" aria-label="SCLK waveforms for SPI modes 0 to 3 with sampling edges marked" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><text x="10" y="44" fill="currentColor" text-anchor="start" font-weight="600">CS</text><path d="M170 30H200V52H620V30H660" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><text x="10" y="88" fill="currentColor" text-anchor="start" font-weight="600">Mode 0</text><text x="10" y="107" fill="var(--muted)" text-anchor="start" font-size="13">CPOL 0, CPHA 0</text><path d="M170 104H230V78H280V104H330V78H380V104H430V78H480V104H530V78H580V104H660" stroke="var(--sig1)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><circle cx="230" cy="91.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="330" cy="91.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="430" cy="91.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="530" cy="91.0" r="5" fill="var(--copper)" stroke="none"/><text x="10" y="144" fill="currentColor" text-anchor="start" font-weight="600">Mode 1</text><text x="10" y="163" fill="var(--muted)" text-anchor="start" font-size="13">CPOL 0, CPHA 1</text><path d="M170 160H230V134H280V160H330V134H380V160H430V134H480V160H530V134H580V160H660" stroke="var(--sig1)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><circle cx="280" cy="147.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="380" cy="147.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="480" cy="147.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="580" cy="147.0" r="5" fill="var(--copper)" stroke="none"/><text x="10" y="200" fill="currentColor" text-anchor="start" font-weight="600">Mode 2</text><text x="10" y="219" fill="var(--muted)" text-anchor="start" font-size="13">CPOL 1, CPHA 0</text><path d="M170 190H230V216H280V190H330V216H380V190H430V216H480V190H530V216H580V190H660" stroke="var(--sig1)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><circle cx="230" cy="203.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="330" cy="203.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="430" cy="203.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="530" cy="203.0" r="5" fill="var(--copper)" stroke="none"/><text x="10" y="256" fill="currentColor" text-anchor="start" font-weight="600">Mode 3</text><text x="10" y="275" fill="var(--muted)" text-anchor="start" font-size="13">CPOL 1, CPHA 1</text><path d="M170 246H230V272H280V246H330V272H380V246H430V272H480V246H530V272H580V246H660" stroke="var(--sig1)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><circle cx="280" cy="259.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="380" cy="259.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="480" cy="259.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="580" cy="259.0" r="5" fill="var(--copper)" stroke="none"/><circle cx="180" cy="318" r="5" fill="var(--copper)" stroke="none"/><text x="192" y="323" fill="currentColor" text-anchor="start">sampling edge (data is read here)</text><text x="660" y="323" fill="var(--muted)" text-anchor="end" font-size="13">idle level is set by CPOL</text></svg>`,
+      },
+      {
         t: 'predict',
         q: 'A controller in mode 0 talks to a peripheral that expects mode 1 (same idle level, opposite sampling edge). What does the peripheral receive?',
         choices: [
@@ -119,6 +124,30 @@ MOSI  -----<  1 ><  0 ><  1 ><  0 ><  0 ><  1 ><  0 ><  1 >--
         props: { capture: 'spi-mode0' },
         caption:
           'Decode MOSI and MISO by hand. Find the point where CS falls, then read each data line at the rising clock edges.',
+      },
+      {
+        t: 'worked',
+        title: `Diagnosing an ID that is almost right`,
+        problem: `You bring up a new SPI part at 1 MHz in mode 0. Its datasheet (for this exercise, a hypothetical part) says the ID register reads **0x5A**. Your first read returns **0xB4**, and it returns 0xB4 every time. Before you send the part any other command, work out what is wrong and what to change.`,
+        steps: [
+          {
+            ask: `What do the two values look like in binary?`,
+            md: `Expected: 0x5A = 0101 1010. Read: 0xB4 = 1011 0100. Write them one above the other and compare them bit by bit.`,
+          },
+          {
+            ask: `How are the two bit patterns related?`,
+            md: `Each bit of 0xB4 is the bit to its right in 0x5A. Move 0101 1010 one place to the left and you get 1011 010x, where the last bit came from whatever followed on the wire (here a 0). The value is the right one, shifted by one bit position.`,
+          },
+          {
+            ask: `Which setting produces a consistent one-bit shift?`,
+            md: `A consistent shift is the fingerprint of a sampling-edge error: the controller reads each bit one edge early or late, and that is CPHA. A wrong bit order would reverse the byte, and 0x5A reversed is still 0x5A, so it cannot explain this. A missing device would read 0xFF or 0x00.`,
+          },
+          {
+            ask: `What do you change, and how do you confirm it before going further?`,
+            md: `Change CPHA only, which takes mode 0 to mode 1, keep the clock at 1 MHz and read the ID again. (If the timing diagram shows the clock idling high, the part is mode 2; the three steps from the callout above settle it.) Send write or erase commands only once the ID reads 0x5A on several reads in a row, and raise the clock after that.`,
+          },
+        ],
+        takeaway: `A known constant read back shifted by one bit points at the clock phase. Fix one setting at a time against a register that is safe to read, before you trust the link with commands that change the device.`,
       },
       `## The datasheet timing diagram is the specification
 Since nothing about SPI is standard, how do you find out which mode a chip wants? Every SPI datasheet has a timing diagram, and for that chip the diagram is the specification. Read it in this order:
@@ -165,6 +194,34 @@ So to name the mode of a capture, always take these three steps, in this order:
 3. Is the sampling edge the first edge after idle, or the second? First → **CPHA 0**, second → **CPHA 1**.
 
 Then Mode = 2 × CPOL + CPHA. For example, a falling sampling edge is mode 1 on an idle-low clock and mode 2 on an idle-high clock.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `A capture of an unknown device shows SCLK high while CS is high, and MOSI steady around every falling edge of SCLK. Which mode do you configure?`,
+            kind: 'concept',
+            choices: [
+              {
+                t: `Mode 2`,
+                ok: true,
+                why: `The clock idles high, so CPOL is 1. From an idle-high clock the first edge is falling, and that is where the data is steady, so the sampling edge is the first one and CPHA is 0. Mode = 2 × 1 + 0 = 2.`,
+              },
+              {
+                t: `Mode 1`,
+                why: `Mode 1 does sample on falling edges, but its clock idles low. Start from the idle level before you look at the edges, because the same falling edge is the first edge on one clock and the second on the other.`,
+              },
+              {
+                t: `Mode 3`,
+                why: `An idle-high clock does give CPOL 1, but in this mode the data is read on the edge that returns to idle, which from high is a rising edge. The capture shows the data steady around falling edges.`,
+              },
+              {
+                t: `Mode 0`,
+                why: `Mode 0 idles low and samples on rising edges, so it disagrees with the capture on both counts.`,
+              },
+            ],
+          },
+        ],
       },
       {
         t: 'widget',
@@ -228,6 +285,38 @@ esp_err_t flash_read_id(uint8_t id[3])
           },
         ],
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `In the ID-read code above, a colleague changes the transaction to \`.length = sizeof tx\`. What happens on the wire?`,
+            kind: 'code',
+            choices: [
+              {
+                t: `Only four clocks run, so half the command reaches the device`,
+                ok: true,
+                why: `\`length\` counts bits, and \`sizeof tx\` is 4. CS goes low for four clocks, the device receives half of 0x9F, and CS rises before a complete command has arrived, so no ID is ever clocked back.`,
+              },
+              {
+                t: `Four bytes are sent, because the driver rounds the length up to whole bytes`,
+                why: `The driver takes the length as a number of bits and generates that many clocks. Nothing rounds it up, which is why the original code multiplies by 8.`,
+              },
+              {
+                t: `The device answers with one ID byte instead of three`,
+                why: `The device sets the length of its reply from its own design and cannot know how many clocks are coming. With too few clocks it never gets the chance to send anything.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: `Without breaking anything: first contact with a new SPI part`,
+        md: `Wire the part with the board unpowered, and check before power-up that its supply voltage and I/O levels match your MCU's. The datasheet's absolute maximum ratings tell you what each pin tolerates. A part whose I/O runs at a higher voltage than your MCU needs a level shifter between them.
+
+Then talk to it in the least risky way first: a slow clock and a read of a register you know, such as the ID. A command byte that arrives shifted by one bit is a different command, and on a flash chip that can be a write or an erase. So send nothing that changes the part until the ID reads back correctly.`,
+      },
       `## More than one peripheral
 A real board usually has several SPI devices. There are two ways to wire them.
 
@@ -240,6 +329,35 @@ SPI's clock edges are fast, and the data path is a round trip. The controller's 
 Long wires add delay and ringing to that round trip. On a breadboard with 15 cm jumpers, a few megahertz is realistic. Tens of megahertz need short traces on a PCB with a solid ground.
 
 So when an SPI link is unreliable, the first experiment is always to **lower the clock**. If the errors disappear, the problem is signal integrity or timing, and your protocol code is fine.`,
+      {
+        t: 'figure',
+        caption: `Left: SCLK, MOSI and MISO are shared and each peripheral has its own CS. Right: one CS and clock for all three, with data passed from each device's output to the next one's input and back to MISO.`,
+        svg: `<svg viewBox="0 0 720 225" role="img" aria-label="Left: three peripherals sharing bus wires, each with its own CS. Right: three peripherals in a daisy chain" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><text x="20" y="24" fill="currentColor" text-anchor="start" font-weight="600">Separate chip selects</text><text x="380" y="24" fill="currentColor" text-anchor="start" font-weight="600">Daisy chain</text><rect x="20" y="40" width="100" height="170" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="70.0" y="130.0" fill="currentColor" text-anchor="middle" font-weight="600">Controller</text><rect x="230" y="40" width="110" height="44" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="285.0" y="67.0" fill="currentColor" text-anchor="middle" font-weight="600">Periph. 1</text><path d="M120 52H230" stroke="currentColor" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M120 74H230" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><text x="175" y="48" fill="var(--muted)" text-anchor="middle" font-size="13">bus</text><text x="175" y="70" fill="currentColor" text-anchor="middle" font-size="13">CS1</text><rect x="230" y="103" width="110" height="44" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="285.0" y="130.0" fill="currentColor" text-anchor="middle" font-weight="600">Periph. 2</text><path d="M120 115H230" stroke="currentColor" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M120 137H230" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><text x="175" y="111" fill="var(--muted)" text-anchor="middle" font-size="13">bus</text><text x="175" y="133" fill="currentColor" text-anchor="middle" font-size="13">CS2</text><rect x="230" y="166" width="110" height="44" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="285.0" y="193.0" fill="currentColor" text-anchor="middle" font-weight="600">Periph. 3</text><path d="M120 178H230" stroke="currentColor" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M120 200H230" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><text x="175" y="174" fill="var(--muted)" text-anchor="middle" font-size="13">bus</text><text x="175" y="196" fill="currentColor" text-anchor="middle" font-size="13">CS3</text><rect x="380" y="40" width="100" height="170" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="430.0" y="130.0" fill="currentColor" text-anchor="middle" font-weight="600">Controller</text><rect x="590" y="40" width="110" height="44" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="645.0" y="67.0" fill="currentColor" text-anchor="middle" font-weight="600">Periph. 1</text><rect x="590" y="103" width="110" height="44" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="645.0" y="130.0" fill="currentColor" text-anchor="middle" font-weight="600">Periph. 2</text><rect x="590" y="166" width="110" height="44" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="645.0" y="193.0" fill="currentColor" text-anchor="middle" font-weight="600">Periph. 3</text><path d="M480 55L588 55" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M588 55L578.8 58.9L578.8 51.1Z" fill="currentColor" stroke="none"/><text x="488" y="49" fill="currentColor" text-anchor="start" font-size="13">MOSI</text><path d="M645 84L645 101" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M645 101L641.1 91.8L648.9 91.8Z" fill="currentColor" stroke="none"/><path d="M645 147L645 164" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M645 164L641.1 154.8L648.9 154.8Z" fill="currentColor" stroke="none"/><path d="M480 120H550M550 62V188M550 62H590M550 125H590M550 188H590" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><text x="488" y="114" fill="currentColor" text-anchor="start" font-size="13">SCLK, CS</text><path d="M590 204L482 204" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M482 204L491.2 200.1L491.2 207.9Z" fill="currentColor" stroke="none"/><text x="488" y="198" fill="currentColor" text-anchor="start" font-size="13">MISO</text></svg>`,
+      },
+      {
+        t: 'worked',
+        title: `Choosing a clock the MISO round trip can meet`,
+        problem: `A peripheral's datasheet gives a clock-to-output time of at most 20 ns (from the clock edge that shifts its data until MISO is valid). Your controller needs MISO steady 5 ns before its sampling edge. The wiring adds about 3 ns in each direction. The controller shifts on one edge and samples on the next, half a period later. These numbers are illustrative. What is the fastest clock that works, and what would you set?`,
+        steps: [
+          {
+            ask: `What has to fit into half a clock period?`,
+            md: `The clock edge travels out to the peripheral (3 ns), the peripheral drives its bit (20 ns), the bit travels back (3 ns), and it must then be steady for the set-up time (5 ns). Total: 3 + 20 + 3 + 5 = **31 ns**.`,
+          },
+          {
+            ask: `What clock frequency does a 31 ns half period allow?`,
+            md: `The period must be at least 2 × 31 ns = 62 ns, so the clock can be at most 1 / 62 ns ≈ **16.1 MHz**.`,
+          },
+          {
+            ask: `Would you set 16 MHz?`,
+            md: `No. That leaves no margin for a longer lead, temperature, or a slower part from another batch. A setting well below it, such as 10 MHz, gives a half period of 50 ns and 50 − 31 = **19 ns** of margin.`,
+          },
+          {
+            ask: `How do you confirm it on the bench?`,
+            md: `Start at 1 MHz and read a known register many times, then step the clock up. Note the frequency where errors first appear and run well below it. If errors appear far below your calculated limit, look at the wiring before you look at the code.`,
+          },
+        ],
+        takeaway: `Add up the round trip, double it for the period, and run with margin below the result. The same budget explains why a long breadboard lead lowers the usable clock: it adds delay to both legs of the trip.`,
+      },
       {
         t: 'widget',
         name: 'protocol-debug',
@@ -265,6 +383,38 @@ Let's put the pieces together on a bus with two devices that disagree about ever
 They can share SCLK, MOSI and MISO, because speed and mode are per-transaction properties, set while that device's CS is low. Two things must hold for this to work. Each device has to ignore the bus while its CS is high, including clock edges in a mode it doesn't use. That's true of well-behaved parts, because CS high resets their logic. And each device has to release MISO while its CS is high.
 
 The risk is the clock's idle level changing between transactions, since mode 0 idles low and mode 3 idles high. The driver must set the new idle level **before** asserting the next CS, or the peripheral sees a spurious edge. If you put a logic analyser on CS and SCLK, you'll see this immediately.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `The driver has finished a mode 0 transaction with the flash and is about to talk to the mode 3 accelerometer. Which order of steps avoids a spurious clock edge at the accelerometer?`,
+            kind: 'arch',
+            choices: [
+              {
+                t: `Set SCLK idling high, then lower the accelerometer's CS`,
+                ok: true,
+                why: `The accelerometer only listens while its CS is low. Moving the clock to its new idle level first means the change happens while nobody is selected, so no device counts it as an edge.`,
+              },
+              {
+                t: `Lower the accelerometer's CS, then set SCLK idling high`,
+                why: `Once CS is low the accelerometer is counting edges, so the clock rising to its new idle level is read as a clock, and every bit after it lands one position off.`,
+              },
+              {
+                t: `Leave SCLK low, since a peripheral ignores the idle level`,
+                why: `The idle level is part of the mode. A mode 3 device selected with the clock low sees it in the wrong state, and the edges it counts no longer line up with the bits.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: `Without breaking anything: adding a device to a working bus`,
+        md: `A new part that doesn't release MISO while its CS is high fights every other peripheral's MISO driver: two push-pull outputs on one wire, one high and one low, which stresses both pins. Before you add it, check its datasheet for a high-impedance output while deselected, and plan a buffer if it has none.
+
+Add one device at a time, with the power off while you wire. After each one, read the ID of every device already on the bus, so a fault shows up as soon as you cause it and you know which change caused it.`,
+      },
       {
         t: 'refs',
         items: [
@@ -448,6 +598,54 @@ On Espressif chips the controller peripheral is called **TWAI** (two-wire automo
             [ MCU + CAN  ] [ MCU + CAN ] [ ESP32 TWAI ]
              controller     controller     controller`,
       },
+      {
+        t: 'figure',
+        caption: `Approximate wire voltages from this lesson: in a recessive bit both wires sit near 2.5 V, and in a dominant bit CAN_H rises and CAN_L falls until they differ by about 2 V.`,
+        svg: `<svg viewBox="0 0 680 235" role="img" aria-label="CAN_H and CAN_L voltages through a recessive, dominant and recessive bit" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><path d="M80 50H640" stroke="var(--line)" stroke-width="1" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/><text x="70" y="55" fill="var(--muted)" text-anchor="end" font-size="13">3.5 V</text><path d="M80 110H640" stroke="var(--line)" stroke-width="1" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/><text x="70" y="115" fill="var(--muted)" text-anchor="end" font-size="13">2.5 V</text><path d="M80 170H640" stroke="var(--line)" stroke-width="1" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/><text x="70" y="175" fill="var(--muted)" text-anchor="end" font-size="13">1.5 V</text><path d="M80 110H230V50H430V110H640" stroke="var(--sig1)" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M80 110H230V170H430V110H640" stroke="var(--sig2)" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/><text x="440" y="44" fill="currentColor" text-anchor="start" font-weight="600">CAN_H</text><text x="440" y="188" fill="currentColor" text-anchor="start" font-weight="600">CAN_L</text><text x="155" y="95" fill="currentColor" text-anchor="middle" font-size="13">difference ≈ 0 V</text><text x="535" y="95" fill="currentColor" text-anchor="middle" font-size="13">difference ≈ 0 V</text><text x="330" y="145" fill="currentColor" text-anchor="middle" font-size="13">difference ≈ 2 V</text><text x="155" y="222" fill="currentColor" text-anchor="middle">recessive (1)</text><text x="330" y="222" fill="currentColor" text-anchor="middle" font-weight="600">dominant (0)</text><text x="535" y="222" fill="currentColor" text-anchor="middle">recessive (1)</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `On a running bus you probe both wires against ground during one bit: CAN_H reads about 3.5 V and CAN_L about 1.5 V. Which bit is on the bus?`,
+            kind: 'circuit',
+            choices: [
+              {
+                t: `A dominant 0`,
+                ok: true,
+                why: `The wires are about 2 V apart, which happens only when at least one node drives the bus. A driven bit is dominant, and dominant is logic 0.`,
+              },
+              {
+                t: `A recessive 1`,
+                why: `A recessive bit is the undriven state, where the terminators pull both wires together near 2.5 V. Here they are 2 V apart, so something is driving them.`,
+              },
+              {
+                t: `No valid bit: both should be near 2.5 V`,
+                why: `2.5 V on both wires is only one of the two valid states. The other one moves the wires apart, and that is a normal bit.`,
+              },
+            ],
+          },
+          {
+            q: `Interference along the cable lifts both wires by 1 V for a moment during a recessive bit. What does a receiver read?`,
+            kind: 'concept',
+            choices: [
+              {
+                t: `Recessive: the difference stays near 0 V`,
+                ok: true,
+                why: `The receiver looks only at CAN_H minus CAN_L. Noise that moves both wires together cancels in that subtraction, which is why the pair is twisted and read differentially.`,
+              },
+              {
+                t: `Dominant: both wires are now above 2.5 V`,
+                why: `The absolute voltage of the wires is not what a receiver measures. It takes the difference, and a shift common to both wires leaves that unchanged.`,
+              },
+              {
+                t: `An error, since the wires left their levels`,
+                why: `A shift shared by both wires does not change the difference the receiver decodes, so nothing in the bit looks wrong to it.`,
+              },
+            ],
+          },
+        ],
+      },
       `## Messages have identifiers, not addresses
 On I2C you send a message to an address. CAN works differently: a CAN frame isn't sent *to* anyone. It carries an **identifier** that says what the message *is* ("engine speed", "door status"). Every node receives every frame and keeps the ones it cares about.
 
@@ -496,6 +694,49 @@ Notice that the winning frame isn't damaged. The winner never saw anything on th
         caption:
           'Give the nodes identifiers and step through the arbitration bit by bit. At each bit, say which nodes are still transmitting before you advance.',
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `Two nodes start at once with identifiers 0x3A0 and 0x3A8. Which one wins, and where does the other drop out?`,
+            kind: 'concept',
+            choices: [
+              {
+                t: `0x3A0 wins; 0x3A8 drops out at the bit worth 8`,
+                ok: true,
+                why: `In binary they are 011 1010 0000 and 011 1010 1000. They match until the bit worth 8, where 0x3A8 sends a recessive 1, reads back a dominant 0 and stops.`,
+              },
+              {
+                t: `0x3A8 wins; 0x3A0 drops out at the bit worth 8`,
+                why: `They do first differ at the bit worth 8, but the larger identifier has the 1 there. A node sending recessive while another sends dominant reads back a 0 and withdraws.`,
+              },
+              {
+                t: `0x3A0 wins; 0x3A8 drops out at the first bit`,
+                why: `Both identifiers start 011, so the first bits match and nobody can drop out there. A node loses only at a position where it sends 1 and another sends 0.`,
+              },
+            ],
+          },
+          {
+            q: `You are adding a brake-pressure message and a cabin-temperature message to a bus. Identifiers 0x080 and 0x400 are free. How do you assign them?`,
+            kind: 'arch',
+            choices: [
+              {
+                t: `Brake 0x080, cabin 0x400`,
+                ok: true,
+                why: `The lower identifier wins arbitration, so the urgent brake message should carry it. It then never waits behind the cabin message.`,
+              },
+              {
+                t: `Brake 0x400, cabin 0x080`,
+                why: `This makes the less urgent message win every collision with the brake message. A low identifier is the high priority, so the larger number loses.`,
+              },
+              {
+                t: `Either way, as arbitration never delays a frame`,
+                why: `Arbitration costs the winner nothing, but the loser waits for the bus. The identifiers decide which message is the loser, so the assignment matters.`,
+              },
+            ],
+          },
+        ],
+      },
       `## The frame
 The identifier is only the start of a CAN frame. Here is the whole thing, field by field.`,
       {
@@ -543,6 +784,54 @@ Bus length limits the bit rate, and arbitration is the reason. For a node to rea
 
 Classical-only controllers don't tolerate FD frames. They see the FD-specific bits as errors and destroy the frame, so check what each node supports. In ESP-IDF v6.1 only a few newer chips declare an FD-capable TWAI controller (\`SOC_TWAI_FD_SUPPORTED\` is set for the ESP32-C5 and ESP32-H4, not for the ESP32, S3, C3 or C6).`,
       {
+        t: 'figure',
+        caption: `One bit at 500 kbit/s with the sample point at 80 %, as in the code below. The split into 10 time quanta is illustrative; the driver chooses the real number.`,
+        svg: `<svg viewBox="0 0 680 185" role="img" aria-label="One CAN bit divided into ten time quanta with the sample point after the eighth" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><rect x="60" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="88.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">1</text><rect x="116" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="144.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">2</text><rect x="172" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="200.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">3</text><rect x="228" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="256.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">4</text><rect x="284" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="312.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">5</text><rect x="340" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="368.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">6</text><rect x="396" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="424.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">7</text><rect x="452" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="480.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">8</text><rect x="508" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="536.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">9</text><rect x="564" y="70" width="56" height="36" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="592.0" y="93" fill="var(--muted)" text-anchor="middle" font-size="13">10</text><path d="M60 55V62M60 58H506M506 55V62" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M510 55V62M510 58H620M620 55V62" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><text x="284.0" y="46" fill="currentColor" text-anchor="middle">8 quanta before the sample point (1.6 µs)</text><text x="564.0" y="46" fill="currentColor" text-anchor="middle">2 quanta (0.4 µs)</text><path d="M508 64V120" stroke="var(--copper)" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/><text x="60" y="138" fill="currentColor" text-anchor="middle" font-size="13">0 µs</text><text x="620" y="138" fill="currentColor" text-anchor="middle" font-size="13">2 µs</text><text x="508" y="138" fill="currentColor" text-anchor="middle" font-weight="600">sample point (80 %)</text><text x="340" y="172" fill="var(--muted)" text-anchor="middle" font-size="13">One bit at 500 kbit/s, split here into 10 time quanta (illustrative)</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `In the middle of a data field, after a 0, a transmitter sends eight 1 bits in a row. How many bits does that run take on the wire?`,
+            kind: 'concept',
+            choices: [
+              {
+                t: `9`,
+                ok: true,
+                why: `After five identical bits the transmitter inserts one opposite bit, then sends the remaining three 1s: 5 + 1 + 3 = 9. A run of three is too short to need another stuff bit.`,
+              },
+              {
+                t: `8`,
+                why: `That would put eight identical bits on the wire in a row, and a run of six already counts as a stuffing violation.`,
+              },
+              {
+                t: `10`,
+                why: `A stuff bit follows each run of five identical bits. The second group here is only three 1s long, so it gets none.`,
+              },
+            ],
+          },
+          {
+            q: `A controller's transmit error counter reads 140 and its receive counter 10. What may it still do?`,
+            kind: 'concept',
+            choices: [
+              {
+                t: `Transmit, but not send dominant error flags`,
+                ok: true,
+                why: `Above 127 a node is error passive. It still takes part in traffic, but it may no longer destroy frames with dominant error flags. Bus-off comes only above 255.`,
+              },
+              {
+                t: `Nothing: it has gone bus-off and must be restarted by firmware`,
+                why: `Bus-off needs the transmit counter above 255. At 140 the node has crossed the first threshold only.`,
+              },
+              {
+                t: `Everything: no error state starts below 255`,
+                why: `There are two thresholds. 255 is the one for bus-off, but a lower one at 127 already limits what the node may send.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'exercise',
         prompt:
           'A classical CAN data frame with 8 data bytes has 111 bits including the 3-bit gap that must follow it, before any stuff bits. At 500 kbit/s, how many microseconds does it occupy the bus (ignoring stuff bits)?',
@@ -575,6 +864,31 @@ The first bit is SOF. What is the 11-bit identifier? Answer in hex (for example 
           nudge:
             'If you got 0x3E2 you kept the stuff bit: after five identical bits in a row, the next bit is not data. If you got something else, check that you dropped SOF and read most significant bit first.',
         },
+      },
+      {
+        t: 'worked',
+        title: `Checking bus load before adding a node`,
+        problem: `A machine's CAN bus runs at 250 kbit/s and already carries 400 frames per second, each with 8 data bytes. You want to add a node that sends 200 more 8-byte frames per second. Use the lesson's figures: 111 bits per 8-byte frame including the gap after it, and up to roughly 20 % extra for stuff bits in the worst case. What is the worst-case bus load afterwards?`,
+        steps: [
+          { ask: `How long does one bit last at 250 kbit/s?`, md: `1 / 250 000 s = **4 µs**.` },
+          {
+            ask: `How long can one 8-byte frame occupy the bus in the worst case?`,
+            md: `111 bits × 1.2 = 133.2 bits. At 4 µs each, that is 133.2 × 4 µs = **532.8 µs**.`,
+          },
+          {
+            ask: `What share of each second do the existing frames use?`,
+            md: `400 × 532.8 µs = 213.1 ms per second, which is **21.3 %** of the bus.`,
+          },
+          {
+            ask: `And after the new node joins?`,
+            md: `The new frames add 200 × 532.8 µs = 106.6 ms per second, or **10.7 %**. Together that is 600 × 532.8 µs = 319.7 ms per second, about **32 %**.`,
+          },
+          {
+            ask: `Is that enough to connect it?`,
+            md: `The load leaves room, but load is only half the question. Give the new messages identifiers that don't win against existing urgent ones, check that none of them reuses an identifier already on the bus, and run the node on a bench copy of the bus before it joins the real one.`,
+          },
+        ],
+        takeaway: `Worst-case frame time × frame rate, summed over every message, gives the load. As the exercise above said, latency and load are properties of the whole bus, so you check them for the system before you change it.`,
       },
       {
         t: 'code',
@@ -652,6 +966,14 @@ esp_err_t can_send_speed(uint16_t rpm)
         title: 'CAN has no notion of who sent a frame',
         md: 'Any node can transmit any identifier, and receivers have no way to tell who did. The CRC detects accidental corruption only.\n\nSo a node that is compromised, or a device plugged into the bus, can impersonate any message. It can also force another node bus-off by corrupting its frames.\n\nAuthenticity has to be added above CAN, with a message authentication code and a freshness counter. The security section covers how. Experiment only on a bench network you own.',
       },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: `Without breaking anything: connecting to a working CAN bus`,
+        md: `A node on a running bus takes part from its first bit. If its bit rate is wrong, it sees errors in every frame and sends error frames that destroy them for every node, so one misconfigured adapter can stop a working network. If it is in normal mode, it acknowledges frames, which can hide a fault in another node.
+
+So join a bus you don't own only with permission, and join it in listen-only mode first. Confirm that frames decode cleanly at the bit rate you set before you switch to normal mode. Measure termination with every node powered off, and add a terminator only at a physical end of the cable, after the 60 Ω check says one is missing.`,
+      },
       `## A harder case: it works on the bench but not in the machine
 Here's a fault that uses most of this lesson. A three-node bus works on the bench with 30 cm of wire and no termination at all. Installed in a machine with 25 m of cable, it produces bursts of error frames at 500 kbit/s, but it runs at 125 kbit/s. Why?
 
@@ -662,6 +984,36 @@ Now the machine. Over 25 m, an edge takes on the order of 125 ns each way. Refle
 Whether that matters depends on the bit time. At 125 kbit/s a bit lasts 8 µs, and the sample point still comes after the mess has settled. At 500 kbit/s a bit lasts 2 µs, and it doesn't.
 
 Running slower hides the fault, but it isn't the fix. The fix is two 120 Ω terminators at the two physical ends of the cable, verified with the 60 Ω measurement.`,
+      {
+        t: 'worked',
+        title: `Finding an extra terminator`,
+        problem: `A three-node bus, with A at one end of the cable, B in the middle and C at the other end, reads **40 Ω** between CAN_H and CAN_L with all power off. Each node's board can fit a 120 Ω terminator. Which node has one it shouldn't, and how do you prove it without guessing?`,
+        steps: [
+          {
+            ask: `What does 40 Ω mean?`,
+            md: `n equal 120 Ω resistors in parallel read 120 / n Ω, and 120 / 3 = **40 Ω**. So three terminators are fitted, one more than the two the bus needs.`,
+          },
+          {
+            ask: `Which node should not have one?`,
+            md: `Terminators belong at the two physical ends of the cable, so A and C should have them and B should not. That makes B the first suspect.`,
+          },
+          {
+            ask: `How do you confirm it, with the power still off?`,
+            md: `Unplug B from the bus and measure again at the cable. Two terminators in parallel read 120 / 2 = **60 Ω**. If the reading moves from 40 Ω to 60 Ω, B carried the extra one.`,
+          },
+          {
+            ask: `What do you do about it?`,
+            md: `Remove or disable B's terminator, in whatever way its board provides (check the schematic), reconnect B and measure once more. Expect 60 Ω with all three nodes connected, and only then power up.`,
+          },
+        ],
+        takeaway: `One, two or three 120 Ω terminators read 120, 60 or 40 Ω. Measure unpowered, change one node at a time, and remeasure after every change.`,
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: `Without breaking anything: changing the bit rate of a deployed bus`,
+        md: `Every node on a bus must use the same bit rate. A node switched to a new rate on its own sees errors in every frame and sends error frames until its counters make it error passive, and it can no longer understand the others. So a bit-rate change is a change to the whole network: plan it for every node, make sure you can still reach each one to reconfigure or reflash it if something goes wrong, and try it on a bench copy first. As the case above shows, a lower rate can also hide a wiring fault that you should fix instead.`,
+      },
       {
         t: 'refs',
         items: [
@@ -919,6 +1271,55 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
           },
         ],
       },
+      `Here are the same six steps drawn as messages between host and device, with the electrical attach event first.`,
+      {
+        t: 'figure',
+        caption: `Enumeration as messages between host and device, numbered as in the list above. Dashed arrows are the device's replies; the spacing is not to scale.`,
+        svg: `<svg viewBox="0 0 680 372" role="img" aria-label="Sequence of enumeration messages between host and device" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><rect x="70" y="12" width="140" height="40" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="140.0" y="37.0" fill="currentColor" text-anchor="middle" font-weight="600">Host</text><rect x="470" y="12" width="140" height="40" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="540.0" y="37.0" fill="currentColor" text-anchor="middle" font-weight="600">Device</text><path d="M140 52V364" stroke="var(--line)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/><path d="M540 52V364" stroke="var(--line)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/><path d="M538 80L144 80" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M144 80L153.2 76.1L153.2 83.9Z" fill="currentColor" stroke="none"/><text x="340" y="73" fill="currentColor" text-anchor="middle" font-size="13">pull-up on D+ or D−: a device is present</text><path d="M142 120L536 120" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M536 120L526.8 123.9L526.8 116.1Z" fill="currentColor" stroke="none"/><text x="340" y="113" fill="currentColor" text-anchor="middle" font-size="13">1. bus reset; device answers at address 0</text><path d="M142 160L536 160" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M536 160L526.8 163.9L526.8 156.1Z" fill="currentColor" stroke="none"/><text x="340" y="153" fill="currentColor" text-anchor="middle" font-size="13">2. get first part of device descriptor</text><path d="M538 182L144 182" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/><path d="M144 182L153.2 178.1L153.2 185.9Z" fill="currentColor" stroke="none"/><path d="M142 222L536 222" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M536 222L526.8 225.9L526.8 218.1Z" fill="currentColor" stroke="none"/><text x="340" y="215" fill="currentColor" text-anchor="middle" font-size="13">3. set address (1 to 127)</text><path d="M142 262L536 262" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M536 262L526.8 265.9L526.8 258.1Z" fill="currentColor" stroke="none"/><text x="340" y="255" fill="currentColor" text-anchor="middle" font-size="13">4. read device, configuration, strings</text><path d="M538 284L144 284" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/><path d="M144 284L153.2 280.1L153.2 287.9Z" fill="currentColor" stroke="none"/><path d="M142 356L536 356" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M536 356L526.8 359.9L526.8 352.1Z" fill="currentColor" stroke="none"/><text x="340" y="349" fill="currentColor" text-anchor="middle" font-size="13">6. set configuration: device is usable</text><rect x="150" y="298" width="380" height="24" rx="4" fill="var(--surface)" stroke="currentColor" stroke-width="1"/><text x="340" y="315" fill="currentColor" text-anchor="middle" font-size="13">5. host OS chooses a driver from the descriptors</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `\`dmesg\` shows "device descriptor read error" when you plug in a board you built. Which action is worth taking first?`,
+            kind: 'circuit',
+            choices: [
+              {
+                t: `Check the D+ and D− wiring and the cable`,
+                ok: true,
+                why: `This error comes from step 2, before any driver is chosen. The host saw the pull-up but couldn't complete a basic request, which points at the electrical link or the device firmware.`,
+              },
+              {
+                t: `Install the vendor's driver for the board`,
+                why: `Drivers are chosen in step 5, from descriptors the host has not yet managed to read. A missing driver cannot cause a failure this early.`,
+              },
+              {
+                t: `Set the serial monitor to the right baud rate`,
+                why: `A baud rate only matters once a serial port exists and you open it. Here enumeration failed before any port was created.`,
+              },
+            ],
+          },
+          {
+            q: `A device enumerates, and \`lsusb -v\` shows one interface with bInterfaceClass 255. No \`/dev/tty*\` node appears. Why?`,
+            kind: 'arch',
+            choices: [
+              {
+                t: `No standard driver claims a vendor class`,
+                ok: true,
+                why: `Class 255 means vendor-specific, so the generic class drivers ignore it and only a driver for that vendor can bind to it.`,
+              },
+              {
+                t: `Enumeration failed before set configuration`,
+                why: `The host has read the descriptors, so enumeration got as far as choosing a driver. The question is which driver wants this interface.`,
+              },
+              {
+                t: `Class 255 is HID, which never makes a tty`,
+                why: `HID is class 3. A HID device would also create no tty, but its interface would carry that class code.`,
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'predict',
         q: 'You open the serial monitor on an ESP32-S3 board connected through its built-in USB Serial/JTAG port, with the monitor set to 9600 baud. The firmware prints to the console. What do you see?',
@@ -952,6 +1353,11 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
         solution:
           "Each 1 ms frame carries 19 × 64 = 1216 bytes. There are 1000 frames in a second, so that's 1 216 000 bytes per second, or **1216 kB/s**, about 1.2 MB/s. That's the order of the ceiling for full-speed bulk transfers. Bulk has no guaranteed share, though, so other devices on the same bus reduce it. Compare it with 11.5 kB/s for a 115200-baud UART. That difference is the reason native-USB boards flash so much faster.",
         answer: { type: 'number', value: 1216, tol: 5, unit: 'kB/s' },
+      },
+      {
+        t: 'figure',
+        caption: `The descriptor tree of a typical CDC-ACM serial port: one configuration holding a control interface (class 2) and a data interface (class 10), each with its endpoints. Endpoint numbers vary between devices, so none are shown.`,
+        svg: `<svg viewBox="0 0 700 345" role="img" aria-label="Descriptor tree of a CDC-ACM serial port" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><rect x="250" y="12" width="200" height="52" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="350.0" y="34.0" fill="currentColor" text-anchor="middle" font-weight="600">Device</text><text x="350.0" y="53.0" fill="var(--muted)" text-anchor="middle" font-size="13">VID:PID, class</text><rect x="490" y="12" width="200" height="52" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="590.0" y="34.0" fill="currentColor" text-anchor="middle" font-weight="600">Endpoint 0</text><text x="590.0" y="53.0" fill="var(--muted)" text-anchor="middle" font-size="13">control, always there</text><path d="M450 38H490" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><rect x="250" y="100" width="200" height="52" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="350.0" y="122.0" fill="currentColor" text-anchor="middle" font-weight="600">Configuration</text><text x="350.0" y="141.0" fill="var(--muted)" text-anchor="middle" font-size="13">power, 2 interfaces</text><path d="M350 64V100" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><rect x="60" y="190" width="230" height="52" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="175.0" y="212.0" fill="currentColor" text-anchor="middle" font-weight="600">Interface: class 2</text><text x="175.0" y="231.0" fill="var(--muted)" text-anchor="middle" font-size="13">CDC control</text><rect x="410" y="190" width="230" height="52" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="525.0" y="212.0" fill="currentColor" text-anchor="middle" font-weight="600">Interface: class 10</text><text x="525.0" y="231.0" fill="var(--muted)" text-anchor="middle" font-size="13">CDC data</text><path d="M350 152V170M175 170H525M175 170V190M525 170V190" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><rect x="90" y="280" width="170" height="52" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="175.0" y="302.0" fill="currentColor" text-anchor="middle" font-weight="600">Interrupt IN</text><text x="175.0" y="321.0" fill="var(--muted)" text-anchor="middle" font-size="13">notifications</text><path d="M175 242V280" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><rect x="360" y="280" width="150" height="52" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="435.0" y="302.0" fill="currentColor" text-anchor="middle" font-weight="600">Bulk IN</text><text x="435.0" y="321.0" fill="var(--muted)" text-anchor="middle" font-size="13">device to host</text><rect x="530" y="280" width="150" height="52" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="605.0" y="302.0" fill="currentColor" text-anchor="middle" font-weight="600">Bulk OUT</text><text x="605.0" y="321.0" fill="var(--muted)" text-anchor="middle" font-size="13">host to device</text><path d="M525 242V260M435 260H605M435 260V280M605 260V280" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
       },
       `### Reading a descriptor byte by byte
 \`lsusb -v\` decodes descriptors for you. But they're only a few bytes each, and you should be able to read one raw, because raw bytes are what a protocol analyser or a firmware source file shows you.
@@ -997,6 +1403,58 @@ Put together, that reads "EP1 IN, bulk, 64 bytes". This is the data-in pipe of a
         },
       },
       {
+        t: 'check',
+        questions: [
+          {
+            q: `Decode the endpoint descriptor \`07 05 84 02 40 00 00\`.`,
+            kind: 'concept',
+            choices: [
+              {
+                t: `EP4 IN, bulk, 64 bytes`,
+                ok: true,
+                why: `0x84 has bit 7 set (IN) and low bits 0100 (endpoint 4). The attributes byte 0x02 means bulk, and 40 00 read low byte first is 0x0040 = 64.`,
+              },
+              {
+                t: `EP4 OUT, bulk, 64 bytes`,
+                why: `Direction comes from bit 7 of the address byte, and in 0x84 that bit is set. A set bit means the data flows into the host.`,
+              },
+              {
+                t: `EP4 IN, bulk, 16 384 bytes`,
+                why: `That reads 40 00 as 0x4000. Multi-byte descriptor fields are little-endian, so the first byte is the low one.`,
+              },
+              {
+                t: `EP4 IN, interrupt, 64 bytes`,
+                why: `The transfer type is in the low two bits of the attributes byte, and 0x02 there means bulk. Interrupt would be 0x03.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: `Is this interrupt endpoint big enough?`,
+        problem: `A full-speed device sends a 32-byte status report every 20 ms through an interrupt IN endpoint with the descriptor \`07 05 81 03 08 00 0A\`. Assume the host polls the endpoint once every bInterval frames and moves at most one packet per poll. Can the endpoint keep up, and if not, which bytes would you change?`,
+        steps: [
+          {
+            ask: `What does the descriptor say?`,
+            md: `0x81: IN, endpoint 1. 0x03: interrupt. 08 00: 8 bytes per packet. 0x0A: a poll every 10 frames, which is 10 ms at full speed.`,
+          },
+          {
+            ask: `How many bytes per second can it carry?`,
+            md: `At most 8 bytes per 10 ms, so 8 / 0.010 s = **800 bytes per second**.`,
+          },
+          {
+            ask: `How many does the device need?`,
+            md: `32 bytes every 20 ms is 32 / 0.020 s = **1600 bytes per second**, twice the capacity. Reports would queue up in the device, arrive later and later, and eventually overflow its buffer.`,
+          },
+          {
+            ask: `What is the smallest change that fixes it?`,
+            md: `Let each packet hold a whole report: wMaxPacketSize = 32 = 0x0020, stored low byte first as \`20 00\`. The endpoint then carries 32 bytes per 10 ms = **3200 bytes per second**, and every report fits in one packet. The descriptor becomes \`07 05 81 03 20 00 0A\`.`,
+          },
+        ],
+        takeaway: `The capacity of a polled endpoint is its packet size divided by its polling interval. Compare it with what the device produces, leave room to spare, and change one descriptor field at a time so you can tell which change fixed it.`,
+      },
+      {
         t: 'callout',
         kind: 'mistake',
         title: 'The charge-only cable',
@@ -1007,6 +1465,14 @@ Put together, that reads "EP1 IN, bulk, 64 bytes". This is the data-in pipe of a
         kind: 'security',
         title: 'A USB device is whatever its descriptors claim',
         md: 'The host trusts the descriptors. A microcontroller can enumerate as a keyboard and type commands, which is the basis of "bad USB" attacks. And a device you are testing may expose a DFU or debug interface that hands over its firmware.\n\nWhen you assess a device you own, read its full descriptor tree, because unexpected interfaces are entry points. When you design a device, expose only the interfaces the product needs.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: `Without breaking anything: keeping a way back into a native-USB board`,
+        md: `On a chip whose console and flashing run over its own USB port, your firmware controls that port. Firmware that crashes early, puts the chip to sleep, or uses the USB pins for something else (on the ESP32-S3, GPIO20 and GPIO19) can make the port disappear, and with it your usual way to reflash.
+
+Before you flash such firmware, find out how to put your board into its bootloader by hand (its boot and reset buttons or pins, from the schematic), and try it once while everything still works. Keep a known-good image to flash back. And if the board can be powered from USB and from another supply at the same time, check in its schematic that one supply cannot feed current back into the other, which can damage the board or the computer's port.`,
       },
       `## A harder case: it enumerates on one laptop but not another
 Here's a fault to reason through. A custom board with a native-USB MCU enumerates on one laptop, but on another it gives "device descriptor read/64, error -71", through the same cable. Where do you look?
@@ -1245,6 +1711,11 @@ This course writes controller/peripheral, uses target for I2C where the specific
           "The wiring is SDO (sensor out) → MISO (controller in), and SDI (sensor in) ← MOSI (controller out). The rule to take away has two halves. When pins are named from the chip's own point of view, cross them. When they are named after the wire (MOSI, MISO, COPI, CIPO), connect like to like.",
       },
       {
+        t: 'figure',
+        caption: `Wire-named signals (MOSI, MISO) connect like to like; pin-named signals (SDO, SDI) cross over, so each output meets an input.`,
+        svg: `<svg viewBox="0 0 680 252" role="img" aria-label="Wire-named SPI signals connect like to like, pin-named signals cross over" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><text x="40" y="26" fill="currentColor" text-anchor="start" font-weight="600">Named after the wire: connect like to like</text><rect x="40" y="38" width="150" height="76" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="115.0" y="81.0" fill="currentColor" text-anchor="middle" font-weight="600"></text><text x="56" y="60" fill="var(--muted)" text-anchor="start" font-size="13">Controller</text><text x="180" y="79" fill="currentColor" text-anchor="end">MOSI</text><text x="180" y="105" fill="currentColor" text-anchor="end">MISO</text><rect x="490" y="38" width="150" height="76" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="565.0" y="81.0" fill="currentColor" text-anchor="middle" font-weight="600"></text><text x="624" y="60" fill="var(--muted)" text-anchor="end" font-size="13">Peripheral</text><text x="500" y="79" fill="currentColor" text-anchor="start">MOSI</text><text x="500" y="105" fill="currentColor" text-anchor="start">MISO</text><path d="M190 74L488 74" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M488 74L478.8 77.9L478.8 70.1Z" fill="currentColor" stroke="none"/><path d="M490 100L192 100" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M192 100L201.2 96.1L201.2 103.9Z" fill="currentColor" stroke="none"/><text x="40" y="152" fill="currentColor" text-anchor="start" font-weight="600">Named from each chip: cross over</text><rect x="40" y="164" width="150" height="76" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="115.0" y="207.0" fill="currentColor" text-anchor="middle" font-weight="600"></text><text x="56" y="186" fill="var(--muted)" text-anchor="start" font-size="13">Controller</text><text x="180" y="205" fill="currentColor" text-anchor="end">SDO</text><text x="180" y="231" fill="currentColor" text-anchor="end">SDI</text><rect x="490" y="164" width="150" height="76" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/><text x="565.0" y="207.0" fill="currentColor" text-anchor="middle" font-weight="600"></text><text x="624" y="186" fill="var(--muted)" text-anchor="end" font-size="13">Peripheral</text><text x="500" y="205" fill="currentColor" text-anchor="start">SDO</text><text x="500" y="231" fill="currentColor" text-anchor="start">SDI</text><path d="M190 200L488 226" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M488 226L478.5 229.1L479.2 221.3Z" fill="currentColor" stroke="none"/><path d="M490 200L192 226" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M192 226L200.8 221.3L201.5 229.1Z" fill="currentColor" stroke="none"/></svg>`,
+      },
+      {
         t: 'exercise',
         prompt:
           'An older document shows an I2C "slave address 0x3C" and an SPI pin called "SS". Write the modern I2C role name for the device that owns address 0x3C (one word).',
@@ -1259,6 +1730,49 @@ This course writes controller/peripheral, uses target for I2C where the specific
           accept: ['^\\s*target\\s*$', '^\\s*peripheral\\s*$'],
           nudge: "Think of the I2C specification's current pair of role names: controller and …",
         },
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `An MCU pin labelled TX is to be joined to a GPS module whose pins are labelled TX and RX. Which module pin does the MCU's TX go to?`,
+            kind: 'circuit',
+            choices: [
+              {
+                t: `RX`,
+                ok: true,
+                why: `TX and RX name pins from each chip's own side, so an output must meet an input: the MCU transmits into the module's receiver.`,
+              },
+              {
+                t: `TX`,
+                why: `Joining two TX pins puts two outputs on one wire and leaves both receivers with nothing to listen to. Pin-centred names cross over.`,
+              },
+              {
+                t: `Either, since a UART has no roles`,
+                why: `A UART has no controller, but each wire still has exactly one driver. Which pin drives is fixed by the hardware.`,
+              },
+            ],
+          },
+          {
+            q: `A schematic shows the net \`SPI_MOSI\` running to a sensor pin labelled DOUT. What do you conclude?`,
+            kind: 'circuit',
+            choices: [
+              {
+                t: `It is a wiring error: two outputs meet`,
+                ok: true,
+                why: `MOSI is driven by the controller, and DOUT is the sensor's output, so both ends drive the same net. The net should go to DIN.`,
+              },
+              {
+                t: `It is correct, since both names say out`,
+                why: `Both names contain "out", but from different sides. MOSI is out of the controller and DOUT is out of the sensor, and two outputs on one net fight.`,
+              },
+              {
+                t: `It works while the sensor is deselected`,
+                why: `A deselected sensor may release DOUT, but as soon as it is selected both ends drive the net. The bus would fail on the first read.`,
+              },
+            ],
+          },
+        ],
       },
       `## What the role costs the peripheral
 A peripheral can't speak first. So what do you do when the event starts at the peripheral, such as a sensor reading that has become ready? You need a plan, and there are three common ones:
@@ -1289,6 +1803,38 @@ I2C lets a target stretch the clock to gain time. SPI gives no such help, which 
         title: 'Which side should be the controller?',
         md: "Make the controller the device that knows *when* data is needed and has the more flexible timing. That's usually the main processor. Make the peripheral the device with simple, fixed behaviour.\n\nIf both sides have events to report at arbitrary times and neither is clearly in charge, a peer link (a UART with a framed protocol, or CAN) avoids the polling problem altogether.",
       },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: `Without breaking anything: joining two microcontrollers`,
+        md: `Two boards that both run controller code drive the same clock line from both ends, and an output driving high into one driving low is a short through two pins. Flash the peripheral-side firmware first, check the roles in both programs, and only then connect the signal lines.
+
+Connect the grounds before the signal lines, and check that both boards use the same I/O voltage. A series resistor in each line you are unsure of limits the current if both sides drive it at once; work out its value from the pin's drive current in the datasheet.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `A sensor has a DRDY output, your MCU has a free GPIO, and you need each reading within 1 ms of it being ready without keeping the bus busy. Which plan fits?`,
+            kind: 'arch',
+            choices: [
+              {
+                t: `Wire DRDY to the GPIO and read on its edge`,
+                ok: true,
+                why: `The sensor signals readiness the moment it happens, and the bus is used only when there is something to read. That meets the deadline without polling traffic.`,
+              },
+              {
+                t: `Poll the sensor's status register every 0.5 ms`,
+                why: `Polling can meet the deadline, but it fills the bus with reads that mostly find nothing new, which is the cost you wanted to avoid.`,
+              },
+              {
+                t: `Have the sensor start a transfer when ready`,
+                why: `A peripheral cannot start a transfer on a controller/peripheral bus, whatever its configuration. It needs a wire outside the bus or a controller that asks.`,
+              },
+            ],
+          },
+        ],
+      },
       `## A harder case: an event deadline with no interrupt wire
 Let's apply this to a real design. In the 2024 eCTF design, the reference code makes the application processor the I2C controller and the two components I2C peripherals (see \`docs/FACTS.md\`). Now take this requirement: a component must tell the application processor about an event within 10 ms, and there is no spare wire for an interrupt.
 
@@ -1299,6 +1845,58 @@ It also has to cope with a component that doesn't answer. That could be a NACK, 
 The role assignment affects security as well. The controller decides who speaks, so a peripheral that needs to *refuse* something can only do it in the content of its reply.
 
 So the choice of roles is an architectural decision as well as a wiring one.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `A component must report events within 5 ms, it has no interrupt wire, and one poll of it takes 0.5 ms. What is the longest interval you can allow between the starts of two polls?`,
+            kind: 'arch',
+            choices: [
+              {
+                t: `4.5 ms`,
+                ok: true,
+                why: `An event that arrives just after a poll is seen by the next one, which finishes one interval plus one poll later. So the interval plus 0.5 ms must fit in 5 ms.`,
+              },
+              {
+                t: `5 ms`,
+                why: `That counts only the wait for the next poll. The poll itself takes another 0.5 ms before the controller knows about the event.`,
+              },
+              {
+                t: `2.5 ms`,
+                why: `Halving the deadline adds margin, but nothing in the timing calls for it. The worst case is one full interval plus one poll.`,
+              },
+              {
+                t: `5.5 ms`,
+                why: `That adds the poll time to the deadline, which gives the controller longer than it is allowed. The controller learns of the event only when the poll completes, so the poll time comes off the deadline.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: `A polling loop that survives a silent component`,
+        problem: `Take the requirement from the case above: each of two components, A and B, must have its events seen within 10 ms, and there is no interrupt wire. A normal poll takes 0.4 ms. If a component doesn't answer, your driver gives up after a 2 ms timeout. The application processor runs a loop that polls A then B, starting a new round every 5 ms. These timings are illustrative. Does the design meet the deadline, including when B stops answering?`,
+        steps: [
+          {
+            ask: `What is the worst-case latency for an event at A when both answer?`,
+            md: `A is polled once per 5 ms round. An event just after a poll of A is seen at the end of the next one: 5 ms + 0.4 ms = **5.4 ms**, inside 10 ms.`,
+          },
+          {
+            ask: `How long does one round take when both answer?`,
+            md: `0.4 ms + 0.4 ms = **0.8 ms**, which fits easily into the 5 ms round.`,
+          },
+          {
+            ask: `What happens to the round when B stops answering?`,
+            md: `B's poll now costs the full timeout: 0.4 ms + 2.0 ms = **2.4 ms** per round. That still fits in 5 ms, so A is still polled every 5 ms and its latency stays at 5.4 ms.`,
+          },
+          {
+            ask: `What if the driver had no timeout?`,
+            md: `A target that holds SCL low for ever, or a driver that waits for ever for an answer, stalls the loop on B. A is then never polled again, and its events are missed however urgent they are. The timeout is what stops one silent component from taking the other down with it.`,
+          },
+        ],
+        takeaway: `Budget a polling loop with the slowest case of every poll, timeouts included, and check that a round still fits. Never let a bus call wait without a limit on a link whose other end you don't control.`,
+      },
     ],
     quiz: [
       {

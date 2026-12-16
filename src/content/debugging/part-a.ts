@@ -198,6 +198,11 @@ The meter displays 3.30 V, and it's telling the truth about the average. The dip
 
 So a multimeter can prove a rail is **wrong**. It can't prove a rail is **always right**. For that you need an oscilloscope, which is the next lesson.`,
       {
+        t: 'figure',
+        caption: `The rail from the worked example, not to scale: two 300 µs dips to 2.60 V, one second apart, each crossing a brown-out level drawn for illustration. The meter averages over the whole second and shows 3.30 V.`,
+        svg: `<svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><line x1="80" y1="40" x2="80" y2="180" stroke="var(--line)"/><line x1="80" y1="180" x2="620" y2="180" stroke="var(--line)"/><text x="72" y="75" text-anchor="end" fill="currentColor">3.30 V</text><text x="72" y="155" text-anchor="end" fill="currentColor">2.60 V</text><line x1="80" y1="120" x2="620" y2="120" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="616" y="112" text-anchor="end" fill="currentColor">brown-out level</text><path d="M80 70 H196 V150 H204 V70 H516 V150 H524 V70 H620" fill="none" stroke="var(--sig1)" stroke-width="2.5"/><text x="214" y="168" fill="currentColor">300 µs dip: the chip resets</text><path d="M200 194 V202 H520 V194" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="360" y="226" text-anchor="middle" fill="currentColor">one second: the meter shows 3.30 V</text><text x="620" y="200" text-anchor="end" fill="var(--muted)">time</text></svg>`,
+      },
+      {
         t: 'predict',
         q: 'A 10 kΩ pull-up resistor connects an I2C line to 3V3. With the board unpowered, you put the meter in resistance mode across the resistor, in circuit. The board also has two other devices on that line. What do you expect to read?',
         choices: [
@@ -240,6 +245,29 @@ So a multimeter can prove a rail is **wrong**. It can't prove a rail is **always
         answer: { type: 'number', value: 3.12, tol: 0.011, unit: 'V' },
         solution: `The shunt drops 180 mA × 1.0 mV/mA = 180 mV. That comes out of what the supply provides, so the board sees 3.30 − 0.18 = **3.12 V**.\n\nThat's close to the brown-out threshold of some 3.3 V parts, so the act of measuring can make a marginal board fail. You have two ways round it. Use the highest current range that still gives you enough resolution, because its shunt is smaller. Or measure the drop across a small resistor you place yourself.`,
       },
+      {
+        t: 'worked',
+        title: 'Choosing a current range that will not brown out the board',
+        problem: `A board runs from a 3.30 V supply and draws up to 250 mA. In this example its microcontroller needs at least 3.0 V. Your meter's manual gives a burden of 1.0 mV per mA on the mA range and 0.1 mV per mA on the 10 A range, and both ranges accept 250 mA. Which range do you use for the measurement?`,
+        steps: [
+          {
+            ask: 'What does the mA range take from the rail at the highest current?',
+            md: `250 mA × 1.0 mV/mA = 250 mV. The board receives 3.30 − 0.25 = 3.05 V.`,
+          },
+          {
+            ask: 'How much margin does that leave?',
+            md: `3.05 − 3.0 = 0.05 V. A brief rise in current, or the supply's own tolerance, uses that up, and the board may reset because you're measuring it.`,
+          },
+          {
+            ask: 'What does the 10 A range take?',
+            md: `250 mA × 0.1 mV/mA = 25 mV. The board receives 3.30 − 0.025 = 3.275 V, which leaves 0.275 V of margin.`,
+          },
+          {
+            md: `Use the 10 A range. Its display has coarser resolution, so check that the reading still has enough digits for the question you're asking. If it doesn't, measure the drop across a small resistor of your own, as in the exercise above.`,
+          },
+        ],
+        takeaway: `Work out the burden voltage at the highest current the board draws before you connect the meter, and pick the range that keeps the rail inside the part's supply range. Measuring at the peak current, not the average, is what keeps the measurement from causing the fault.`,
+      },
       `## Putting it together: a measurement plan for a dead board
 
 Now apply the method to a whole board. A custom board with a USB connector, a 3.3 V regulator and a microcontroller shows no sign of life. The USB port's current is limited, so nothing is hot.
@@ -254,6 +282,34 @@ Write down the first six measurements you'd make, in order. For each one, give t
 6. **Board current.** Compare it with the datasheet's typical run-mode figure. Far too low suggests the core isn't running, which points at reset or clock. The clock itself needs a scope, and probing a crystal can stop it, which the next lesson explains.
 
 Notice that the plan follows power, reset, clock in that order. Only after all three check out is it worth suspecting the firmware.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Following the plan, step 4 reads 3.30 V at the regulator output, and step 5 reads 2.1 V at the MCU supply pin. Where do you look next?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'The path between them: trace, ferrite or joint',
+                ok: true,
+                why: `Both readings are good DC averages, and the voltage is lost somewhere between the two points. That narrows the fault to whatever sits on that path.`,
+              },
+              {
+                t: 'The regulator, because a low rail at the chip means a weak source',
+                why: `The regulator output measured correct. A weak regulator would show the low voltage at its own output as well.`,
+              },
+              {
+                t: 'The firmware, since the chip has enough supply to start running',
+                why: `2.1 V is far below a 3.3 V rail. The plan checks power before code because a chip on a bad supply may not run any instruction reliably.`,
+              },
+              {
+                t: 'The meter, because two points on one rail cannot differ by 1.2 V',
+                why: `Two points on one net differ whenever current flows through resistance between them. A large difference means something in that path has far more resistance than a trace should.`,
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'refs',
         items: [
@@ -464,6 +520,81 @@ For anything fast, take the clip lead off and use the short ground spring that f
         title: 'The scope ground is mains earth',
         md: `On a mains-powered bench scope, the probe ground clips are connected to each other and to the protective earth of the wall socket. So the clip isn't a free-floating reference. If you clip one to any node that isn't ground, you short that node to earth through the scope. On a USB-powered board this usually means shorting a rail through your computer's ground.\n\nClip ground only to the circuit's ground. To measure across a part that has neither end at ground, use two channels and the scope's subtract function, or a differential probe. Never work on mains-referenced circuits with ordinary probes.`,
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Your scope has 1,000,000 points of memory. You widen the timebase until 100 ms is on screen, to see a whole start-up. About how many samples land on a 2 µs glitch?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'About 20',
+                ok: true,
+                why: `1,000,000 / 0.1 s = 10 MS/s, one sample every 100 ns, so 2 µs holds about 20 samples. That's enough to see the glitch, though not to measure its edges.`,
+              },
+              {
+                t: 'About 2,000, at the maximum sample rate on the label',
+                why: `The label rate is only reached at short timebases. With the memory spread over 100 ms, the rate falls to what the memory depth allows.`,
+              },
+              {
+                t: 'None, because a 2 µs event is lost in a 100 ms window',
+                why: `Whether a short event is caught depends on the spacing between samples. Work out the rate the memory gives you over this window and compare its sample period with 2 µs.`,
+              },
+              {
+                t: 'About 200',
+                why: `That would need 100 MS/s. Divide the memory depth by the time on screen to find the rate you really have.`,
+              },
+            ],
+          },
+          {
+            q: 'On a USB-powered board, you clip a probe ground to the 3V3 rail so that you can look across a part that sits between 3V3 and a signal. What happens when the clip touches?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'The rail is shorted to ground through the scope and the PC',
+                ok: true,
+                why: `The clip is tied to mains earth, and the board's ground is tied to the PC's through the USB cable. The rail then has a low-resistance path back to its own ground through your bench.`,
+              },
+              {
+                t: 'Nothing, because the ×10 probe presents a high resistance',
+                why: `The ×10 resistance is in the signal path at the probe tip. The ground clip has no resistance in it and goes straight to the scope's chassis.`,
+              },
+              {
+                t: 'The scope shows the voltage across the part, offset by 3.3 V',
+                why: `That would be true of an instrument whose inputs float. A bench scope's ground clips are earthed, so the clip forces the node it touches to earth instead of measuring from it.`,
+              },
+              {
+                t: `Little harm, because the board's rail is current-limited`,
+                why: `The current runs through the board's regulator, its ground, the USB cable and the PC's ground, and nothing in that path is guaranteed to limit it.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Choosing a scope bandwidth to measure a 5 ns edge',
+        problem: `You need to confirm that a signal's rise time is about 5 ns, and you want the displayed rise time to be within 5 % of the real one (5.25 ns or less). The bench has a 100 MHz scope. Is it good enough, and if not, what bandwidth would be?`,
+        steps: [
+          {
+            ask: 'What rise time does the 100 MHz scope add?',
+            md: `rise time ≈ 0.35 / bandwidth = 0.35 / 100 MHz = 3.5 ns.`,
+          },
+          {
+            ask: 'What will it display for a real 5 ns edge?',
+            md: `Rise times combine as the root of the sum of squares: sqrt(5² + 3.5²) = sqrt(37.25) ≈ 6.1 ns. That's about 22 % slower than the real edge, so the 100 MHz scope fails the 5 % requirement.`,
+          },
+          {
+            ask: 'What scope rise time keeps the display at 5.25 ns or less?',
+            md: `Solve sqrt(5² + t²) ≤ 5.25 for t: t ≤ sqrt(5.25² − 5²) = sqrt(2.5625) ≈ 1.6 ns.`,
+          },
+          {
+            ask: 'What bandwidth gives that rise time?',
+            md: `bandwidth ≈ 0.35 / 1.6 ns ≈ 219 MHz. You need a scope of at least about 220 MHz, and a ×10 probe rated for at least that, because the probe's bandwidth limits the measurement too.`,
+          },
+        ],
+        takeaway: `For a reading within about 5 %, the instrument's own rise time has to be roughly a third of the edge you're measuring or less. Work out what the scope will display before you trust a rise-time reading, and before you change a board to fix an edge that only looked slow.`,
+      },
       `### Triggering: telling the scope when to capture
 
 Without a trigger, the scope starts each sweep at a random moment, and a repeating signal smears across the screen because every sweep catches it at a different point. The **trigger** fixes that. It defines the event that pins time zero, so every capture lines up on the same event.
@@ -479,6 +610,39 @@ For a rare event, the recipe has three parts. Use Normal or Single mode. Choose 
 Suppose you want to look at 50 mV of ripple riding on 3.3 V. At a scale that fits 3.3 V on screen, 50 mV is too small to see. Switch the channel to **AC coupling**: a series capacitor removes the DC level, so you can zoom in on the variation alone.
 
 Switch back to DC coupling afterwards, or every logic signal will appear centred on zero.`,
+      {
+        t: 'figure',
+        caption: `An illustrative rail-droop capture: the falling-edge trigger at 3.0 V fixes time zero at mid-screen, so the screen holds what led up to the dip as well as what followed it.`,
+        svg: `<svg viewBox="0 0 640 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><rect x="60" y="34" width="520" height="170" rx="4" fill="var(--surface)" stroke="var(--line)"/><line x1="320" y1="34" x2="320" y2="204" stroke="var(--copper)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="320" y="24" text-anchor="middle" fill="currentColor">trigger point (time zero)</text><line x1="60" y1="100" x2="580" y2="100" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="572" y="94" text-anchor="end" fill="currentColor">trigger level 3.0 V</text><path d="M60 70 H306 C314 70 318 150 334 150 C352 150 370 72 400 70 H580" fill="none" stroke="var(--sig1)" stroke-width="2.5"/><text x="52" y="75" text-anchor="end" fill="currentColor">3.3 V</text><text x="185" y="185" text-anchor="middle" fill="currentColor">pre-trigger: the lead-up</text><text x="455" y="185" text-anchor="middle" fill="currentColor">post-trigger: what followed</text><text x="320" y="230" text-anchor="middle" fill="var(--muted)">time on screen</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You set an edge trigger at 4.0 V on a signal that swings from 0 to 3.3 V, and choose Normal mode. What does the screen show?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'No new capture: it keeps whatever it last held',
+                ok: true,
+                why: `The signal never reaches 4.0 V, so the trigger condition is never met. Normal mode waits for it, so the display doesn't update.`,
+              },
+              {
+                t: 'The signal, smeared, as with no trigger at all',
+                why: `Smearing is what free-running sweeps look like. Normal mode doesn't sweep on its own, so there's nothing new to smear.`,
+              },
+              {
+                t: `A stable picture, triggered at the signal's highest point`,
+                why: `A trigger fires when the signal crosses the set level. A level above the whole swing is never crossed, whatever the signal's peak.`,
+              },
+              {
+                t: 'A clipped picture, with the trace flat at 4.0 V',
+                why: `The trigger level decides when a capture starts. It has no effect on how the voltage is drawn.`,
+              },
+            ],
+          },
+        ],
+      },
       `## Three measurements you'll make on real hardware
 
 **Rail droop.** Probe at the microcontroller's decoupling capacitor with the ground spring. Use DC coupling and Normal mode, and trigger on a *falling* edge of the rail itself at a level slightly below nominal (say 3.1 V for a 3.3 V rail). A healthy rail never crosses that level, so if the scope triggers, you've caught a droop and can read its depth and duration. Compare the depth with the brown-out threshold in the chip's datasheet.
@@ -486,6 +650,40 @@ Switch back to DC coupling afterwards, or every logic signal will appear centred
 **Slow I2C edges.** An I2C line is pulled high only by a resistor, so its rising edge is an RC charge curve with \`τ = R × C\`, where C is the total bus capacitance. The I2C specification (NXP UM10204) measures rise time between 30 % and 70 % of the supply, which for an RC curve is \`0.847 × R × C\`. It limits that rise time to 1000 ns in standard mode (100 kHz) and 300 ns in fast mode (400 kHz).
 
 **Clock and reset.** A scope shows whether a crystal is oscillating, at what amplitude, and how long it takes to start. Probe the oscillator *output* pin with a ×10 probe. Even then, the probe's capacitance shifts the frequency slightly and can stop a marginal oscillator.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You touch a ×10 probe to a crystal oscillator pin and the board stops responding. When you lift the probe away, it recovers. What does that tell you?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: `The probe's load stopped an oscillator with little margin`,
+                ok: true,
+                why: `Even a ×10 probe adds around 10 to 15 pF, and an oscillator with little margin stops under that load. The measurement changed the circuit, and the small margin is itself worth looking into.`,
+              },
+              {
+                t: 'The probe tip shorted the oscillator pin to ground',
+                why: `A ×10 probe tip presents about 10 MΩ to the pin, which is far from a short. What it adds that matters here is a small load of a different kind.`,
+              },
+              {
+                t: 'The crystal is faulty and needs to be replaced',
+                why: `A faulty crystal would fail without the probe as well. This one runs whenever it's left alone, so the change came from the measurement.`,
+              },
+              {
+                t: 'The probe and channel attenuation settings disagree',
+                why: `A mismatch between probe and channel settings scales the displayed voltage by ten. It changes nothing on the board, because the channel setting is only arithmetic in the scope.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: probing a powered board',
+        md: `Attach the ground clip, or fit the ground spring, with the board unpowered where you can, and only ever to the circuit's ground. Then switch on and touch only the probe tip to the signal.\n\nA probe tip that slips on a fine-pitch package can short two neighbouring pins, and a ground spring that lands on the wrong pad shorts that pad to earth through the scope. Probe at test points, resistor ends and capacitor pads instead of between chip legs, and use a hook tip on any point you'll watch for a while.\n\nExpect the probe to change sensitive nodes. If a crystal stops or a bus starts failing when you touch it, lift the probe first, and think before you fit a fix for a fault the measurement caused.`,
+      },
       `## Worked example: is this pull-up strong enough?
 
 Let's use those I2C numbers on a real question. A bus has 10 kΩ pull-ups, and you estimate 200 pF of total capacitance (several devices and a 30 cm cable). The firmware runs I2C at 400 kHz. Will the edges be fast enough?
@@ -501,6 +699,29 @@ To see how bad that is, note that at 400 kHz the whole clock period is 2.5 µs. 
 Now size a resistor that works. To meet 300 ns you need \`R ≤ 300 ns / (0.847 × 200 pF) ≈ 1.77 kΩ\`, so a 1.5 kΩ pull-up would do it on rise time.
 
 There's a limit in the other direction too. A smaller pull-up means more current when a device pulls the line low, and the pull-up must not demand more sink current than the devices guarantee (3 mA for standard and fast mode in UM10204). At 3.3 V that gives a minimum of roughly \`(3.3 − 0.4) / 3 mA ≈ 970 Ω\`. So 1.5 kΩ sits inside the window between the two limits.`,
+      {
+        t: 'worked',
+        title: 'How much does the probe slow the edge it measures?',
+        problem: `A 100 kHz I2C bus has 4.7 kΩ pull-ups and about 100 pF of bus capacitance. You want to measure SDA's rise time. In this example a ×1 probe adds 80 pF and a ×10 probe adds 12 pF, both inside the ranges in the probe table. What rise time does each setup show, and which reading can you use?`,
+        steps: [
+          {
+            ask: 'What is the rise time with no probe attached?',
+            md: `0.847 × 4.7 kΩ × 100 pF ≈ 398 ns. That's inside the 1000 ns standard-mode limit.`,
+          },
+          {
+            ask: 'What does the ×1 probe turn it into?',
+            md: `The probe's capacitance adds to the bus: 100 + 80 = 180 pF. 0.847 × 4.7 kΩ × 180 pF ≈ 717 ns, about 80 % slower than the bus really is.`,
+          },
+          {
+            ask: 'And with the ×10 probe?',
+            md: `100 + 12 = 112 pF. 0.847 × 4.7 kΩ × 112 pF ≈ 446 ns, about 12 % slower than the real bus.`,
+          },
+          {
+            md: `Use the ×10 reading, and remember that the true edge is a little faster than it shows. Had you used ×1 on a bus whose real rise time sat near a limit, you could have replaced pull-ups on a board that was fine.`,
+          },
+        ],
+        takeaway: `The probe becomes part of the node you measure. Add its capacitance to the circuit before you compare a measured edge with a limit, and choose ×10 so that the correction is small.`,
+      },
       {
         t: 'predict',
         q: 'You probe a 3.3 V, 10 MHz clock with a ×10 probe and the long ground clip. The screen shows each edge overshooting to 4.4 V and ringing for 20 ns. You swap the clip for the short ground spring and probe the same point. What do you expect?',
@@ -741,6 +962,62 @@ For a rare fault there's a simple and robust approach: have the firmware raise a
 A **decoder** is software that turns edges into meaning. You tell it which channel is which, and you give it the parameters the wires don't carry. For UART that's baud rate, parity and bit order. For SPI it's clock polarity and phase. For I2C it's nothing, because I2C is self-describing.
 
 Decoders can be **stacked**, with one feeding the next: an I2C decoder feeds an EEPROM decoder, or an SPI decoder feeds a flash-command decoder.`,
+      {
+        t: 'figure',
+        caption: `Illustrative: a slow, ringing edge on the wire and the row of bits the comparator records from it. The capture shows a perfectly vertical edge where the input crossed the threshold, whatever the real edge looked like.`,
+        svg: `<svg viewBox="0 0 640 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><text x="20" y="30" fill="currentColor">on the wire</text><path d="M80 120 H200 C250 120 275 62 320 52 C334 49 344 60 356 57 C368 54 378 55 620 55" fill="none" stroke="var(--sig1)" stroke-width="2.5"/><line x1="80" y1="95" x2="620" y2="95" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="620" y="88" text-anchor="end" fill="currentColor">threshold, about 1.4 V</text><line x1="262" y1="95" x2="262" y2="195" stroke="var(--muted)" stroke-dasharray="3 3"/><text x="280" y="150" fill="currentColor">drawn vertical, whatever its real shape</text><text x="20" y="172" fill="currentColor">what the analyser records</text><path d="M80 235 H262 V195 H620" fill="none" stroke="var(--sig2)" stroke-width="2.5"/><text x="170" y="226" text-anchor="middle" fill="currentColor">0</text><text x="440" y="186" text-anchor="middle" fill="currentColor">1</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `You want to capture a 400 kHz I2C bus. Which is the lowest sample rate that meets this lesson's rule for clocked buses?`,
+            kind: 'concept',
+            choices: [
+              {
+                t: '1.6 MS/s',
+                ok: true,
+                why: `Four times the 400 kHz clock is 1.6 MS/s, so every clock period gets at least four samples and both halves of the clock are seen.`,
+              },
+              {
+                t: '400 kS/s',
+                why: `That's one sample per clock period. A whole high or low phase of the clock can fall between two samples, so the decoder misses edges.`,
+              },
+              {
+                t: '800 kS/s',
+                why: `Two samples per period can land one in each half of the clock, but a little drift puts both in the same half, and data near an edge becomes a guess.`,
+              },
+              {
+                t: '4 MS/s',
+                why: `That rate works and gives you margin. The question asks for the minimum, though, and a lower rate already meets the rule.`,
+              },
+            ],
+          },
+          {
+            q: 'You capture a 2 MHz SPI bus at 8 MS/s. By how much can the analyser record an edge later than it really happened?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'Up to 125 ns, a quarter of a clock period',
+                ok: true,
+                why: `An edge only shows up at the next sample, so it can be late by up to one sample period: 1 / 8 MS/s = 125 ns. The clock period is 500 ns, so that's a quarter of it, which is why four samples per period is the minimum.`,
+              },
+              {
+                t: 'Up to 500 ns, one full clock period',
+                why: `That's the clock period itself. The recording error depends on the spacing of the analyser's own samples, which is set by its sample rate.`,
+              },
+              {
+                t: 'Not at all, since the analyser locks to the SPI clock',
+                why: `The analyser samples on its own clock, which knows nothing about your signal. Every edge is placed on the analyser's sample grid.`,
+              },
+              {
+                t: 'Up to 62.5 ns, half a sample period',
+                why: `Rounding to the nearest sample would give half a period. An edge is only seen at the first sample after it, so the error runs up to a whole sample period.`,
+              },
+            ],
+          },
+        ],
+      },
       `## On real hardware: sigrok and PulseView
 
 **sigrok** is an open-source signal-analysis suite. **PulseView** is its graphical front end and **sigrok-cli** is its command line. It supports many analysers, including the common 8-channel, 24 MS/s USB devices built on the Cypress FX2 chip, through the open \`fx2lafw\` firmware.
@@ -783,6 +1060,12 @@ sigrok-cli -d fx2lafw --config samplerate=1m --time 2s -o boot.sr`,
             md: 'A `.sr` file holds the raw samples. That means you can try different decoders and baud rates later without capturing again.',
           },
         ],
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: clipping an analyser onto a board',
+        md: `Before the first clip goes on, compare the highest voltage on every net you'll touch with the maximum input voltage in the analyser's documentation. A channel clipped to a higher-voltage net by mistake can damage the analyser's input, and a grabber that slips and bridges two pins can damage the board.\n\nAttach the grabbers with the target unpowered, ground first, and check by eye that no two hooks touch each other or a neighbouring pin. Keep unused leads away from the board so a loose one can't fall across a rail. Then power up.\n\nAn analyser channel only listens, but its ground lead joins the target's ground to your PC's. If the target is powered from anything other than a low-voltage supply you understand, find out where its ground sits before you connect that lead.`,
       },
       `## Worked example: choosing the settings for an SPI capture
 

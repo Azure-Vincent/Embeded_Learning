@@ -58,6 +58,19 @@ Every lesson follows this arc. Do not present a finished solution before the lea
    When teaching code, explain what each important line does to the processor, memory or peripheral — use the
    `explain` field of code blocks.
 
+Reinforcement through the lesson (every lesson):
+
+- Two or three `check` blocks, each placed right after the idea it tests, so the student finds out mid-lesson
+  whether it landed. They are not scored and never affect saved progress.
+- At least one `worked` block: a problem the lesson's ideas solve, revealed step by step, with an `ask` before most
+  steps so the student tries each step first. Verify all arithmetic and traced code values by running them.
+- At least one diagram (`figure`) wherever an idea has shape: timing, memory map, bit field, state machine, frame
+  layout, signal path, decision flow.
+- A `safe` callout ("Without breaking anything") wherever the technique could damage a part, lock a device for
+  good or take a working system down on real hardware: what can go wrong and the safe way to do it (spare unit,
+  reversible form first, recovery path checked before the irreversible step, current-limited supply, staged
+  rollout). The course's goal is that the student can secure embedded systems without breaking them.
+
 ### Blocks
 
 A block is either a Markdown string or an object:
@@ -65,11 +78,13 @@ A block is either a Markdown string or an object:
 | Block                                                          | Fields                                                                                                                |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `'markdown string'`                                            | Headings `##`/`###`, lists, tables, fenced code, `**bold**`, `` `code` ``, `[text](https://url)`, `[[Glossary term]]` |
-| `{t:'callout', kind, md, title?}`                              | kind: `why` `warn` `mistake` `note` `security` `sim` `hw` `decision`                                                  |
+| `{t:'callout', kind, md, title?}`                              | kind: `why` `warn` `mistake` `note` `security` `sim` `hw` `decision` `safe`                                           |
 | `{t:'code', lang, code, caption?, status, explain?}`           | status: see below. `explain: [{lines:'3-5', md}]`                                                                     |
 | `{t:'predict', q, code?, choices?, reveal}`                    | With `choices` ([{t, ok?, why}]) it is a commit-then-reveal question; without, a free-text prediction                 |
 | `{t:'exercise', prompt, code?, hints:[md], solution, answer?}` | `answer: {type:'number', value, tol?, unit?}` or `{type:'text', accept:[regex…], nudge?}`; omit for open-ended        |
 | `{t:'widget', name, props?, caption?, title?}`                 | Interactive tool; names and props in `docs/WIDGET_GUIDE.md`                                                           |
+| `{t:'check', questions, title?}`                               | One to three quiz-style questions mid-lesson; same rules as `quiz`. Not scored, not practice                          |
+| `{t:'worked', title, problem, steps:[{ask?, md}], takeaway?}`  | Worked example revealed one step at a time; `ask` is tried before the step is shown. Optional `code`, `lang`          |
 | `{t:'figure', svg, caption?}`                                  | Inline SVG string. Use `currentColor` and `var(--sig1..6)`, `var(--line)`, `var(--surface)`; include a `viewBox`      |
 | `{t:'ascii', text, caption?}`                                  | Monospace diagram (wiring tables, timing sketches, memory layouts)                                                    |
 | `{t:'refs', items:[{title,url,note?}]}`                        | Primary sources for this lesson                                                                                       |

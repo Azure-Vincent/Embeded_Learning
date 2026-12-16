@@ -794,6 +794,84 @@ Cortex-M interrupt priorities default to 0, the **highest**. So an interrupt you
 
 On ESP32-family chips the equivalent rule is expressed in interrupt *levels*. Ordinary C handlers registered through the ESP-IDF interrupt allocator may use the \`FromISR\` API. High-level interrupts have special rules. Check the ESP-IDF "High Priority Interrupts" guide for your chip rather than assuming Cortex-M numbers.`,
       {
+        t: 'figure',
+        caption:
+          'The Cortex-M4 example from the exercise later in this lesson: 16 levels, with configMAX_SYSCALL_INTERRUPT_PRIORITY at level 5. Levels 0 to 4 are never masked by the kernel and must not call it.',
+        svg: `<svg viewBox="0 0 680 215" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Interrupt priority levels 0 to 15 split at the syscall threshold, level 5"><g fill="var(--muted)"><text x="40" y="28">← more urgent</text><text x="648" y="28" text-anchor="end">less urgent →</text></g><rect x="40" y="44" width="190" height="36" fill="var(--bad-soft)" stroke="var(--bad)"/><rect x="230" y="44" width="418" height="36" fill="var(--ok-soft)" stroke="var(--ok)"/><g stroke="var(--line)"><path d="M78 44V80M116 44V80M154 44V80M192 44V80M268 44V80M306 44V80M344 44V80M382 44V80M420 44V80M458 44V80M496 44V80M534 44V80M572 44V80M610 44V80"/></g><g fill="currentColor" text-anchor="middle"><text x="59" y="67">0</text><text x="97" y="67">1</text><text x="135" y="67">2</text><text x="173" y="67">3</text><text x="211" y="67">4</text><text x="249" y="67">5</text><text x="287" y="67">6</text><text x="325" y="67">7</text><text x="363" y="67">8</text><text x="401" y="67">9</text><text x="439" y="67">10</text><text x="477" y="67">11</text><text x="515" y="67">12</text><text x="553" y="67">13</text><text x="591" y="67">14</text><text x="629" y="67">15</text></g><path d="M230 36V178" stroke="var(--copper)" stroke-width="3"/><g fill="currentColor" text-anchor="middle"><text x="135" y="106">levels 0 to 4</text><text x="135" y="126">no kernel calls</text><text x="135" y="146">never masked</text><text x="439" y="106">levels 5 to 15</text><text x="439" y="126">may call the FromISR API</text><text x="439" y="146">masked briefly by the kernel</text></g><text x="135" y="168" fill="var(--muted)" text-anchor="middle">(reset default: 0)</text><text x="240" y="200" fill="currentColor">threshold: configMAX_SYSCALL_INTERRUPT_PRIORITY</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'With the threshold at level 5 (of 0 to 15), three ISRs call `xSemaphoreGiveFromISR`. They are configured at levels 4, 5 and 7. Which of them may safely do so?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Only those at levels 5 and 7.',
+                ok: true,
+                why: 'Interrupts at the threshold or numerically above it are masked by kernel critical sections, so they can never enter the kernel while it is halfway through an update.',
+              },
+              {
+                t: 'Only level 4, the most urgent of the three.',
+                why: 'Urgency works against it here. Level 4 is above the threshold, so the kernel never masks it and it can land in the middle of a list update.',
+              },
+              {
+                t: 'All three, since each one uses the FromISR form.',
+                why: 'The FromISR form never blocks, but it still assumes it cannot run during a kernel critical section. Only the interrupt priority guarantees that.',
+              },
+              {
+                t: 'Only level 7, which sits strictly below the threshold.',
+                why: 'The rule is "at or below" in logical urgency. An interrupt exactly at the threshold is masked by the kernel too.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Assigning interrupt priorities on a FreeRTOS Cortex-M4',
+        problem: `The port has 16 interrupt levels (0 most urgent) and \`configMAX_SYSCALL_INTERRUPT_PRIORITY\` at level 5, as in the figure. Four interrupts are in use:
+
+- an **encoder edge**, whose timestamp must be captured with the least possible delay; the ISR writes it into a lock-free ring buffer and makes no kernel call;
+- **UART receive**, which calls \`xQueueSendFromISR\` for each byte;
+- a **button**, which calls \`vTaskNotifyGiveFromISR\`;
+- a **DMA-complete** interrupt that a colleague enabled without setting a priority; its ISR gives a semaphore.
+
+Choose a level for each, and an order of bring-up steps that cannot corrupt the kernel.`,
+        steps: [
+          {
+            ask: 'Which of the four call the kernel, and what does that force?',
+            md: 'UART, button and DMA all call a `FromISR` function, so each must sit at level 5 or numerically greater. Only the encoder is free to go above the threshold.',
+          },
+          {
+            ask: 'Where does the encoder go?',
+            md: 'Above the threshold, say level 2, so that kernel critical sections never delay it. The price is a permanent rule: its ISR must never call FreeRTOS. Write that rule in a comment at the top of the handler so that nobody adds a `FromISR` call later.',
+          },
+          {
+            ask: 'How do you order the three kernel users among themselves?',
+            md: 'By what is lost if each one waits. UART bytes are overwritten if they are not read in time, so UART goes most urgent of the three: level 5. DMA completion can wait a little: level 6. A button is human-scale: level 7.',
+          },
+          {
+            ask: 'What is wrong with the DMA interrupt as it stands?',
+            md: 'Its priority was never set, so it is still at the reset default, level 0. That is above the threshold, and its semaphore give can corrupt the kernel lists at random. Set it to level 6 before it is enabled.',
+          },
+          {
+            ask: 'In what order do you bring each interrupt up?',
+            md: 'Create the kernel objects the ISR uses, set the interrupt priority, then enable the interrupt last. Keep `configASSERT` defined, so that the port check catches any interrupt left above the threshold that calls the kernel.',
+          },
+        ],
+        takeaway:
+          'First split the interrupts by "calls the kernel or not", then order each group by what a delay would lose. Every enabled interrupt needs an explicit priority, because the reset default is the most urgent level.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Changing interrupt priorities without breaking anything',
+        md: `A priority mistake rarely fails at once. It shows up as an occasional crash inside the kernel, and on a board that drives a motor or a heater the output can be left in whatever state it was in when the firmware stopped.
+
+So try priority changes on a bench setup with the load disconnected, or with a current-limited supply. Change one interrupt at a time, keep \`configASSERT\` enabled during development, and run long enough under full interrupt load to give a rare interleaving a chance to appear.`,
+      },
+      {
         t: 'callout',
         kind: 'mistake',
         title: 'Four ISR bugs that pass a quick test',
@@ -1234,6 +1312,40 @@ void app_main(void)
 
 If you must pass large data by reference, the memory has to outlive the hand-off. Take it from a pool of static buffers, and transfer **ownership** along with the pointer: after sending, the sender never touches the buffer again, and the receiver returns it to the pool.`,
       },
+      {
+        t: 'figure',
+        caption:
+          'Top: an item sent by value is copied into the queue and copied out again, so each slot is independent. Bottom: when the item is a pointer to a local, every slot points at the same stack variable.',
+        svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Queue by value compared with a queue of pointers to one local variable"><defs><marker id="qa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><text x="20" y="22" fill="currentColor">By value: the queue holds its own copies</text><rect x="20" y="40" width="150" height="56" fill="var(--surface)" stroke="currentColor"/><text x="95" y="73" fill="currentColor" text-anchor="middle">producer's s</text><g fill="var(--surface)" stroke="var(--sig1)"><rect x="250" y="43" width="50" height="50"/><rect x="300" y="43" width="50" height="50"/><rect x="350" y="43" width="50" height="50"/><rect x="400" y="43" width="50" height="50"/></g><g fill="currentColor" text-anchor="middle"><text x="275" y="73">s1</text><text x="325" y="73">s2</text><text x="375" y="73">s3</text><text x="425" y="73">s4</text><text x="350" y="114">queue storage</text></g><rect x="530" y="40" width="130" height="56" fill="var(--surface)" stroke="currentColor"/><text x="595" y="73" fill="currentColor" text-anchor="middle">consumer's s</text><g stroke="currentColor" fill="none" marker-end="url(#qa)"><path d="M172 68H246"/><path d="M452 68H526"/></g><g fill="var(--muted)" text-anchor="middle"><text x="210" y="58">copy</text><text x="490" y="58">copy</text></g><text x="20" y="160" fill="currentColor">By pointer: every slot points at one local</text><rect x="20" y="178" width="150" height="56" fill="var(--surface)" stroke="currentColor"/><text x="95" y="211" fill="currentColor" text-anchor="middle">sampler's r</text><g fill="var(--surface)" stroke="var(--sig2)"><rect x="250" y="181" width="50" height="50"/><rect x="300" y="181" width="50" height="50"/><rect x="350" y="181" width="50" height="50"/><rect x="400" y="181" width="50" height="50"/></g><g fill="currentColor" text-anchor="middle"><text x="275" y="211">&amp;r</text><text x="325" y="211">&amp;r</text><text x="375" y="211">&amp;r</text><text x="425" y="211">&amp;r</text></g><rect x="530" y="178" width="130" height="56" fill="var(--surface)" stroke="currentColor"/><text x="595" y="211" fill="currentColor" text-anchor="middle">logger reads *p</text><path d="M452 206H526" stroke="currentColor" fill="none" marker-end="url(#qa)"/><g stroke="var(--sig2)" fill="none"><path d="M275 231V256M325 231V256M375 231V256M425 231V256M425 256H95"/><path d="M95 256V238" marker-end="url(#qa)"/></g><text x="300" y="286" fill="var(--muted)" text-anchor="middle">all four read whatever r holds now</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In the producer and consumer code above, the producer sends with a timeout of 0 every 10 ms into a 16-item queue. The consumer is held up for 300 ms. What happens?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'The queue fills after 16 samples; the other 14 are counted as drops and the 10 ms period holds.',
+                ok: true,
+                why: '300 ms at 10 ms gives 30 samples. The first 16 fit, and each later send returns at once with a failure that the producer counts, so its timing is untouched.',
+              },
+              {
+                t: 'The producer blocks on the full queue, so its period stretches until the consumer resumes.',
+                why: 'A timeout of 0 means "try, do not wait". The send fails at once instead of blocking, which is exactly why this producer uses it.',
+              },
+              {
+                t: 'The oldest samples are overwritten, so the queue holds the most recent 16 when the consumer resumes.',
+                why: 'A normal send never discards queued data. On a full queue it fails, and the new item is the one that is lost.',
+              },
+              {
+                t: 'The queue grows on the heap to hold all 30 samples, then shrinks back once it is drained.',
+                why: 'Queue storage is allocated once, at creation, as length times item size. It never grows.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## Semaphores: a counter you can block on
 
@@ -1246,6 +1358,34 @@ There are three objects in this part of the API:
 - **Mutex**: it looks similar in the API, but it's for *mutual exclusion* (keeping two tasks out of the same data at once). It has an owner and priority inheritance, and it gets its own lesson.
 
 The usage patterns have different shapes. A signalling semaphore is given by one context and taken by another. A mutex is taken and given by the **same** task around a critical region.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Three identical DMA channels are shared by several tasks. A task that wants a channel must wait while all three are in use. Which object do you create?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`xSemaphoreCreateCounting(3, 3)`',
+                ok: true,
+                why: 'The count starts at 3 free channels. Each take claims one, each give returns one, and a fourth taker blocks until a channel comes back.',
+              },
+              {
+                t: '`xSemaphoreCreateCounting(3, 0)`',
+                why: 'An initial count of 0 says no channel is free. Every task would block at its first take, waiting for a give that nobody makes.',
+              },
+              {
+                t: '`xSemaphoreCreateBinary()`',
+                why: 'A count of 0 or 1 lets one task in at a time, so two of the three channels would sit idle. It also starts empty.',
+              },
+              {
+                t: '`xSemaphoreCreateMutex()`',
+                why: 'A mutex guards one resource with one owner. It cannot represent three interchangeable channels.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## Task notifications: a semaphore built into every task
 
@@ -1277,6 +1417,34 @@ Both of the buffer types assume a single writer and a single reader.`,
 | protect shared state | **mutex** (not a semaphore) |
 
 When you're in doubt, I'd start with a queue of small structs. It's the least surprising choice: it carries data, it buffers, and it decouples the sender's timing from the receiver's.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An ISR signals "job ready". Two worker tasks share the jobs: whichever is free should take the next one, and no job may be lost even in a burst. Which object fits?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'A counting semaphore.',
+                ok: true,
+                why: 'Each give is counted, and any task may wait on it, so a burst is not collapsed and whichever worker is free takes the next job.',
+              },
+              {
+                t: 'A task notification to the first worker.',
+                why: 'A notification is aimed at one task and only that task can wait on it, so the second worker could never share the load.',
+              },
+              {
+                t: 'A binary semaphore given per job.',
+                why: 'Any task may wait on it, but it holds one pending give at most, so jobs that arrive in a burst collapse into one.',
+              },
+              {
+                t: 'An event group with one "job" bit.',
+                why: 'A bit is either set or clear, so it does not count jobs, and one set can wake both workers for the same job.',
+              },
+            ],
+          },
+        ],
       },
 
       {
@@ -1318,6 +1486,41 @@ Next we check that it empties before the next burst. Draining 40 items at 120/s 
 In practice, add margin for consumer jitter (say 48 or 64). If each item is a 16-byte struct, 64 items cost 1024 bytes of heap.
 
 Note the precondition behind all of this. The *average* production rate (100 items per 2.5 s = 40/s) must be below the consumption rate, or no finite queue is enough.`,
+      },
+      {
+        t: 'worked',
+        title: 'Sizing a queue for a consumer that stalls',
+        problem: `An ADC interrupt fires every 1 ms (1000 samples/s) and sends each sample with \`xQueueSendFromISR\`. Each item is 8 bytes. The consumer task can process 2000 items/s while it runs, but it can be held off for up to **30 ms** at a time (a higher-priority task occasionally does a long job). Stalls are at least 200 ms apart.
+
+How long must the queue be, how much RAM does it use, and what should the ISR do if the queue is full anyway?`,
+        steps: [
+          {
+            ask: 'How many samples pile up during one stall?',
+            md: 'Nothing leaves the queue while the consumer is held off, so the backlog is 1000 samples/s × 0.030 s = **30 items**.',
+          },
+          {
+            ask: 'Does the backlog clear before the next stall?',
+            md: 'Once the consumer runs, the queue shrinks at 2000 − 1000 = 1000 items/s, so 30 items clear in 30 / 1000 = **30 ms**. That is well inside the 200 ms between stalls, so stalls do not stack up.',
+          },
+          {
+            ask: 'What length and how much RAM?',
+            md: 'Add margin for the stall you have not measured yet: 32 items is a sensible minimum, and more if RAM allows. Storage is 32 × 8 = **256 bytes**, allocated once at creation.',
+          },
+          {
+            ask: 'What happens if a longer stall fills it?',
+            md: 'The ISR must never wait. It checks the return value of `xQueueSendFromISR`, and on failure it increments an overrun counter that only the ISR writes. A task reports the counter, so a too-small queue shows up as a number instead of as silently missing samples.',
+          },
+        ],
+        takeaway:
+          'Queue length = arrival rate × longest time nobody is draining, plus margin, provided the consumer is faster on average. Make the full case visible with a counter, and check that `xQueueCreate` succeeded before you enable the interrupt.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Waiting on a queue without stalling the hardware',
+        md: `A task that drives an output (a motor, a heater, a valve) and waits with \`portMAX_DELAY\` for commands from another task hangs for ever if that task dies, and the output stays at its last value.
+
+Give such waits a finite timeout, and decide what the timeout path does to the output: usually it moves it to a safe state, such as off. Then test that path on the bench, with the load disconnected or current-limited, by stopping the producer on purpose. A recovery path that has never run is a guess.`,
       },
 
       {
@@ -1548,6 +1751,34 @@ Almost nothing in C is atomic. \`pulses++\` looks like one step, and it compiles
 
 That explains everything odd about the flow meter. It's why the failure is rare, why it vanishes when the timing shifts (adding logging shifts it), and why "it passed a week of soak testing" proves nothing.`,
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'Take the trace above, starting again from `pulses = 100` with `reported = 40`. This time the pulse interrupt fires twice inside the window, after the task has loaded and subtracted but before it stores. What value does `pulses` end with?',
+            kind: 'code',
+            choices: [
+              {
+                t: '60',
+                ok: true,
+                why: 'The ISRs raise memory to 101 and then 102, but the task still holds 60 in its register and stores it last. Both pulses are lost, and the correct result would have been 62.',
+              },
+              {
+                t: '62',
+                why: 'That is the correct total, which you only get if the task loads after the ISRs have stored. Here the task loaded first.',
+              },
+              {
+                t: '61',
+                why: 'Each ISR runs its load, add and store completely, so the second one sees 101. The loss comes from the task overwriting both, not from the ISRs racing each other.',
+              },
+              {
+                t: '102',
+                why: 'The ISRs did leave 102 in memory, but the task stores after them, and its store replaces the whole value.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'ascii',
         caption:
           'Here is the same failure in the form the simulator below uses: two tasks each run counter++ once, starting from 0. This is one order of the six steps that loses an update.',
@@ -1608,6 +1839,34 @@ Races come in three recognisable shapes. Once you know them, you can spot them w
         reveal:
           "A torn read produces a value that never existed. `volatile` doesn't help here: it guarantees that the reads happen, and it does nothing to make them happen together. The classic lock-free fix for a counter like this is to read twice and retry until the two reads agree. The general fix is a critical section around the read.",
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Two tasks on the same MCU drive different pins of one GPIO port with `GPIO_OUT |= mask;`. Which change removes the race without any lock?',
+            kind: 'code',
+            choices: [
+              {
+                t: "Write each mask to the port's SET register.",
+                ok: true,
+                why: 'A write-only SET register changes only the bits that are 1 in the value written, in a single store. There is no load and no stale copy, so there is nothing to interleave.',
+              },
+              {
+                t: 'Declare `GPIO_OUT` as `volatile` in both tasks.',
+                why: 'Volatile makes every load and store really happen, but the load, OR and store are still three steps that a preemption can split.',
+              },
+              {
+                t: 'Give both tasks the same task priority.',
+                why: 'Equal priorities still share the processor by time slicing, so one task can be switched out between its load and its store.',
+              },
+              {
+                t: 'Read `GPIO_OUT` twice and retry until both agree.',
+                why: 'That retry pattern helps a reader avoid a torn read. Here the problem is a writer storing from a stale copy, and rereading before the store does not close that window.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## How to find races by reading
 
@@ -1619,6 +1878,66 @@ Testing won't find these, so you need a method for reading. For every variable t
 4. **Could another toucher run in the middle?** An ISR can always interrupt a task. A higher-priority task can preempt a lower one. On two cores, anything can run alongside anything.
 
 If the answers are "more than one", "yes", "no", "yes", you need protection, or a redesign that removes the sharing.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'On a single-core Cortex-M, an ISR does `edges++` on a `volatile uint32_t`. One task only reads `edges` to show it on a display, and never writes it. Apply the four questions. What protection does the read need?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'None: there is one writer, and the read is one step.',
+                ok: true,
+                why: 'The read is a single aligned 32-bit load, and on one core the task cannot run in the middle of the ISR. If the task ever cleared the counter, the answer would change, because that is a read-modify-write.',
+              },
+              {
+                t: 'A critical section around the read, since an ISR writes it.',
+                why: 'A critical section makes a multi-step sequence indivisible. Here the task does one load, which an interrupt cannot split.',
+              },
+              {
+                t: 'A mutex, taken by the ISR and by the task around each access.',
+                why: 'An ISR can never take a mutex, because it is not a task and cannot block or own one.',
+              },
+              {
+                t: 'Scheduler suspension around the read, to keep the ISR out.',
+                why: 'Suspending the scheduler leaves interrupts enabled, so it would not hold off the ISR in any case.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Auditing a small driver with the four questions',
+        problem: `A UART driver on a **single-core** MCU has three pieces of shared state. Go through each with the four questions and decide what protection, if any, it needs. (This is a sketch for reading, not a complete driver.)`,
+        code: C`static volatile uint32_t rx_head;         /* UART ISR writes; parser task reads   */
+static struct { uint32_t bytes, errors; } stats;
+                         /* UART ISR updates both; report task prints both together */
+static enum { IDLE, RUNNING } mode;       /* changed by the control and network tasks */
+
+bool start_run(void)     /* called by the control task and by the network task */
+{
+    if (mode == IDLE) { mode = RUNNING; return true; }
+    return false;
+}`,
+        lang: 'c',
+        steps: [
+          {
+            ask: 'Does `rx_head` need protection?',
+            md: 'Touched by the ISR and the parser task; only the ISR writes. The task reads one aligned 32-bit word, a single step, and on one core it cannot run inside the ISR. **No protection needed**, as long as the ISR stores the data byte before it advances `rx_head` (the ownership rule from the Bench-MCU ring buffer in the interrupts lesson).',
+          },
+          {
+            ask: 'What about `stats`?',
+            md: 'The ISR writes; the report task reads two fields that must match each other. Each load is a single step, but the **pair** is not: the ISR can run between the two loads, and the report shows a byte count and an error count from different moments. That is a torn group. An ISR is involved, so the only tool is a **critical section**: copy both fields into a local struct inside it, then print from the copy.',
+          },
+          {
+            ask: 'And `mode` with `start_run()`?',
+            md: 'Two tasks, and both write. The test and the set are separate steps, and a preemption between them lets both tasks see `IDLE` and both start a run. That is **check-then-act**. Make the test and the set one step: a short critical section around the `if`, or a mutex if the claim must also cover the slow work that follows.',
+          },
+        ],
+        takeaway:
+          'Ask the four questions per variable, not per function. Single words with one writer are often fine on one core; groups of fields and check-then-act sequences almost never are. On a dual-core chip, repeat the audit: the "cannot run in the middle" answers change.',
+      },
 
       `## Tool 1: disable interrupts (critical section)
 
@@ -1629,6 +1948,12 @@ This is the **only** tool that protects against an ISR. It's also the cheapest, 
 The cost falls on everyone else: every masked interrupt is delayed by the length of the section. So critical sections must be **short and of bounded length**. That means a few assignments. It never means a loop over a variable-length buffer, a function call you haven't read, or anything that blocks.
 
 On ESP-IDF, the macros take a spinlock argument. Masking interrupts stops the current core only, and the spinlock keeps the *other* core out.`,
+      {
+        t: 'figure',
+        caption:
+          'An illustrative timeline, not to scale. An interrupt request that arrives inside a critical section waits for the rest of it, so the section length adds directly to that interrupt latency.',
+        svg: `<svg viewBox="0 0 680 245" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Timeline of an interrupt request delayed by a critical section"><defs><marker id="ca" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><text x="310" y="26" fill="currentColor" text-anchor="middle">interrupts masked</text><path d="M200 44V36H420V44" fill="none" stroke="var(--warn)" stroke-width="2"/><g fill="currentColor"><text x="10" y="80">Task</text><text x="10" y="140">ISR</text></g><rect x="60" y="60" width="140" height="30" fill="var(--surface)" stroke="var(--sig1)" stroke-width="2"/><rect x="200" y="60" width="220" height="30" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="3"/><rect x="480" y="60" width="180" height="30" fill="var(--surface)" stroke="var(--sig1)" stroke-width="2"/><rect x="420" y="120" width="60" height="30" fill="var(--surface)" stroke="var(--sig2)" stroke-width="2"/><g fill="currentColor" text-anchor="middle"><text x="130" y="80">Task</text><text x="310" y="80">critical section</text><text x="570" y="80">Task resumes</text><text x="450" y="140">ISR</text></g><path d="M280 175V96" stroke="var(--sig2)" fill="none" marker-end="url(#ca)" stroke-dasharray="4 3"/><text x="280" y="192" fill="currentColor" text-anchor="middle">IRQ request</text><path d="M280 202V210H420V202" fill="none" stroke="currentColor"/><text x="350" y="232" fill="currentColor" text-anchor="middle">added latency: the rest of the section</text></svg>`,
+      },
       {
         t: 'code',
         lang: 'c',
@@ -1684,6 +2009,43 @@ During that time ticks are lost and UART receive overruns. The worst-case interr
 On ESP-IDF, calling a blocking function or holding a critical section too long triggers the interrupt watchdog.
 
 The rule: put nothing inside a critical section whose duration you can't state in instructions.`,
+      },
+      {
+        t: 'worked',
+        title: 'How long the unbounded section really masks interrupts',
+        problem: `Take the loop from the callout above: \`send_byte()\` waits until each byte has left the UART, the buffer holds **64 bytes**, and the line runs at **115200 baud** with 10 bits per byte. The system tick is **1 kHz**, and a second UART receives at the same baud rate. Work out what the section costs, and restructure it.`,
+        steps: [
+          {
+            ask: 'How long does one byte take on the wire?',
+            md: '10 bits ÷ 115200 bits/s = **86.8 µs** per byte.',
+          },
+          {
+            ask: 'How long are interrupts masked?',
+            md: '64 × 86.8 µs = **5.56 ms**. That is the added latency for every masked interrupt, in the worst case.',
+          },
+          {
+            ask: 'What happens to the tick?',
+            md: 'At 1 kHz a tick is due every 1 ms, so five or six tick requests fall inside 5.56 ms. The interrupt controller keeps one request pending per source, so one tick runs late when the section ends and the other **four or five are lost**: kernel time falls behind real time.',
+          },
+          {
+            ask: 'And the receiving UART?',
+            md: 'It delivers a byte every 86.8 µs, so about 64 bytes arrive while its interrupt is held off. Unless its hardware buffer can hold that many, it **overruns** and bytes are lost.',
+          },
+          {
+            ask: 'How do you restructure it?',
+            md: 'Protect only the copy. Inside a short critical section, copy the 64 bytes into a buffer private to this task (a bounded copy, the same few instructions every time). Then send from the private copy with interrupts enabled. If the buffer is shared only between tasks, a mutex around the send is the other correct choice.',
+          },
+        ],
+        takeaway:
+          'A critical section that waits on hardware is as long as the hardware is slow. Turn the duration into a number with the bit time, compare it with the tick period and the fastest interrupt you serve, and keep only a bounded copy inside.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Adding critical sections to a working system without breaking it',
+        md: `A critical section that is too long doesn't only slow things down. On ESP-IDF it trips the interrupt watchdog and resets the device, and on any system it can make a fast interrupt (a motor or a receiving UART) miss its deadline.
+
+So measure before you ship: toggle an unused GPIO around the section and check its length on a scope, on a development unit, under the worst interrupt load you can produce. Keep the watchdog enabled, because a reset it causes is pointing at the bug. In code that may already run with interrupts off, save and restore the previous interrupt state rather than enabling unconditionally, as \`taskENTER_CRITICAL\` nesting does.`,
       },
 
       `## Tool 2: suspend the scheduler

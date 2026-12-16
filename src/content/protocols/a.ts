@@ -202,7 +202,7 @@ On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\`
         t: 'check',
         questions: [
           {
-            q: 'To get faster rising edges, you change an open-drain line\'s pull-up from 4.7 kΩ to 1 kΩ, with a 3.3 V supply. What happens to the current a device sinks while it holds the line low?',
+            q: "To get faster rising edges, you change an open-drain line's pull-up from 4.7 kΩ to 1 kΩ, with a 3.3 V supply. What happens to the current a device sinks while it holds the line low?",
             kind: 'circuit',
             choices: [
               {
@@ -261,7 +261,7 @@ On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\`
         t: 'worked',
         title: 'Limiting the current when two outputs might fight',
         problem:
-          'During bring-up you join two boards with a wire that both might drive as push-pull outputs, because the firmware on one of them is not yet trusted. For this example only, assume each output transistor has an on-resistance of about 25 Ω (your chip\'s datasheet gives the real figure, often as an output current at a stated voltage drop). The supply is 3.3 V. How much current flows if the two outputs fight, and how much if you fit a 330 Ω resistor in series with one of the pins?',
+          "During bring-up you join two boards with a wire that both might drive as push-pull outputs, because the firmware on one of them is not yet trusted. For this example only, assume each output transistor has an on-resistance of about 25 Ω (your chip's datasheet gives the real figure, often as an output current at a stated voltage drop). The supply is 3.3 V. How much current flows if the two outputs fight, and how much if you fit a 330 Ω resistor in series with one of the pins?",
         steps: [
           {
             ask: 'When A drives high and B drives low, what path does the current take?',
@@ -269,7 +269,7 @@ On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\`
           },
           {
             ask: 'How much current is that?',
-            md: 'I = 3.3 V / 50 Ω = **66 mA**. Compare it with the output current limits in the absolute maximum ratings table of each chip\'s datasheet. Treat a fight like this as one that can damage a pin.',
+            md: "I = 3.3 V / 50 Ω = **66 mA**. Compare it with the output current limits in the absolute maximum ratings table of each chip's datasheet. Treat a fight like this as one that can damage a pin.",
           },
           {
             ask: 'What changes with 330 Ω in series?',
@@ -277,7 +277,7 @@ On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\`
           },
           {
             ask: 'What does the resistor cost when the link works normally?',
-            md: "With only one side driving, the receiving input draws almost no current, so the resistor drops almost no voltage and the logic level arrives intact. It does slow the edges a little, because it forms an RC with the wire and input capacitance. That suits slow links and bring-up wiring; on a fast link, check the edges on a scope.",
+            md: 'With only one side driving, the receiving input draws almost no current, so the resistor drops almost no voltage and the logic level arrives intact. It does slow the edges a little, because it forms an RC with the wire and input capacitance. That suits slow links and bring-up wiring; on a fast link, check the edges on a scope.',
           },
         ],
         takeaway:
@@ -602,7 +602,7 @@ Why aim for the middle? Because that's the point furthest from both edges, where
         t: 'check',
         questions: [
           {
-            q: 'An idle 9600-baud line (bit time 104 µs) picks up a 3 µs spike to 0 V, and one of the ×16 receiver\'s samples happens to catch it. What does the receiver do?',
+            q: "An idle 9600-baud line (bit time 104 µs) picks up a 3 µs spike to 0 V, and one of the ×16 receiver's samples happens to catch it. What does the receiver do?",
             kind: 'concept',
             choices: [
               {
@@ -881,7 +881,7 @@ void link_demo(void)
           },
           {
             ask: 'What are the safe ways to fix the fast case?',
-            md: "A buffer of at least 2048 bytes works, but only while the busy time never grows past 20 ms. Hardware flow control (RTS/CTS) removes the dependency: the receiver tells the sender to pause when the buffer fills. A higher-level protocol that acknowledges and retries also recovers lost data. Whichever you choose, test it with the busy period deliberately made longer than you expect.",
+            md: 'A buffer of at least 2048 bytes works, but only while the busy time never grows past 20 ms. Hardware flow control (RTS/CTS) removes the dependency: the receiver tells the sender to pause when the buffer fills. A higher-level protocol that acknowledges and retries also recovers lost data. Whichever you choose, test it with the busy period deliberately made longer than you expect.',
           },
         ],
         takeaway:
@@ -998,7 +998,7 @@ The result is text you can recognise, sprinkled with odd symbols. When output is
               {
                 t: '0x41, then 0xC3',
                 ok: true,
-                why: '0x41 = 100 0001 has two 1s, so its even-parity bit is 0 and it arrives unchanged. 0x43 = 100 0011 has three, so its parity bit is 1, lands in the receiver\'s bit 7, and turns 0x43 into 0xC3.',
+                why: "0x41 = 100 0001 has two 1s, so its even-parity bit is 0 and it arrives unchanged. 0x43 = 100 0011 has three, so its parity bit is 1, lands in the receiver's bit 7, and turns 0x43 into 0xC3.",
               },
               {
                 t: '0x41, then 0x43',
@@ -1285,6 +1285,32 @@ The usual engineering rule that comes out of this is to keep **each end within a
 
 A longer frame is less tolerant, because the drift has more bit times to build up. 8E2 has 12 bits, so the last stop-bit sample is at 11.5 bit times, and the ideal limit falls to 0.5 / 11.5 = 4.3 %.`,
       {
+        t: 'figure',
+        caption:
+          'The 8N1 timing budget drawn to scale from the numbers above: the ideal 5.26 % shrinks to 4.6 % once start-edge detection is allowed for, and that 4.6 % has to cover both ends together. Edge effects, not drawn, take a further share.',
+        svg: `<svg viewBox="0 0 640 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Bar chart of the UART clock mismatch budget">
+  <text x="60" y="28" fill="currentColor">Ideal limit for 8N1: 0.5 / 9.5 = 5.26 %</text>
+  <rect x="60" y="36" width="473" height="24" fill="var(--surface)" stroke="var(--sig1)" stroke-width="2"/>
+  <text x="60" y="88" fill="currentColor">After start-edge detection (up to 1/16 bit late): 4.6 %</text>
+  <rect x="60" y="96" width="414" height="24" fill="var(--surface)" stroke="var(--ok)" stroke-width="2"/>
+  <rect x="474" y="96" width="59" height="24" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="503" y="113" fill="currentColor" font-size="13" text-anchor="middle">lost</text>
+  <text x="60" y="148" fill="currentColor">Shared between both ends, worst case opposite directions</text>
+  <rect x="60" y="156" width="207" height="24" fill="var(--surface)" stroke="var(--sig2)" stroke-width="2"/>
+  <rect x="267" y="156" width="207" height="24" fill="var(--surface)" stroke="var(--sig3)" stroke-width="2"/>
+  <text x="163" y="173" fill="currentColor" font-size="13" text-anchor="middle">sender 2.3 %</text>
+  <text x="370" y="173" fill="currentColor" font-size="13" text-anchor="middle">receiver 2.3 %</text>
+  <path d="M60 196 L600 196 M60 196 L60 202 M150 196 L150 202 M240 196 L240 202 M330 196 L330 202 M420 196 L420 202 M510 196 L510 202 M600 196 L600 202" stroke="currentColor"/>
+  <text x="60" y="219" fill="var(--muted)" font-size="13" text-anchor="middle">0 %</text>
+  <text x="150" y="219" fill="var(--muted)" font-size="13" text-anchor="middle">1 %</text>
+  <text x="240" y="219" fill="var(--muted)" font-size="13" text-anchor="middle">2 %</text>
+  <text x="330" y="219" fill="var(--muted)" font-size="13" text-anchor="middle">3 %</text>
+  <text x="420" y="219" fill="var(--muted)" font-size="13" text-anchor="middle">4 %</text>
+  <text x="510" y="219" fill="var(--muted)" font-size="13" text-anchor="middle">5 %</text>
+  <text x="600" y="219" fill="var(--muted)" font-size="13" text-anchor="middle">6 %</text>
+</svg>`,
+      },
+      {
         t: 'predict',
         q: 'A transmitter is 3 % fast and a receiver is 3 % slow, both 8N1. Which bits of the frame are most likely to be read wrongly?',
         choices: [
@@ -1304,6 +1330,34 @@ A longer frame is less tolerant, because the drift has more bit times to build u
         ],
         reveal:
           'At a 6 % mismatch, the sample aimed at 9.5 bit times lands near 10.07 or 8.93, which is in the wrong bit. A slightly smaller mismatch corrupts only the frames where the neighbouring bit has a different level. That gives you the signature of a marginal baud error: mostly correct text, with occasional wrong characters whose **high bits** are affected, plus framing errors.',
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An old terminal uses 7N1: start bit, 7 data bits, 1 stop bit. Using the same reasoning as for 8N1 and ignoring edge effects, what is the largest total clock mismatch it tolerates?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'About 5.9 %',
+                ok: true,
+                why: 'The last sample is aimed at the middle of the stop bit, 1 + 7 + 0.5 = 8.5 bit times after the start edge. Half a bit over 8.5 bit times is 0.5 / 8.5 ≈ 5.88 %. A shorter frame gives drift less time to build up.',
+              },
+              {
+                t: 'About 5.26 %',
+                why: 'That limit belongs to a frame whose last sample is 9.5 bit times out. Removing a data bit brings the last sample one bit time closer to the start edge.',
+              },
+              {
+                t: 'About 6.25 %',
+                why: 'That divides by 8, which aims at the start of the stop bit. The receiver aims at its middle, half a bit further on.',
+              },
+              {
+                t: 'About 4.6 %',
+                why: 'That figure is for an 8N1 frame and includes the start-edge detection delay. This question asks for the ideal limit of a shorter frame.',
+              },
+            ],
+          },
+        ],
       },
       {
         t: 'exercise',
@@ -1328,6 +1382,32 @@ A longer frame is less tolerant, because the drift has more bit times to build u
         solution: 'The bit time is 1 / 57 600 s = 17.36 µs. A full 8N1 byte is ten of those, which comes to 173.6 µs.',
         answer: { type: 'number', value: 17.36, tol: 0.1, unit: 'µs' },
       },
+      {
+        t: 'worked',
+        title: 'Which standard rates can a 12 MHz clock make?',
+        problem:
+          'A UART with ×16 oversampling and an integer divider is clocked at 12 MHz. The device at the other end supports 9600, 57600 and 115200 baud. Which of those can you use, keeping this end within about ±2 % as the rule above suggests, and how do you confirm the choice before you rely on it?',
+        steps: [
+          {
+            ask: 'What divider does 9600 need, and what rate do you actually get?',
+            md: '12 000 000 / (16 × 9600) = 78.125, which rounds to 78. The actual rate is 12 000 000 / (16 × 78) = 9615.4 baud, an error of **+0.16 %**.',
+          },
+          {
+            ask: 'And 57600?',
+            md: '12 000 000 / (16 × 57 600) = 13.02, which rounds to 13. The actual rate is 12 000 000 / (16 × 13) = 57 692.3 baud, again **+0.16 %**.',
+          },
+          {
+            ask: 'And 115200?',
+            md: '12 000 000 / (16 × 115 200) = 6.51. A divider of 7 gives 107 142.9 baud (**−6.99 %**), and 6 gives 125 000 baud (**+8.51 %**). Neither is anywhere near ±2 %, so 115200 is out with this clock.',
+          },
+          {
+            ask: 'You pick 57600. What do you measure before you trust it?',
+            md: 'Capture the first bytes this end transmits on a logic analyser and measure a single-bit pulse. You expect 1 / 57 692.3 s ≈ **17.33 µs**. If the measured bit is far from that, the clock or the divider is not what you assumed, and you have found out on the bench instead of in the field.',
+          },
+        ],
+        takeaway:
+          'For each candidate rate: divide, round, recompute the actual rate, and compare the error with the budget. The fastest rate that passes is the one to use, and one measured bit time confirms it.',
+      },
       `## Why crystals matter
 So far we've blamed the divider. The divider error is only half of the budget, though. The other half is the oscillator that feeds it, and there are two common kinds:
 
@@ -1337,6 +1417,38 @@ So far we've blamed the divider. The divider error is only half of the budget, t
 Two devices running from RC oscillators can each be inside their own specification and still be too far apart for a UART. An RC oscillator's drift with temperature is also how a marginal link gets worse as a board warms up, which was the last part of the puzzle at the start of this lesson.
 
 So if a design must use a UART and has no crystal, check the oscillator's tolerance **over temperature** against the ±2 % rule. The alternative is to have one side measure the other's bit time and adapt, which is called auto-baud.`,
+      {
+        t: 'worked',
+        title: 'Checking an 8E1 link with an RC-clocked sender',
+        problem:
+          'A sensor sends 8E1 frames (start, 8 data bits, even parity, 1 stop). Its internal RC oscillator is specified at ±1 % over its temperature range, and its divider adds −0.5 % at the chosen rate. The receiver runs from a crystal, and its divider gives +0.16 %. Does the link stay inside the budget, including the 1/16-bit uncertainty of start-edge detection?',
+        steps: [
+          {
+            ask: 'Where does the last sample of the frame land?',
+            md: 'At the middle of the stop bit: 1 start + 8 data + 1 parity + 0.5 = **10.5 bit times** after the start edge.',
+          },
+          {
+            ask: 'What mismatch does that frame allow?',
+            md: 'Ideally 0.5 / 10.5 = 4.76 %. Allowing up to 1/16 bit for start-edge detection leaves (0.5 − 0.0625) / 10.5 = **4.17 %**.',
+          },
+          {
+            ask: 'What is the worst-case mismatch between the two ends?',
+            md: 'The sender can be as slow as −1 % − 0.5 % = −1.5 %. The receiver is fast by +0.16 %. In opposite directions they add: 1.5 % + 0.16 % = **1.66 %**. (The sender at its fast extreme is +1 % − 0.5 % = +0.5 %, which is a smaller mismatch.) Each end is also inside the ±2 % rule.',
+          },
+          {
+            ask: 'How far does the last sample drift, and what margin is left?',
+            md: '1.66 % of 10.5 bit times is 0.174 bit, against 0.4375 bit allowed. That leaves about 0.26 bit for edge effects, which is comfortable.',
+          },
+        ],
+        takeaway:
+          "Add the worst-case errors of both ends in opposite directions, and compare the total with the budget for the frame format you actually use. Then confirm it by measuring the sender's bit time on a development unit at the cold and hot ends of its range.",
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Changing the baud rate of a device you reach over that link',
+        md: "If a device's only console is the UART you are reconfiguring, a wrong baud rate or clock setting cuts you off from it. On an installed device that can mean a site visit.\n\n- Make the new rate provisional: the device switches, waits for a message at the new rate, and falls back to the old rate if none arrives within a few seconds.\n- Make sure you have a second way in (another port, or a reset to a known default) before you try it.\n- Change one end at a time on a bench pair first, and measure the new bit time on a logic analyser before you trust it.\n- A change of clock source moves every peripheral divided from that clock, not only the UART, so recheck the other buses as well.",
+      },
       {
         t: 'widget',
         name: 'uart-terminal',
@@ -1592,6 +1704,69 @@ Datasheets and logic analysers quote either form, so you need to tell which one 
         reveal:
           'To split an address byte, shift right by one for the address and look at bit 0 for the direction. Here 0xA1 >> 1 = 0x50, and bit 0 = 1 = read. 0x50 is the usual base address of 24-series serial EEPROMs.',
       },
+      {
+        t: 'figure',
+        caption:
+          'The first byte of a write to 0x48: seven address bits, most significant first, then R/W = 0, so the byte on the wire is 0x90. The ninth clock belongs to the acknowledge from the target.',
+        svg: `<svg viewBox="0 0 640 190" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Bit layout of an I2C address byte and acknowledge">
+  <text x="50" y="24" fill="currentColor">First byte of a write to 0x48, then the acknowledge</text>
+  <text x="80" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">A6</text>
+  <text x="140" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">A5</text>
+  <text x="200" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">A4</text>
+  <text x="260" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">A3</text>
+  <text x="320" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">A2</text>
+  <text x="380" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">A1</text>
+  <text x="440" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">A0</text>
+  <text x="500" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">R/W</text>
+  <text x="560" y="52" fill="var(--muted)" font-size="13" text-anchor="middle">ACK</text>
+  <rect x="50" y="60" width="420" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <path d="M110 60 L110 100 M170 60 L170 100 M230 60 L230 100 M290 60 L290 100 M350 60 L350 100 M410 60 L410 100" stroke="currentColor"/>
+  <rect x="470" y="60" width="60" height="40" fill="var(--surface)" stroke="var(--sig2)" stroke-width="2"/>
+  <rect x="530" y="60" width="60" height="40" fill="none" stroke="var(--sig3)" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="80" y="86" fill="currentColor" text-anchor="middle">1</text>
+  <text x="140" y="86" fill="currentColor" text-anchor="middle">0</text>
+  <text x="200" y="86" fill="currentColor" text-anchor="middle">0</text>
+  <text x="260" y="86" fill="currentColor" text-anchor="middle">1</text>
+  <text x="320" y="86" fill="currentColor" text-anchor="middle">0</text>
+  <text x="380" y="86" fill="currentColor" text-anchor="middle">0</text>
+  <text x="440" y="86" fill="currentColor" text-anchor="middle">0</text>
+  <text x="500" y="86" fill="currentColor" text-anchor="middle">0</text>
+  <text x="560" y="86" fill="currentColor" text-anchor="middle">0</text>
+  <path d="M50 108 L50 114 L470 114 L470 108" fill="none" stroke="currentColor"/>
+  <text x="260" y="134" fill="currentColor" font-size="13" text-anchor="middle">7-bit address 0x48</text>
+  <text x="560" y="122" fill="var(--muted)" font-size="13" text-anchor="middle">from target</text>
+  <path d="M50 146 L50 152 L530 152 L530 146" fill="none" stroke="currentColor"/>
+  <text x="290" y="174" fill="currentColor" font-size="13" text-anchor="middle">byte on the wire: (0x48 &lt;&lt; 1) | 0 = 0x90</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A pressure sensor\'s datasheet gives its address as "0xEC (write) / 0xED (read)". Your driver, like ESP-IDF\'s, takes the 7-bit form. Which value do you pass?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '0x76',
+                ok: true,
+                why: 'Two values that differ by one are the 8-bit forms with R/W = 0 and 1. Shift either right by one: 0xEC >> 1 = 0x76. The driver adds the direction bit itself.',
+              },
+              {
+                t: '0xEC',
+                why: 'That is the 8-bit write form. The driver would shift it left again, lose the top bit and put 0xD8 on the wire, so nothing would answer.',
+              },
+              {
+                t: '0xED',
+                why: 'That is the 8-bit read form, with the direction bit already included. The driver appends its own direction bit, so the value it takes has none.',
+              },
+              {
+                t: '0x6C',
+                why: 'That keeps the low seven bits of 0xEC. The address is the top seven bits, so the byte has to be shifted, not masked.',
+              },
+            ],
+          },
+        ],
+      },
       `## What the data bytes mean: the register-pointer convention
 The I2C specification says nothing about what the data bytes mean. That's left to each device. In practice nearly every sensor uses the same convention on top:
 
@@ -1693,6 +1868,32 @@ esp_err_t tmp_read(int16_t *sixteenths)
         ],
       },
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'With the TMP102-style format above, a read returns 0xFF and then 0x00. What does `tmp_read` store in `*sixteenths`, and what temperature is that?',
+            kind: 'code',
+            code: '*sixteenths = (int16_t)((raw[0] << 8) | raw[1]) >> 4;',
+            lang: 'c',
+            choices: [
+              {
+                t: '−16, which is −1.0 °C',
+                ok: true,
+                why: '(raw[0] << 8) | raw[1] = 0xFF00, which the cast makes −256. An arithmetic shift right by 4 gives −16, and −16 × 0.0625 °C = −1.0 °C.',
+              },
+              {
+                t: '4080, which is 255 °C',
+                why: 'That treats the 12-bit value as unsigned. The cast to int16_t makes 0xFF00 negative before the shift, which is exactly why the cast is there.',
+              },
+              {
+                t: '−256, which is −16.0 °C',
+                why: 'That is the 16-bit value before the shift. The bottom four bits are not part of the reading, so the value has to be shifted right by 4 first.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'widget',
         name: 'i2c-visualizer',
         props: { device: 'eeprom' },
@@ -1740,6 +1941,35 @@ Now push the capacitance up. At 400 pF, the Fast-mode upper limit is 885 Ω, whi
 
 One more thing to watch: there is exactly **one** pull-up per line for the whole bus. Breakout boards often each carry their own. Plug in four and you have four resistors in parallel, and the combined value may fall below the lower limit.`,
       {
+        t: 'figure',
+        caption:
+          'The usable pull-up window for a 3.3 V Fast-mode bus, plotted from the two formulas above (computed, not measured): above the curve the edges rise too slowly, below 967 Ω devices must sink too much current, and past about 366 pF no value works.',
+        svg: `<svg viewBox="0 0 640 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Graph of the I2C pull-up resistor window against bus capacitance">
+  <polygon points="139,33 145,52 152,67 158,80 165,91 171,100 178,108 184,115 191,121 197,127 204,131 210,136 230,147 249,155 269,162 288,167 308,172 327,176 347,179 366,182 386,184 405,186 425,188 444,190 464,191 483,193 503,194 522,195 542,196 556,197 138,197" fill="var(--ok)" fill-opacity="0.2" stroke="none"/>
+  <path d="M139 33 L145 52 L152 67 L158 80 L165 91 L171 100 L178 108 L184 115 L191 121 L197 127 L204 131 L210 136 L230 147 L249 155 L269 162 L288 167 L308 172 L327 176 L347 179 L366 182 L386 184 L405 186 L425 188 L444 190 L464 191 L483 193 L503 194 L522 195 L542 196 L561 197 L581 198 L600 199" fill="none" stroke="var(--sig1)" stroke-width="2.5"/>
+  <line x1="80" y1="197" x2="600" y2="197" stroke="var(--sig2)" stroke-width="2" stroke-dasharray="6 4"/>
+  <path d="M80 30 L80 220 L600 220" fill="none" stroke="currentColor"/>
+  <path d="M210 220 L210 225 M340 220 L340 225 M470 220 L470 225 M600 220 L600 225 M75 172.5 L80 172.5 M75 125 L80 125 M75 77.5 L80 77.5 M75 30 L80 30" stroke="currentColor"/>
+  <text x="80" y="240" fill="var(--muted)" font-size="13" text-anchor="middle">0</text>
+  <text x="210" y="240" fill="var(--muted)" font-size="13" text-anchor="middle">100</text>
+  <text x="340" y="240" fill="var(--muted)" font-size="13" text-anchor="middle">200</text>
+  <text x="470" y="240" fill="var(--muted)" font-size="13" text-anchor="middle">300</text>
+  <text x="590" y="240" fill="var(--muted)" font-size="13" text-anchor="middle">400 pF</text>
+  <text x="340" y="257" fill="currentColor" font-size="13" text-anchor="middle">bus capacitance C_b</text>
+  <text x="70" y="224" fill="var(--muted)" font-size="13" text-anchor="end">0</text>
+  <text x="70" y="177" fill="var(--muted)" font-size="13" text-anchor="end">2 k</text>
+  <text x="70" y="130" fill="var(--muted)" font-size="13" text-anchor="end">4 k</text>
+  <text x="70" y="82" fill="var(--muted)" font-size="13" text-anchor="end">6 k</text>
+  <text x="70" y="35" fill="var(--muted)" font-size="13" text-anchor="end">8 kΩ</text>
+  <text x="200" y="60" fill="currentColor" font-size="13">R_p(max) = 300 ns / (0.8473 × C_b)</text>
+  <circle cx="210" cy="108" r="5" fill="var(--bad)"/>
+  <text x="222" y="104" fill="currentColor" font-size="13">4.7 kΩ at 100 pF: rise ≈ 400 ns, too slow</text>
+  <text x="330" y="192" fill="currentColor" font-size="13" text-anchor="middle">usable</text>
+  <text x="556" y="170" fill="currentColor" font-size="13" text-anchor="end">window closes near 366 pF</text>
+  <text x="600" y="213" fill="currentColor" font-size="13" text-anchor="end">R_p(min) ≈ 967 Ω</text>
+</svg>`,
+      },
+      {
         t: 'exercise',
         prompt:
           'A 3.3 V I2C bus must run in Fast-mode (400 kbit/s, t_r ≤ 300 ns). You estimate the bus capacitance at 200 pF. What is the **largest** pull-up resistance that meets the rise-time limit, in ohms?',
@@ -1766,6 +1996,60 @@ One more thing to watch: there is exactly **one** pull-up per line for the whole
         answer: { type: 'number', value: 1533, tol: 20, unit: 'Ω' },
       },
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A short 3.3 V Fast-mode bus has about 50 pF of capacitance. Which of these pull-up values meets both limits?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '4.7 kΩ',
+                ok: true,
+                why: 'Here R_p(max) = 300 ns / (0.8473 × 50 pF) ≈ 7.1 kΩ and R_p(min) ≈ 967 Ω, and 4.7 kΩ sits between them. The value that was too slow at 100 pF is fine on this smaller bus, because the upper limit depends on capacitance.',
+              },
+              {
+                t: '0.68 kΩ',
+                why: 'That is below the 967 Ω minimum. A device pulling low would have to sink 2.9 V / 680 Ω ≈ 4.3 mA, more than the 3 mA it is specified for.',
+              },
+              {
+                t: '10 kΩ',
+                why: 'The rise time would be 0.8473 × 10 kΩ × 50 pF ≈ 424 ns, over the 300 ns Fast-mode limit.',
+              },
+              {
+                t: '22 kΩ',
+                why: 'The rise time would be 0.8473 × 22 kΩ × 50 pF ≈ 932 ns, about three times the 300 ns Fast-mode limit.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Adding breakout boards to a working bus',
+        problem:
+          'A 3.3 V Fast-mode bus has 2.2 kΩ pull-ups on the controller board and about 150 pF of capacitance with everything connected. You want to add breakout boards that each carry their own 4.7 kΩ pull-ups. How many can you plug in before the bus leaves the specification, and what do you do about it?',
+        steps: [
+          {
+            ask: 'What window do the two limits give for this bus?',
+            md: 'R_p(min) = 2.9 V / 3 mA ≈ 967 Ω, as before. R_p(max) = 300 ns / (0.8473 × 150 pF) ≈ **2.36 kΩ**.',
+          },
+          {
+            ask: 'With one breakout fitted, what is the combined pull-up?',
+            md: '2.2 kΩ in parallel with 4.7 kΩ is (2.2 × 4.7) / (2.2 + 4.7) kΩ ≈ **1.50 kΩ**. That is inside the window.',
+          },
+          {
+            ask: 'With a second, and then a third?',
+            md: 'A second gives 1.50 kΩ ∥ 4.7 kΩ ≈ **1.14 kΩ**, still above 967 Ω. A third gives 1.14 kΩ ∥ 4.7 kΩ ≈ **915 Ω**, below the minimum: a device pulling low would have to sink more than 3 mA.',
+          },
+          {
+            ask: 'What is the safe way to add the third board?',
+            md: 'Disable the extra pull-ups so that only one set serves the bus. Many breakouts provide a jumper for this; otherwise the resistors have to come off. With the power off, a resistance measurement from SDA to the supply rail gives a rough check of the combined value (other parts on the boards can skew it). Then check the rising edge on a scope.',
+          },
+        ],
+        takeaway:
+          'Parallel pull-ups only ever lower the total. Work out the combined value every time a board joins the bus, and keep it inside the window set by the sink-current limit and the rise-time limit.',
+      },
+      {
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'no-pullups' },
@@ -1776,6 +2060,32 @@ One more thing to watch: there is exactly **one** pull-up per line for the whole
         kind: 'mistake',
         title: 'Relying on internal pull-ups',
         md: "A microcontroller's internal pull-ups are typically tens of kilohms. Put that into the rise-time formula with even 50 pF of bus capacitance and you get rise times of microseconds, far beyond the 300 ns Fast-mode limit. The waveform turns into shark fins that never reach a clean high level.\n\nA bus like that may work at 100 kHz on a short bench set-up and fail when a second device or a longer wire is added. Fit external resistors, and look at the rising edge on a scope at least once per design.",
+      },
+      {
+        t: 'worked',
+        title: 'Working back from a measured rise time',
+        problem:
+          'On a 3.3 V bus with 2.2 kΩ pull-ups, you measure the SDA rise time from 30 % to 70 % of V_DD on a scope: 420 ns. The bus has to meet Fast-mode (300 ns). Estimate the bus capacitance and choose a new pull-up.',
+        steps: [
+          {
+            ask: 'What capacitance does the measurement imply?',
+            md: 'Rearrange t_r = 0.8473 × R × C: C = 420 ns / (0.8473 × 2.2 kΩ) ≈ **225 pF**.',
+          },
+          {
+            ask: 'What is the largest pull-up that gives a 300 ns rise with that capacitance?',
+            md: 'R_p(max) = 300 ns / (0.8473 × 225 pF) ≈ **1.57 kΩ**.',
+          },
+          {
+            ask: 'Which standard value do you choose, and does it respect the lower limit?',
+            md: '1.5 kΩ gives 0.8473 × 1.5 kΩ × 225 pF ≈ 286 ns, inside the limit but with little margin. 1.2 kΩ gives ≈ 229 ns. It is above the 967 Ω minimum, and a device pulling low sinks 2.9 V / 1.2 kΩ ≈ 2.4 mA, under its 3 mA rating. Choose **1.2 kΩ**.',
+          },
+          {
+            ask: 'What do you check before calling it done?',
+            md: 'Fit the new resistors and measure again: the rise time should now be close to 230 ns, and the low level should stay at or below 0.4 V while a device pulls the line down. The calculation is an estimate; the second measurement is the evidence.',
+          },
+        ],
+        takeaway:
+          'A measured rise time and the known pull-up give you the bus capacitance, and from there the formulas choose the new resistor. Measure, calculate, change one thing, and measure again.',
       },
       `## Finding devices, and what happens when two share an address
 How do you find out what's on a bus? Use the ACK. A **bus scan** sends START + address + STOP for each address in turn and records which ones ACK. The specification reserves addresses 0x00 to 0x07 and 0x78 to 0x7F, which leaves 112 usable 7-bit addresses.`,
@@ -1812,6 +2122,12 @@ Two more features of the bus come up in later lessons, so here's what they mean 
 - A target may hold SCL low to make the controller wait. This is **clock stretching**, from the previous lesson. Controllers must tolerate it, and they should enforce a timeout so that one faulty device can't freeze the bus for ever.
 - More than one controller may share the bus. If two start at the same time, **arbitration** on SDA picks a winner without corrupting the message. The arbitration lesson shows how.`,
       {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Recovering a stuck bus without starting a fight',
+        md: "The recovery clocks are the one time your firmware drives SCL as a plain GPIO, so set the pins up the way the bus expects:\n\n- Configure SCL as an **open-drain** output, so it can only pull low or let go. A push-pull high would fight any target that is holding SCL low.\n- Leave SDA released the whole time. Read it after each clock and stop as soon as it reads high.\n- Clock no faster than the bus's normal SCL rate.\n- Hand the pins back to the I2C peripheral and send a STOP before the first real transfer.\n\nIf SDA is still low after nine clocks, use the device's reset pin or a power cycle. Never drive SDA high against the device holding it.",
+      },
+      {
         t: 'widget',
         name: 'logic-analyzer',
         props: { capture: 'i2c-read' },
@@ -1847,6 +2163,12 @@ That gives you the checks, in this order:
 3. The rising edge on a scope, against the rise-time limit.
 
 The method lesson at the end of this section turns this into a general procedure.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Adding a board to a working I2C bus',
+        md: "A new board can change the bus's pull-ups, its capacitance and its voltage all at once, and any one of them can stop devices that worked a minute ago, or overstress a pin.\n\n- Power everything down before you plug the board in.\n- First power the new board on its own and measure the idle voltage of its SDA and SCL. If its pull-ups go to 5 V and your controller runs at 3.3 V, check the controller's input ratings before you connect (the ESP32's inputs are not specified as 5 V tolerant). If they aren't tolerant, use a level shifter.\n- Count the pull-ups on every board and work out the combined value against the minimum.\n- After connecting, run a bus scan and look at one rising edge on a scope before you run the application.",
+      },
       {
         t: 'refs',
         items: [

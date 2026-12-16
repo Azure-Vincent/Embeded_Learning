@@ -5266,6 +5266,31 @@ The **mode** fixes two things about the clock: its polarity (the level it idles 
 The device's datasheet states the mode, often only as a timing diagram. Bits are normally sent most-significant first.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: "A sensor's timing diagram shows SCLK resting high between transfers, and data valid on the rising edge. Which mode do you configure?",
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Mode 3',
+              ok: true,
+              why: `Idle high means CPOL = 1. With the clock idling high, the rising edge is the second edge of each cycle, which is CPHA = 1: mode 3.`,
+            },
+            {
+              t: 'Mode 0',
+              why: `Mode 0 also samples on rising edges, but its clock idles low. The idle level is the first thing to read off the diagram.`,
+            },
+            {
+              t: 'Mode 2',
+              why: `Mode 2 has the right idle level, but it samples on the falling edge, the first edge after idle.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'spi-analyzer',
       props: { mode: 0 },
@@ -5283,6 +5308,38 @@ ESP-IDF's SPI master driver separates what's shared from what belongs to one dev
 Which controller do you name in the bus structure? The general-purpose controllers are \`SPI2_HOST\` and, where present, \`SPI3_HOST\`. (\`SPI0\`/\`SPI1\` serve the flash chip.)
 
 Each controller has a set of **IO MUX** pins with a direct, fast connection. Any other pins are routed through the GPIO matrix, which limits the maximum clock. The SPI master documentation tabulates the native pins and speed limits per chip. For a sensor at 1 MHz it makes no difference.`,
+
+    {
+      t: 'figure',
+      caption: `Two devices on one SPI bus, as in the harder case at the end of this lesson: SCLK, MOSI and MISO are shared, and each device has its own chip select, mode and clock speed.`,
+      svg: `<svg viewBox="0 0 700 285" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <rect x="20" y="60" width="140" height="150" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="90" y="128" text-anchor="middle" fill="currentColor">ESP32</text>
+  <text x="90" y="148" text-anchor="middle" fill="var(--muted)">SPI2_HOST</text>
+  <text x="660" y="50" text-anchor="end" fill="var(--muted)">shared: spi_bus_config_t</text>
+  <g fill="none" stroke="var(--sig1)" stroke-width="2">
+    <line x1="160" y1="80" x2="660" y2="80"/><line x1="160" y1="110" x2="660" y2="110"/><line x1="160" y1="140" x2="660" y2="140"/>
+    <line x1="320" y1="80" x2="320" y2="200"/><line x1="345" y1="110" x2="345" y2="200"/><line x1="370" y1="140" x2="370" y2="200"/>
+    <line x1="520" y1="80" x2="520" y2="200"/><line x1="545" y1="110" x2="545" y2="200"/><line x1="570" y1="140" x2="570" y2="200"/>
+  </g>
+  <g fill="var(--sig1)">
+    <circle cx="320" cy="80" r="3.5"/><circle cx="345" cy="110" r="3.5"/><circle cx="370" cy="140" r="3.5"/>
+    <circle cx="520" cy="80" r="3.5"/><circle cx="545" cy="110" r="3.5"/><circle cx="570" cy="140" r="3.5"/>
+  </g>
+  <text x="170" y="74" fill="currentColor">SCLK</text>
+  <text x="170" y="104" fill="currentColor">MOSI</text>
+  <text x="170" y="134" fill="currentColor">MISO</text>
+  <path d="M160 168 H440 V200" fill="none" stroke="var(--sig3)" stroke-width="2"/>
+  <path d="M160 184 H640 V200" fill="none" stroke="var(--sig4)" stroke-width="2"/>
+  <text x="170" y="162" fill="currentColor">CS display</text>
+  <text x="452" y="179" fill="currentColor">CS touch</text>
+  <rect x="300" y="200" width="160" height="44" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="380" y="227" text-anchor="middle" fill="currentColor">display, 40 MHz</text>
+  <rect x="500" y="200" width="160" height="44" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="580" y="227" text-anchor="middle" fill="currentColor">touch, 2 MHz</text>
+  <text x="400" y="274" text-anchor="middle" fill="var(--muted)">each device: own CS, mode and clock (spi_device_interface_config_t)</text>
+</svg>`,
+    },
 
     {
       t: 'code',
@@ -5372,6 +5429,37 @@ void app_main(void)
       ],
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A second SPI device needs its chip select on a spare pin. Its breakout board has a 10 kΩ pull-up on CS so the device stays deselected. On a classic ESP32 with 3.3 V flash, which pin would stop the board from booting?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'GPIO12',
+              ok: true,
+              why: `GPIO12 selects the flash voltage at reset. The pull-up holds it high, which selects 1.8 V, and a module with 3.3 V flash can't read its program.`,
+            },
+            {
+              t: 'GPIO5',
+              why: `GPIO5 is a strapping pin, but the lesson notes it must be high at reset, and a CS pull-up keeps it high. That level is the one it needs.`,
+            },
+            {
+              t: 'GPIO27',
+              why: `GPIO27 isn't sampled at reset, so a pull-up there changes nothing about how the chip boots.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Leave the flash controllers and their pins alone.** \`SPI0\` and \`SPI1\` serve the flash chip, and on the classic ESP32 that chip sits on GPIO6 to 11. Use \`SPI2_HOST\` or \`SPI3_HOST\` for your devices, set unused bus pins to −1 (a zero default would claim GPIO0, a strapping pin), and check every CS pin against the strapping list: a chip select idles high and often has a pull-up.`,
+    },
+
     `## DMA and where your buffers live
 
 Without DMA, the controller transfers data through a small internal buffer (64 bytes per transaction on these chips). That's enough for a sensor register and not enough for a display.
@@ -5381,6 +5469,27 @@ Without DMA, the controller transfers data through a small internal buffer (64 b
 DMA imposes a condition in return. The buffers must be in memory the DMA hardware can reach, and it's best that they're word-aligned. A buffer in external PSRAM or a \`const\` array in flash may not qualify. When that happens the driver allocates a temporary copy, or fails.
 
 So allocate large SPI buffers with \`heap_caps_malloc(size, MALLOC_CAP_DMA)\`.`,
+
+    {
+      t: 'worked',
+      title: 'How long a display update holds the bus',
+      problem: `A 240×240 display with 2 bytes per pixel runs at 40 MHz on the same bus as a touch controller. Work out how long one full-screen update occupies the bus, and how long the touch controller may have to wait if the update is sent as one transaction or as 8 equal ones.`,
+      steps: [
+        {
+          ask: 'How many bytes and bits is one frame?',
+          md: `\`240 × 240 × 2 = 115 200\` bytes, which is \`115 200 × 8 = 921 600\` bits.`,
+        },
+        {
+          ask: 'How long does that take at 40 MHz?',
+          md: `One bit per clock: \`921 600 / 40 000 000 s ≈ 23.0 ms\`. Far more than the 64-byte buffer without DMA can hold, so this needs DMA and a DMA-capable buffer.`,
+        },
+        {
+          ask: 'How long can a touch read wait behind it?',
+          md: `As one transaction, up to about 23 ms, because the bus lock is held for the whole transfer. Split into 8 transactions of \`115 200 / 8 = 14 400\` bytes, each takes \`23.04 / 8 ≈ 2.9 ms\`, so a touch read waits at most about 2.9 ms.`,
+        },
+      ],
+      takeaway: `Bus time is bits divided by clock rate. When devices share a bus, the longest single transaction sets the worst-case wait for everyone else, so split long transfers.`,
+    },
 
     {
       t: 'callout',
@@ -5450,6 +5559,40 @@ static esp_err_t write_reg(spi_device_handle_t dev, uint8_t reg, uint8_t value)
 During a write the device drives nothing meaningful on MISO, so we ignore the received bytes by leaving out the RX flag.
 
 Remember that SPI has no acknowledgement. A successful return means sixteen clocks were generated. It doesn't mean the device accepted the value. The only way to verify the write is to read the register back.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Changing a configuration register safely',
+      problem: `You need to set bit 2 of configuration register 0x20 on the sensor from the worked example, using \`read_reg\` and \`write_reg\`, without disturbing its other bits. SPI gives you no acknowledgement, so the write must be checked. Plan the sequence.`,
+      steps: [
+        {
+          ask: 'Why not write the value with only bit 2 set?',
+          md: `That would clear every other bit of the register, which may hold settings the device needs. Read the current value first, for example \`0x41\`.`,
+        },
+        {
+          ask: 'What value do you write?',
+          md: `Set bit 2 with an OR: \`0x41 | 0x04 = 0x45\`. Every other bit keeps the value you read.`,
+        },
+        {
+          ask: 'How do you know the device took it?',
+          md: `Read register 0x20 back and compare. If it isn't \`0x45\`, don't continue as if it were: report the error and leave the device in its previous, known state.
+
+\`\`\`c
+uint8_t before, after;
+ESP_ERROR_CHECK(read_reg(dev, 0x20, &before));
+ESP_ERROR_CHECK(write_reg(dev, 0x20, before | 0x04));
+ESP_ERROR_CHECK(read_reg(dev, 0x20, &after));
+if (after != (uint8_t)(before | 0x04)) {
+    ESP_LOGE(TAG, "write to 0x20 not accepted: 0x%02x", after);
+}
+\`\`\``,
+        },
+        {
+          md: `Log the original value (\`before\`). If the change misbehaves, writing that value back restores the device to where it started. The \`ESP_ERROR_CHECK\` calls keep the sketch short; in a product, handle those errors as in the frameworks lesson.`,
+        },
+      ],
+      takeaway: `Read, modify only the bits you mean to, write, read back and compare. Keep the original value so the change can be undone.`,
     },
 
     {
@@ -5632,6 +5775,54 @@ That rule has a sharp consequence. A task that never blocks prevents every lower
 Two more details complete the picture. Tasks of equal priority share the CPU in turns, switching on the **tick** interrupt (100 Hz by default, so every 10 ms). And when a higher-priority task becomes ready, for example because an ISR posted to its queue, it **preempts** the running task immediately.`,
 
     {
+      t: 'figure',
+      caption: `The three task states this lesson uses, and what moves a task between them. Only one task per core is Running at a time: the highest-priority Ready one.`,
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="stArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <rect x="40" y="90" width="140" height="56" rx="28" fill="var(--surface)" stroke="currentColor"/>
+  <text x="110" y="123" text-anchor="middle" fill="currentColor">Ready</text>
+  <rect x="520" y="90" width="140" height="56" rx="28" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="590" y="123" text-anchor="middle" fill="currentColor">Running</text>
+  <rect x="280" y="180" width="140" height="56" rx="28" fill="var(--surface)" stroke="currentColor"/>
+  <text x="350" y="213" text-anchor="middle" fill="currentColor">Blocked</text>
+  <path d="M180 104 H518" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#stArr)"/>
+  <text x="350" y="96" text-anchor="middle" fill="currentColor">highest priority ready: scheduler runs it</text>
+  <path d="M520 132 H182" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#stArr)"/>
+  <text x="350" y="152" text-anchor="middle" fill="var(--muted)">preempted, or time slice ends</text>
+  <path d="M600 146 V208 H422" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#stArr)"/>
+  <text x="600" y="232" text-anchor="middle" fill="currentColor">vTaskDelay or wait</text>
+  <path d="M280 208 H100 V148" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#stArr)"/>
+  <text x="100" y="232" text-anchor="middle" fill="currentColor">event or timeout</text>
+  <text x="350" y="40" text-anchor="middle" fill="var(--muted)">A task that never blocks never leaves Ready or Running.</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a single-core chip, tasks A and B both have priority 5 and never block. Task C has priority 3 and blocks most of the time. What happens?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'A and B take turns; C never runs',
+              ok: true,
+              why: `Equal-priority tasks share the CPU on each tick, so A and B alternate. There is always a priority-5 task ready, so the lower-priority C never gets the CPU.`,
+            },
+            {
+              t: 'A runs forever; B and C never run',
+              why: `The tick switches between tasks of equal priority, so B gets its turns. Starvation only affects tasks of lower priority.`,
+            },
+            {
+              t: 'All three share the CPU in turns',
+              why: `Time slicing only happens between tasks of the same priority. A higher-priority ready task always wins over a lower one.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'rtos-scheduler',
       props: { scenario: 'preemptive' },
@@ -5757,6 +5948,31 @@ void app_main(void)
       ],
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In the worked example the consumer has priority 6 and the producer 5, with a queue of 8 items. How full is the queue in normal running?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Nearly always empty',
+              ok: true,
+              why: `When the producer sends, the higher-priority consumer becomes ready and preempts it at once, taking the item out. The queue only fills if the consumer is held up.`,
+            },
+            {
+              t: 'Usually full, at 8 items',
+              why: `The queue would fill only if items arrived faster than the consumer removed them. Here the consumer runs as soon as an item appears.`,
+            },
+            {
+              t: 'About half full, at 4 items',
+              why: `There's no averaging effect between the two tasks. Each item is taken almost as soon as it is put in, because of how the priorities are set.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Choosing stack size and priority
 
 Every \`xTaskCreate\` call makes you pick two numbers. Here's how to choose them.
@@ -5777,6 +5993,85 @@ Stay below the priorities ESP-IDF uses for its own time-critical tasks (the Wi-F
 | Signal "something happened" with no data | Binary semaphore or task notification |
 | Protect shared data between tasks | Mutex (it has priority inheritance) |
 | Protect data shared with an ISR | Critical section with a spinlock; a mutex cannot be taken in an ISR |`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A GPIO ISR must tell one task that a button was pressed. No data needs to travel with it. Which mechanism fits best?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'A task notification',
+              ok: true,
+              why: `A notification is the lightest way to say "something happened" to one specific task, and it has a \`FromISR\` form that an ISR may call.`,
+            },
+            {
+              t: 'A mutex the ISR gives',
+              why: `A mutex protects shared data between tasks and can't be taken in an ISR. It isn't a signalling mechanism from interrupt context.`,
+            },
+            {
+              t: 'A global flag the task checks in a loop',
+              why: `The task would have to keep running to check the flag, which starves lower-priority tasks. A blocked task waiting for a signal uses no CPU.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Sizing a task stack from its high-water mark',
+      problem: `A logging task was created with 4096 bytes of stack. After running through every code path you can trigger (including its error branch, which logs a long message), \`uxTaskGetStackHighWaterMark\` reports 3100 bytes never used. Decide on a final stack size.`,
+      steps: [
+        {
+          ask: 'How much stack did the task actually use?',
+          md: `\`4096 − 3100 = 996\` bytes at the worst point you exercised.`,
+        },
+        {
+          ask: 'Why not set the stack to 1000 bytes?',
+          md: `The measurement only covers the paths you triggered. A path you didn't test, or a later change to a called function, can use more, and an overflow panics or corrupts memory. You need a margin.`,
+        },
+        {
+          ask: 'What size do you choose?',
+          md: `With roughly 50 % headroom, \`996 × 1.5 ≈ 1494\` bytes; rounding up to 2048 gives \`2048 − 996 = 1052\` bytes spare. The margin is a judgement, not a rule: more for tasks that call into libraries you don't control.`,
+        },
+        {
+          md: `Build with 2048, rerun the same worst-case tests, and log the high-water mark again. Keep that log line in the firmware during development so a future change that eats the margin shows up before it becomes a crash.`,
+        },
+      ],
+      takeaway: `Used stack is the allocated size minus the high-water mark. Measure under the worst case you can produce, add a margin, and measure again after any change.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Assigning priorities to three jobs',
+      problem: `A device runs three tasks of its own: a UART command handler that must answer within a few milliseconds, a sensor task that samples every 100 ms, and a status LED blinker. ESP-IDF's own Wi-Fi and timer tasks also run. Choose priorities.`,
+      steps: [
+        {
+          ask: 'Which job needs the fastest response?',
+          md: `The command handler. Priority follows urgency of response, so it gets the highest of the three, for example 10, and must do little work per wake-up so it doesn't hold the CPU.`,
+        },
+        {
+          ask: 'Where does the sensor task go?',
+          md: `Below the handler, for example 6. A 100 ms period tolerates a short wait while a command is answered.`,
+        },
+        {
+          ask: 'And the blinker?',
+          md: `Lowest of the three, for example 2, above the idle task (0) and the main task (1). A late blink harms nothing, and the blinker can never delay the work it reports on.`,
+        },
+        {
+          md: `Keep all three below the priorities ESP-IDF uses for its time-critical tasks, and make sure each task blocks between jobs. Then run the system and confirm the idle task still runs (the task watchdog stays quiet) before adding anything else.`,
+        },
+      ],
+      takeaway: `Rank tasks by how quickly they must respond, keep the urgent ones short, keep your tasks below the system's critical ones, and check that idle still gets time.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Change priorities and stack sizes on a working system one at a time.** A task raised above the Wi-Fi or timer tasks, or one that stops blocking, can starve the system and end in watchdog resets; a stack cut too far ends in a panic. On a development board, change one number, run the worst-case path, check the high-water marks and the log for watchdog warnings, and only then change the next. Keep the last good build so you can go back.`,
+    },
 
     {
       t: 'callout',
@@ -6056,6 +6351,62 @@ An interrupt watchdog failure looks different. It appears as a panic: \`Guru Med
 
 After a watchdog reset, the ROM's first line and \`esp_reset_reason()\` report why the chip restarted (for example \`ESP_RST_TASK_WDT\`, \`ESP_RST_INT_WDT\`, \`ESP_RST_PANIC\`, \`ESP_RST_BROWNOUT\`, \`ESP_RST_POWERON\`). Log it at every boot.`,
 
+    {
+      t: 'figure',
+      caption: `How the task watchdog decides: its hardware timer is restarted only when every subscribed task has checked in since the last restart. One silent subscriber lets it run out.`,
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="wdArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <text x="100" y="30" text-anchor="middle" fill="var(--muted)">subscribers</text>
+  <rect x="30" y="45" width="140" height="40" rx="6" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="100" y="70" text-anchor="middle" fill="currentColor">IDLE0: reset</text>
+  <rect x="30" y="100" width="140" height="40" rx="6" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="100" y="125" text-anchor="middle" fill="currentColor">IDLE1: reset</text>
+  <rect x="30" y="155" width="140" height="40" rx="6" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="100" y="180" text-anchor="middle" fill="currentColor">control: silent</text>
+  <line x1="170" y1="65" x2="258" y2="110" stroke="currentColor" stroke-width="1.5" marker-end="url(#wdArr)"/>
+  <line x1="170" y1="120" x2="258" y2="120" stroke="currentColor" stroke-width="1.5" marker-end="url(#wdArr)"/>
+  <line x1="170" y1="175" x2="258" y2="130" stroke="currentColor" stroke-width="1.5" marker-end="url(#wdArr)"/>
+  <rect x="260" y="90" width="170" height="60" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="345" y="116" text-anchor="middle" fill="currentColor">all checked in</text>
+  <text x="345" y="136" text-anchor="middle" fill="currentColor">since last restart?</text>
+  <line x1="430" y1="105" x2="498" y2="70" stroke="currentColor" stroke-width="1.5" marker-end="url(#wdArr)"/>
+  <text x="455" y="76" text-anchor="middle" fill="var(--muted)">yes</text>
+  <rect x="500" y="45" width="180" height="40" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="590" y="70" text-anchor="middle" fill="currentColor">restart the timer</text>
+  <line x1="430" y1="135" x2="498" y2="170" stroke="currentColor" stroke-width="1.5" marker-end="url(#wdArr)"/>
+  <text x="455" y="172" text-anchor="middle" fill="var(--muted)">no</text>
+  <rect x="500" y="150" width="180" height="56" rx="6" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="590" y="173" text-anchor="middle" fill="currentColor">after the timeout:</text>
+  <text x="590" y="193" text-anchor="middle" fill="currentColor">report, or panic</text>
+  <text x="350" y="238" text-anchor="middle" fill="var(--muted)">Default timeout 5 s; panic only if configured.</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A field unit logs `ESP_RST_BROWNOUT` as its reset reason several times a day, and never a watchdog reason. Where do you look first?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'At the power supply',
+              ok: true,
+              why: `A brownout reset means the supply voltage dropped too low. That points at the power source, wiring or load surges, not at the firmware.`,
+            },
+            {
+              t: 'At a task that never blocks',
+              why: `A task hogging a core shows up as a task watchdog reason. The reason recorded here names a different cause.`,
+            },
+            {
+              t: 'At a long critical section in an ISR',
+              why: `That would trip the interrupt watchdog and be recorded as such. This reason isn't about software timing at all.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Subscribing your own task
 
 The idle tasks tell you that something hogged a core. To check that one particular task is doing its job, subscribe that task to the watchdog yourself.`,
@@ -6118,6 +6469,31 @@ void app_main(void)
         {
           lines: '31',
           md: 'This records why the chip last reset. Compare the value with the `esp_reset_reason_t` enumeration. A field device should store or transmit this.',
+        },
+      ],
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'With the default task watchdog settings, the sensor in this example fails permanently. What does the device do?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'It prints a report naming `control` every timeout, and keeps running',
+              ok: true,
+              why: `The task stops feeding, so the watchdog expires and reports it. By default the TWDT only warns; it resets only when configured to panic.`,
+            },
+            {
+              t: 'It resets about five seconds after the first failed read',
+              why: `That needs the panic option, which is off by default. Out of the box the watchdog reports and lets the program continue.`,
+            },
+            {
+              t: 'Nothing, since the task still runs and keeps blocking',
+              why: `Running and blocking keep the idle tasks happy, but this task subscribed itself. As a subscriber it must also check in.`,
+            },
+          ],
         },
       ],
     },

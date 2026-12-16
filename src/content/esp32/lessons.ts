@@ -7285,6 +7285,62 @@ In **station** (STA) mode the ESP32 joins an existing access point. (It can also
 A fourth event can arrive at any later time: \`WIFI_EVENT_STA_DISCONNECTED\`, with a reason code. Your handler decides what happens next. If it does nothing, the device stays offline for ever, and that's the failure in the example at the start of this lesson.`,
 
     {
+      t: 'figure',
+      caption: `The station-mode events in order, and the path back after a disconnect. A connection is a state the handler keeps restoring, not a step done once at start-up.`,
+      svg: `<svg viewBox="0 0 700 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="wfArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <rect x="10" y="40" width="150" height="56" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="85" y="63" text-anchor="middle" fill="currentColor">esp_wifi_start()</text>
+  <text x="85" y="83" text-anchor="middle" fill="var(--muted)">radio on</text>
+  <rect x="185" y="40" width="150" height="56" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="260" y="63" text-anchor="middle" fill="currentColor">STA_START</text>
+  <text x="260" y="83" text-anchor="middle" fill="var(--muted)">call connect()</text>
+  <rect x="360" y="40" width="150" height="56" rx="6" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="435" y="63" text-anchor="middle" fill="currentColor">STA_CONNECTED</text>
+  <text x="435" y="83" text-anchor="middle" fill="currentColor">no IP yet</text>
+  <rect x="535" y="40" width="150" height="56" rx="6" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="610" y="63" text-anchor="middle" fill="currentColor">GOT_IP</text>
+  <text x="610" y="83" text-anchor="middle" fill="currentColor">sockets can work</text>
+  <line x1="160" y1="68" x2="183" y2="68" stroke="currentColor" stroke-width="1.5" marker-end="url(#wfArr)"/>
+  <line x1="335" y1="68" x2="358" y2="68" stroke="currentColor" stroke-width="1.5" marker-end="url(#wfArr)"/>
+  <line x1="510" y1="68" x2="533" y2="68" stroke="currentColor" stroke-width="1.5" marker-end="url(#wfArr)"/>
+  <line x1="435" y1="96" x2="435" y2="158" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#wfArr)"/>
+  <line x1="610" y1="96" x2="610" y2="158" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#wfArr)"/>
+  <text x="522" y="135" text-anchor="middle" fill="var(--muted)">link lost</text>
+  <rect x="360" y="160" width="325" height="56" rx="6" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="522" y="183" text-anchor="middle" fill="currentColor">STA_DISCONNECTED (reason)</text>
+  <text x="522" y="203" text-anchor="middle" fill="currentColor">back off, then connect() again</text>
+  <path d="M360 188 H260 V98" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#wfArr)"/>
+  <text x="250" y="150" text-anchor="end" fill="var(--muted)">retry</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'To shorten boot time, someone deletes the `nvs_flash_init` block from the example below and keeps everything else. Which part of start-up is now on shaky ground?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Wi-Fi initialisation',
+              ok: true,
+              why: `Wi-Fi keeps its calibration data and, by default, credentials in NVS, so NVS must be initialised before the Wi-Fi driver starts.`,
+            },
+            {
+              t: 'Only the DHCP request',
+              why: `DHCP is run by the network interface layer and doesn't read NVS. The dependency on NVS sits earlier, in the driver itself.`,
+            },
+            {
+              t: 'Nothing, unless the app uses NVS itself',
+              why: `Your own code may not use NVS, but one of the components in the table does, and it needs NVS ready first.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'code',
       lang: 'c',
       status: 'idf-built',

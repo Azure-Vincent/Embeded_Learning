@@ -4,6 +4,118 @@ import type { SectionPart } from '../part.ts';
 
 const C = String.raw;
 
+const figCeiling = `<svg viewBox="0 0 680 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="The three-task trace under an immediate priority ceiling of 3: Low runs its critical section at priority 3, High starts at tick 5 and finishes at tick 8">
+<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4">
+<rect x="188" y="50" width="102" height="26"/>
+<rect x="222" y="110" width="170" height="26"/>
+<rect x="290" y="170" width="306" height="26"/>
+<rect x="250" y="244" width="24" height="14"/>
+</g>
+<rect x="290" y="50" width="102" height="26" fill="var(--sig1)"/>
+<rect x="392" y="110" width="204" height="26" fill="var(--sig2)"/>
+<rect x="120" y="170" width="170" height="26" fill="var(--sig3)"/>
+<rect x="596" y="170" width="34" height="26" fill="var(--sig3)"/>
+<rect x="120" y="244" width="24" height="14" fill="var(--sig1)"/>
+<path d="M154 162V157H290V162M120 215H630" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="110" y="68" text-anchor="end" fill="currentColor">High (3)</text>
+<text x="110" y="128" text-anchor="end" fill="currentColor">Medium (2)</text>
+<text x="110" y="188" text-anchor="end" fill="currentColor">Low (1)</text>
+<text x="188" y="42" fill="var(--muted)">released at 2</text>
+<text x="392" y="42" fill="currentColor">done at 8: response 6</text>
+<text x="222" y="102" fill="var(--muted)">released at 3</text>
+<text x="222" y="150" text-anchor="middle" fill="currentColor">lock held at ceiling 3</text>
+<g font-size="13" text-anchor="middle" fill="currentColor">
+<text x="120" y="234">0</text><text x="154" y="234">1</text><text x="188" y="234">2</text><text x="222" y="234">3</text><text x="256" y="234">4</text><text x="290" y="234">5</text><text x="324" y="234">6</text><text x="358" y="234">7</text><text x="392" y="234">8</text><text x="426" y="234">9</text><text x="460" y="234">10</text><text x="494" y="234">11</text><text x="528" y="234">12</text><text x="562" y="234">13</text><text x="596" y="234">14</text><text x="630" y="234">15</text>
+</g>
+<text x="104" y="234" text-anchor="end" fill="var(--muted)">tick</text>
+<text x="152" y="256" fill="currentColor">running</text>
+<text x="282" y="256" fill="currentColor">released, not running</text>
+</svg>`;
+
+const figLockOrder = `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Before: save takes settings then flash and restore takes flash then settings, forming a loop. After: both take settings then flash, so the arrows point one way">
+<defs><marker id="rtosc-arrow-lo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<path d="M340 14V240" stroke="var(--line)" stroke-width="1.5"/>
+<g fill="var(--surface)" stroke="currentColor" stroke-width="1.5">
+<rect x="30" y="100" width="120" height="44" rx="6"/>
+<rect x="210" y="100" width="120" height="44" rx="6"/>
+<rect x="370" y="100" width="120" height="44" rx="6"/>
+<rect x="540" y="100" width="120" height="44" rx="6"/>
+</g>
+<g fill="none" stroke-width="2.5" marker-end="url(#rtosc-arrow-lo)">
+<path stroke="var(--sig1)" d="M90 100C130 50 230 50 268 98"/>
+<path stroke="var(--sig2)" d="M270 144C230 194 130 194 92 146"/>
+<path stroke="var(--sig1)" d="M430 100C470 50 560 50 598 98"/>
+<path stroke="var(--sig2)" d="M430 144C470 194 560 194 598 146"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="90" y="127">settings</text><text x="270" y="127">flash</text>
+<text x="430" y="127">settings</text><text x="600" y="127">flash</text>
+<text x="180" y="24" font-weight="600">Before: opposite orders</text>
+<text x="510" y="24" font-weight="600">After: settings, then flash</text>
+<text x="180" y="50">save</text><text x="180" y="208">restore</text>
+<text x="514" y="50">save</text><text x="514" y="208">restore</text>
+</g>
+<g text-anchor="middle" fill="var(--muted)">
+<text x="180" y="238">the arrows make a loop</text>
+<text x="510" y="238">every arrow points one way</text>
+</g>
+</svg>`;
+
+const figRtaGantt = `<svg viewBox="0 0 700 275" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Schedule of tau1, tau2 and tau3 from t = 0 to 10 ms under rate-monotonic priorities; tau3 finishes exactly at its deadline of 10">
+<defs><marker id="rtosc-arrow-rta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="var(--sig1)"><rect x="110" y="50" width="52" height="26"/><rect x="318" y="50" width="52" height="26"/><rect x="526" y="50" width="52" height="26"/></g>
+<g fill="var(--sig2)"><rect x="162" y="110" width="104" height="26"/><rect x="422" y="110" width="104" height="26"/></g>
+<g fill="var(--sig3)"><rect x="266" y="170" width="52" height="26"/><rect x="370" y="170" width="52" height="26"/><rect x="578" y="170" width="52" height="26"/></g>
+<g fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#rtosc-arrow-rta)">
+<path d="M110 30V47M318 30V47M526 30V47M110 90V107M422 90V107M110 150V167"/>
+</g>
+<path d="M110 215H630" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<path d="M630 36V215" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="630" y="26" text-anchor="middle" fill="currentColor">τ3 deadline</text>
+<text x="100" y="68" text-anchor="end" fill="currentColor">τ1, T = 4</text>
+<text x="100" y="128" text-anchor="end" fill="currentColor">τ2, T = 6</text>
+<text x="100" y="188" text-anchor="end" fill="currentColor">τ3, T = 10</text>
+<g font-size="13" text-anchor="middle" fill="currentColor">
+<text x="110" y="234">0</text><text x="162" y="234">1</text><text x="214" y="234">2</text><text x="266" y="234">3</text><text x="318" y="234">4</text><text x="370" y="234">5</text><text x="422" y="234">6</text><text x="474" y="234">7</text><text x="526" y="234">8</text><text x="578" y="234">9</text><text x="630" y="234">10</text>
+</g>
+<text x="96" y="234" text-anchor="end" fill="var(--muted)">ms</text>
+<text x="370" y="262" text-anchor="middle" fill="var(--muted)">τ3 runs 3 to 4, 5 to 6 and 9 to 10, so R₃ = 10 ms</text>
+</svg>`;
+
+const figGpioTrace = `<svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="A GPIO trace with three pulses: the high time, the period from rising edge to rising edge, and a shaded band where the rising edge moves from period to period">
+<defs><marker id="rtosc-arrow-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="450" y="56" width="24" height="88" fill="var(--warn-soft)"/>
+<path d="M20 130H60V70H120V130H260V70H335V130H462V70H520V130H660" fill="none" stroke="var(--sig1)" stroke-width="2.5"/>
+<g fill="none" stroke="currentColor" stroke-width="1.5" marker-start="url(#rtosc-arrow-g)" marker-end="url(#rtosc-arrow-g)">
+<path d="M62 55H118"/><path d="M62 155H258"/><path d="M262 155H460"/>
+</g>
+<text x="60" y="40" fill="currentColor">high time = execution + preemption</text>
+<text x="462" y="40" text-anchor="middle" fill="currentColor">jitter: spread of this edge</text>
+<text x="160" y="176" text-anchor="middle" fill="currentColor">period</text>
+<text x="361" y="176" text-anchor="middle" fill="currentColor">period</text>
+</svg>`;
+
+const figSupervisor = `<svg viewBox="0 0 680 265" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Two tasks check in; the supervisor feeds the watchdog at 1, 2 and 3 s; the process task stops checking in after 2.4 s, the feeds stop, and the watchdog resets the MCU at 5 s">
+<defs><marker id="rtosc-arrow-wd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<path d="M140 50H620M140 100H620M140 150H620M140 200H620" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+<path d="M540 30V215" fill="none" stroke="var(--bad)" stroke-width="2" stroke-dasharray="6 4"/>
+<g fill="var(--sig1)"><circle cx="180" cy="50" r="6"/><circle cx="260" cy="50" r="6"/><circle cx="340" cy="50" r="6"/><circle cx="420" cy="50" r="6"/><circle cx="500" cy="50" r="6"/></g>
+<g fill="var(--sig2)"><circle cx="196" cy="100" r="6"/><circle cx="268" cy="100" r="6"/><circle cx="332" cy="100" r="6"/></g>
+<g fill="var(--ok)"><rect x="215" y="140" width="10" height="20"/><rect x="295" y="140" width="10" height="20"/><rect x="375" y="140" width="10" height="20"/></g>
+<g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="455" y="140" width="10" height="20"/><rect x="535" y="140" width="10" height="20"/></g>
+<path d="M382 214H538" fill="none" stroke="currentColor" stroke-width="1.5" marker-start="url(#rtosc-arrow-wd)" marker-end="url(#rtosc-arrow-wd)"/>
+<g text-anchor="end" fill="currentColor">
+<text x="128" y="55">sample task</text><text x="128" y="105">process task</text><text x="128" y="155">supervisor</text><text x="128" y="205">watchdog</text>
+</g>
+<text x="346" y="90" fill="currentColor">stuck from here</text>
+<text x="472" y="134" fill="currentColor">no feed</text>
+<text x="530" y="192" text-anchor="end" fill="currentColor">reset, 2 s after the last feed</text>
+<g font-size="13" text-anchor="middle" fill="currentColor">
+<text x="140" y="248">0</text><text x="220" y="248">1</text><text x="300" y="248">2</text><text x="380" y="248">3</text><text x="460" y="248">4</text><text x="540" y="248">5</text><text x="620" y="248">6</text>
+</g>
+<text x="128" y="248" text-anchor="end" fill="var(--muted)">time (s)</text>
+</svg>`;
+
 const lessons: Lesson[] = [
   // ───────────────────────────────────────────────────────────────── 9
   {

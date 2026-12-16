@@ -79,6 +79,69 @@ That's the cost. What you get in exchange is large:
 - **One stack.** You size it once.
 - **Fully deterministic order.** The same inputs produce the same execution path, which makes testing and certification far easier.
 - **No kernel.** You spend no RAM on task stacks and control blocks, and you run no code you didn't write.`,
+      {
+        t: 'figure',
+        caption:
+          'The thermostat superloop drawn to scale over two passes. The pin is read once per 42.6 ms pass, so a press that starts and ends between two reads is never seen. The 34 ms press is an illustrative example.',
+        svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="100" y="80" text-anchor="end" fill="currentColor">CPU</text>
+  <text x="100" y="140" text-anchor="end" fill="currentColor">button pin</text>
+  <rect x="110" y="62" width="12.2" height="26" fill="var(--sig1)" fill-opacity="0.6"/>
+  <rect x="122.2" y="62" width="244" height="26" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/>
+  <rect x="366.2" y="62" width="3.7" height="26" fill="var(--sig3)"/>
+  <rect x="369.9" y="62" width="12.2" height="26" fill="var(--sig1)" fill-opacity="0.6"/>
+  <rect x="382.1" y="62" width="244" height="26" fill="var(--sig2)" fill-opacity="0.2" stroke="currentColor"/>
+  <rect x="626.1" y="62" width="3.7" height="26" fill="var(--sig3)"/>
+  <text x="244.2" y="80" text-anchor="middle" fill="currentColor">update_display, 40 ms</text>
+  <text x="504.1" y="80" text-anchor="middle" fill="currentColor">update_display, 40 ms</text>
+  <line x1="366.5" y1="46" x2="366.5" y2="160" stroke="var(--link)" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="626.4" y1="46" x2="626.4" y2="160" stroke="var(--link)" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="366.5" y="38" text-anchor="middle" fill="currentColor">pin read</text>
+  <text x="626.4" y="38" text-anchor="middle" fill="currentColor">pin read</text>
+  <path d="M110 150 H391 V120 H598 V150 H660" fill="none" stroke="var(--sig4)" stroke-width="2"/>
+  <text x="494.5" y="112" text-anchor="middle" fill="currentColor">press, 34 ms: never read</text>
+  <line x1="110" y1="180" x2="660" y2="180" stroke="currentColor"/>
+  <line x1="110" y1="180" x2="110" y2="186" stroke="currentColor"/>
+  <line x1="232" y1="180" x2="232" y2="186" stroke="currentColor"/>
+  <line x1="354" y1="180" x2="354" y2="186" stroke="currentColor"/>
+  <line x1="476" y1="180" x2="476" y2="186" stroke="currentColor"/>
+  <line x1="598" y1="180" x2="598" y2="186" stroke="currentColor"/>
+  <text x="110" y="203" text-anchor="middle" fill="currentColor">0</text>
+  <text x="232" y="203" text-anchor="middle" fill="currentColor">20</text>
+  <text x="354" y="203" text-anchor="middle" fill="currentColor">40</text>
+  <text x="476" y="203" text-anchor="middle" fill="currentColor">60</text>
+  <text x="598" y="203" text-anchor="middle" fill="currentColor">80 ms</text>
+  <text x="20" y="236" fill="var(--muted)">narrow blocks: read_sensor (2 ms), then poll_button + service_uart (0.6 ms)</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "You speed up the thermostat's display driver so that `update_display()` takes 15 ms instead of 40 ms, and nothing else in the superloop changes. What is the worst-case wait for the button now, and does it meet the 20 ms requirement?",
+            kind: 'concept',
+            choices: [
+              {
+                t: '17.6 ms, so it meets 20 ms.',
+                ok: true,
+                why: 'One pass is 2 + 15 + 0.1 + 0.5 = 17.6 ms, and in a superloop the worst-case wait for any job is one full pass. That is inside 20 ms, although with little margin.',
+              },
+              {
+                t: '15 ms, the longest job, so it meets 20 ms with 5 ms to spare.',
+                why: 'The longest job is only one part of the wait. Before the loop gets back to the button it also runs every other job once, and their times add.',
+              },
+              {
+                t: '0.1 ms, the time `poll_button()` takes, so it meets 20 ms easily.',
+                why: 'That is how long the poll takes once it starts. The wait that matters is the time between two polls, and that covers everything else in the loop.',
+              },
+              {
+                t: 'About 8.8 ms on average, half a pass, so it meets 20 ms.',
+                why: 'An average says nothing about the press that arrives just after a poll. A timing requirement has to hold in the worst case.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## Foreground/background: interrupts plus flags
 
@@ -148,6 +211,30 @@ There's a second problem. Library functions such as \`printf\` are usually not s
 
 Keep ISRs short: acknowledge, capture, flag, return.`,
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In the foreground/background thermostat, the user presses the button three times while `update_display()` is running. The ISR sets `button_event = true` on each falling edge. How many times does `handle_button()` run for those three presses?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'Once.',
+                ok: true,
+                why: 'Each press writes true into the same flag, and writing it again changes nothing. When the loop reaches the test it sees one event and clears it, and the other two presses leave no trace.',
+              },
+              {
+                t: 'Three times, because the ISR runs once for each press.',
+                why: 'The ISR does run three times, but all it records is one true/false value. Three writes of true leave the flag in the same state as one write.',
+              },
+              {
+                t: 'Never, because the presses came while the loop was busy.',
+                why: 'The hardware catches the edges whatever the loop is doing, and the ISR records them in RAM. The flag is still set when the loop reaches the test.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## Time-triggered cooperative loops
 
@@ -209,6 +296,32 @@ int main(void)
           },
         ],
       },
+      {
+        t: 'worked',
+        title: 'Checking the wrap-safe due test with real numbers',
+        problem:
+          "The dispatcher tests `(int32_t)(t - jobs[i].next_due) >= 0`. Take a job whose `next_due` has already wrapped round to 4, while `now_ms` is still 4 294 967 290 (the 32-bit counter's largest value is 4 294 967 295). Work out what the test does now and after the wrap, and compare it with the plain test `t >= next_due`.",
+        steps: [
+          {
+            ask: 'What is `t - next_due` as an unsigned 32-bit number?',
+            md: '4 294 967 290 − 4 = 4 294 967 286. That fits in 32 bits, so the subtraction itself does not wrap.',
+          },
+          {
+            ask: 'What is that value when it is read as a signed 32-bit number?',
+            md: 'Any value of 2 147 483 648 or more reads as negative: 4 294 967 286 − 4 294 967 296 = **−10**. The test says "not due, 10 ms to go", and that is right: the counter takes 6 counts to wrap to 0 and 4 more to reach 4.',
+          },
+          {
+            ask: 'What does the test give once `now_ms` has wrapped and reached 4?',
+            md: '4 − 4 = 0, which is ≥ 0, so the job runs exactly when it is due.',
+          },
+          {
+            ask: 'What would the plain test `t >= next_due` have done at t = 4 294 967 290?',
+            md: '4 294 967 290 ≥ 4 is true, so the job would run 10 ms early. Worse, `next_due` then advances by the period and is still a small number, so the job passes the test again on every pass of the loop until the counter wraps: a burst of runs where you wanted one.',
+          },
+        ],
+        takeaway:
+          'Subtract first, then compare the signed difference with zero. The test stays correct across the wrap as long as no due time is more than half the counter range (about 24.8 days at 1 ms) away.',
+      },
       `### The timing rule for a cooperative loop
 
 Nothing is preempted in this structure. So when a job becomes due, what does it have to wait for? It waits for whatever is already running **and** for every other due job the dispatcher reaches first. In the worst case that's the sum of the execution times of all the other jobs.
@@ -218,6 +331,60 @@ Two requirements follow. At the very least, **every job must be shorter than the
 Back to the thermostat: the 40 ms display update still blocks the 10 ms button poll.
 
 The cooperative fix is to split the long job into slices. You draw one line of the display per call and keep a state variable to remember where you were. That works, but notice what it costs. The display code is now a state machine shaped by the needs of the *button*. Two modules that have nothing to do with each other have become coupled through timing.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A time-triggered table polls a sensor every 5 ms, and every job in it takes under 1 ms. You need to add a job that takes 6 ms and runs once a second. Which change does the cooperative timing rule require?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Split the new job into steps well under 5 ms each.',
+                ok: true,
+                why: 'Once a job starts, nothing can stop it, so a single job longer than the tightest deadline makes that deadline fail whenever the poll falls due during it. Slicing is the change that shortens the longest single job.',
+              },
+              {
+                t: 'Give the new job an offset so it never shares a tick with the poll.',
+                why: 'An offset stops two jobs from becoming due together. The poll can still fall due while the 6 ms job is running, and it then waits for the job to finish.',
+              },
+              {
+                t: 'Raise the tick to 2 kHz so the dispatcher checks the table more often.',
+                why: 'The dispatcher only looks at the table between jobs. Checking more often changes nothing while a 6 ms job holds the processor.',
+              },
+              {
+                t: 'Put the new job last in the table so the sensor poll always goes first.',
+                why: 'Table order only matters when several jobs are due on the same tick. A poll that falls due while the long job is already running still waits for all of it.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Slicing the thermostat display for a time-triggered loop',
+        problem:
+          'The thermostat moves to the time-triggered dispatcher above. The display has 25 lines and a full redraw takes 40 ms; assume every line costs the same, so one line takes 40 ÷ 25 = 1.6 ms. The display must be redrawn every 250 ms. The other jobs are `poll_button` (0.1 ms every 10 ms) and `read_sensor` (2 ms every 100 ms), and the button must be serviced within 20 ms. Plan the sliced display job and check the timing.',
+        steps: [
+          {
+            ask: 'How often must the sliced display job run to finish a redraw every 250 ms?',
+            md: '25 lines in 250 ms is one line every 250 ÷ 25 = **10 ms**. The display job becomes `draw_one_line` with a 10 ms period, and it keeps a line counter that wraps from 24 back to 0.',
+          },
+          {
+            ask: 'What fraction of the processor do the three jobs use?',
+            md: 'Divide each execution time by its period and add: 0.1/10 + 2/100 + 1.6/10 = 0.01 + 0.02 + 0.16 = **0.19**, or 19 %. The display share is 0.16 either way (40/250 before slicing), so the total load has not changed. Only the longest single job got shorter.',
+          },
+          {
+            ask: 'What is the worst-case wait for `poll_button` now?',
+            md: 'In the worst case both other jobs fall due on the same tick and run first: 2 + 1.6 = **3.6 ms**. Before slicing, the display alone could hold the button off for 40 ms.',
+          },
+          {
+            ask: 'Does the button requirement hold, and does the poll stay on its 10 ms grid?',
+            md: '3.6 ms is well inside 20 ms and shorter than the 10 ms poll period, so no poll ever runs a whole period late. Offsets like the ones in the job table above reduce the worst case further.',
+          },
+        ],
+        takeaway:
+          'Slicing keeps the total load the same (19 % here) and shrinks the longest single job, which is what the cooperative timing rule cares about. The price is a display job that has to remember where it was.',
+      },
 
       {
         t: 'callout',
@@ -409,6 +576,17 @@ A new feature must fetch a configuration file over a serial modem. The modem lib
 
 Option 2 changes the least existing code. A blocking library that can't be sliced is the classic reason projects adopt an RTOS. The price is that the modem task and the old jobs can now interleave at any instruction, so every variable they share must be protected.`,
       },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Adding a long job to a loop that feeds a watchdog',
+        md: `On a real board, the first sign of a job that runs too long is often a reset. If the loop feeds a hardware watchdog, a blocking call that outlasts the watchdog timeout restarts the device partway through. If the job runs again straight after start-up, the board can end up resetting over and over.
+
+- Before you add the job, compare its worst-case time (up to 30 s for the modem call) with the watchdog timeout in your own configuration.
+- Try it first on a development board with a debugger or serial console attached, so that a reset loop is something you can see and stop.
+- Keep the watchdog enabled while you test. Turning it off hides the symptom and also removes the recovery path for a device in the field.
+- Keep a known-good image you can flash back if the new build won't stay up long enough to be updated.`,
+      },
 
       {
         t: 'refs',
@@ -569,6 +747,34 @@ The [[Scheduler]] is the kernel code that decides which task gets the processor.
 | Stack per task | yes | yes |
 
 How is a cooperative RTOS different from the bare-metal dispatcher of the previous lesson? In one useful way. Because each task has its own stack, a task can yield from *inside* nested function calls and resume there. The long modem transfer from last time can call \`yield()\` in its inner loop without being rewritten as a state machine.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A cooperative RTOS runs the highest-priority ready task whenever the running task yields. Logger runs up to 15 ms between yields, Comms up to 6 ms, and Alarm (the highest priority) needs 2 ms once it starts. What is the longest time from Alarm becoming ready to Alarm finishing?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '17 ms',
+                ok: true,
+                why: 'In the worst case Alarm becomes ready just after Logger starts a 15 ms stretch. When Logger yields, Alarm is the highest-priority ready task, so it runs next and finishes 2 ms later: 15 + 2 = 17 ms.',
+              },
+              {
+                t: '23 ms',
+                why: 'That adds a Comms stretch too, as if every task took a turn first. With priority-based selection, only the task already running when Alarm becomes ready can hold it up.',
+              },
+              {
+                t: '2 ms',
+                why: 'That would need the kernel to take the processor from Logger the moment Alarm became ready. A cooperative kernel waits for the running task to yield.',
+              },
+              {
+                t: '8 ms',
+                why: 'Comms has the shorter stretch, but nothing guarantees Comms is the task running when Alarm becomes ready. The worst case uses the longest stretch any task can run.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## What preemption physically is
 
@@ -582,6 +788,61 @@ It's natural to picture preemption as two things running at once. It doesn't inv
 The interrupted task has no idea this happened. It resumes later with every register as it was.
 
 That's why preemption can happen between any two machine instructions. It's also why a C statement such as \`count++\`, which the processor carries out as a load, an add and a store, can be split in the middle.`,
+      {
+        t: 'figure',
+        caption:
+          'One preemption on a single core, following the four steps above. Widths are illustrative, not to scale, and the switch back to L when H blocks is drawn as a single line.',
+        svg: `<svg viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="105" y="67" text-anchor="end" fill="currentColor">task L</text>
+  <text x="105" y="127" text-anchor="end" fill="currentColor">kernel</text>
+  <text x="105" y="187" text-anchor="end" fill="currentColor">task H</text>
+  <rect x="120" y="50" width="120" height="24" fill="var(--sig1)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="180" y="67" text-anchor="middle" fill="currentColor">L runs</text>
+  <rect x="240" y="110" width="100" height="24" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="290" y="127" text-anchor="middle" fill="currentColor">1. ISR</text>
+  <rect x="340" y="110" width="120" height="24" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="400" y="127" text-anchor="middle" fill="currentColor">2, 3. switch</text>
+  <rect x="460" y="170" width="140" height="24" fill="var(--sig2)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="530" y="187" text-anchor="middle" fill="currentColor">4. H runs</text>
+  <rect x="600" y="50" width="85" height="24" fill="var(--sig1)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="642.5" y="67" text-anchor="middle" fill="currentColor">L resumes</text>
+  <line x1="240" y1="74" x2="240" y2="110" stroke="var(--muted)" stroke-dasharray="4 3"/>
+  <line x1="460" y1="134" x2="460" y2="170" stroke="var(--muted)" stroke-dasharray="4 3"/>
+  <line x1="600" y1="74" x2="600" y2="170" stroke="var(--muted)" stroke-dasharray="4 3"/>
+  <text x="232" y="96" text-anchor="end" fill="var(--muted)">interrupt</text>
+  <text x="468" y="157" fill="var(--muted)">return into H</text>
+  <text x="600" y="214" text-anchor="middle" fill="var(--muted)">H blocks</text>
+  <text x="120" y="214" fill="var(--muted)">time →</text>
+  <text x="20" y="240" fill="currentColor">1. An interrupt fires and the ISR makes H ready.</text>
+  <text x="20" y="258" fill="currentColor">2. Before returning, the kernel compares priorities: H is higher than L.</text>
+  <text x="20" y="276" fill="currentColor">3. It saves L's registers on L's stack and loads H's registers from H's stack.</text>
+  <text x="20" y="294" fill="currentColor">4. The interrupt returns into H. L resumes later with every register as it was.</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Preemptive kernel, time slicing off. Task L (priority 1) is running. An ISR gives a semaphore that task M, also at priority 1, has been waiting for. What runs when the ISR returns?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'L carries on; M waits as Ready.',
+                ok: true,
+                why: 'The kernel switches only when the newly ready task has a higher priority than the running one. M is equal, and with slicing off nothing rotates equal priorities, so L keeps the processor until it blocks or yields.',
+              },
+              {
+                t: 'M, because a task woken from an interrupt runs as the interrupt returns.',
+                why: 'Being woken makes a task ready. Whether it runs at once depends on the priority comparison, and an equal priority does not win it.',
+              },
+              {
+                t: 'M runs inside the ISR, then the interrupt returns to L.',
+                why: 'Tasks never run inside an ISR. The ISR only moves M onto a ready list, and any switch happens as the interrupt returns.',
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'ascii',
         caption:
@@ -645,6 +906,32 @@ That's why the response time changes from release to release (1, 4, 7, 2 ticks):
           'The rule for fixed-priority preemptive scheduling is short: **at every instant, the highest-priority ready task is the one running.** To predict a schedule, list the instants at which a task becomes ready or blocks, and apply the rule again at each one.',
       },
       {
+        t: 'worked',
+        title: 'Predicting a preemptive schedule event by event',
+        problem:
+          'Fixed-priority preemptive scheduling on one core, times in ms, context-switch time ignored. Task H (priority 3) needs 1 ms of CPU every 4 ms, released at 0, 4 and 8. Task M (priority 2) needs 2 ms every 8 ms, released at 0 and 8. Task L (priority 1) is released once at 0 and needs 3 ms. When does L finish, and how long does H ever wait? Then compare H with a cooperative kernel in which each task runs its whole job before yielding.',
+        steps: [
+          {
+            ask: 'At t = 0 all three are ready. Who runs, and until when?',
+            md: 'H has the highest priority, runs 0 to 1 and blocks. M is then the highest ready task and runs 1 to 3. L gets the processor at 3.',
+          },
+          {
+            ask: 'What happens at t = 4?',
+            md: 'H is released again. It is higher than L, so it preempts L at once and runs 4 to 5. L has had 1 ms (3 to 4) and still needs 2 ms.',
+          },
+          {
+            ask: 'When does L finish, and how long did H wait?',
+            md: 'L runs again from 5 and completes its last 2 ms at **t = 7**, before H and M are released at 8. Each H job started the instant it was released, so H waited **0 ms** and finished 1 ms after each release.',
+          },
+          {
+            ask: 'Now make the kernel cooperative. What happens to the H job released at 4?',
+            md: 'The start is the same (H 0 to 1, M 1 to 3), but L now runs its whole 3 ms, from 3 to 6. H, released at 4, waits until L yields at 6 and finishes at 7: **3 ms** after its release instead of 1 ms.',
+          },
+        ],
+        takeaway:
+          'List every instant at which a task is released or blocks, and at each one apply "the highest-priority ready task runs". The same list with "runs until it yields" gives the cooperative schedule, and the difference between the two is the latency the urgent task pays.',
+      },
+      {
         t: 'widget',
         name: 'rtos-scheduler',
         props: { scenario: 'preemptive' },
@@ -662,6 +949,30 @@ Preemption gets the urgent task running on time. You pay for it in three places.
 **Shared state.** In a cooperative system, the code between two yield points is effectively one indivisible step. In a preemptive system, another task can run between any two instructions. So every variable touched by more than one task (or by a task and an ISR) now needs a deliberate protection strategy.
 
 **Analysis.** You find a cooperative system's worst case by reading the code for the longest run between yields. A preemptive system needs a schedulability argument (a later lesson covers that). It also has failure modes that depend on rare interleavings and may not appear in testing.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You plan to move a product to a preemptive kernel on an MCU with 16 KB of RAM. The application already needs 5 KB for its own data, and the plan is six tasks with 2 KB stacks each. Ignoring task control blocks, what is the problem?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'It needs 17 KB, so it does not fit.',
+                ok: true,
+                why: "Six 2 KB stacks are 12 KB, and 12 + 5 = 17 KB. That is 1 KB more than the chip has, before the kernel's own structures are counted.",
+              },
+              {
+                t: 'None: only the running task uses its stack, so one 2 KB stack is in use at a time.',
+                why: 'A task keeps its stack for its whole life, because that is where its locals and saved registers wait while it is not running. All six are reserved at once.',
+              },
+              {
+                t: 'None: tasks of equal priority can share one stack, leaving 1 KB spare.',
+                why: 'Priority has nothing to do with stacks. A task can be preempted in the middle of a function, so its stack has to stay intact while other tasks run.',
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'callout',
         kind: 'mistake',
@@ -686,6 +997,17 @@ The cost you accept is that the two tasks must exchange data through a queue or 
 
 There's an alternative that keeps the kernel out of the control path entirely: run the control law in a timer ISR and everything else in a superloop. That's a perfectly good design when there is exactly one urgent activity.`,
       },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Switching a working product to preemption',
+        md: `Turning \`configUSE_PREEMPTION\` from 0 to 1 is a one-line change, and it changes the rules for every variable that two tasks share. A race that corrupts a record which is then saved to flash survives every reset, so a unit can stay broken even after you roll the build back.
+
+- Before you flip it, list the data each task shares with others and protect it (a queue, a mutex or a critical section).
+- Make the change on a development unit first, with nothing else changed in the same build, so a new fault has one cause.
+- Keep the last known-good image and check that you can flash it back.
+- Roll the new build out to a few units before the rest.`,
+      },
 
       {
         t: 'exercise',
@@ -699,6 +1021,32 @@ There's an alternative that keeps the kernel out of the control path entirely: r
         solution: `After control yields, UI (4 ms) and comms (9 ms) each take a turn, so control waits 4 + 9 = **13 ms**.
 
 That means the control task can't run more often than once every 14 ms in the worst case (13 ms of waiting plus its own 1 ms). If the control law needs 5 ms periods, you have two choices: comms must yield more often inside its body, or the system must be preemptive.`,
+      },
+      {
+        t: 'worked',
+        title: 'Placing yield points so control keeps its rate',
+        problem:
+          "A cooperative round-robin system runs three tasks, each doing a loop body and then yielding. UI's body takes 6 ms, comms' body takes 10 ms, and control's takes 0.5 ms. Control must start at least once every 4 ms. You may add extra yield points inside UI and comms. Decide where.",
+        steps: [
+          {
+            ask: 'How far apart are two starts of control today?',
+            md: 'Between two starts of control, control runs, then UI, then comms: 0.5 + 6 + 10 = **16.5 ms**, about four times too long.',
+          },
+          {
+            ask: 'How much time can UI and comms use between two starts of control?',
+            md: 'Control itself takes 0.5 ms of the 4 ms, so one turn of UI plus one turn of comms must fit in 4 − 0.5 = **3.5 ms**.',
+          },
+          {
+            ask: 'How would you split the two bodies?',
+            md: 'One split that fits: yield in UI every 1.5 ms (6 ÷ 1.5 = 4 chunks) and in comms every 2 ms (10 ÷ 2 = 5 chunks). A round is then 0.5 + 1.5 + 2 = **4.0 ms**, exactly on the limit. Cut the chunks further if you want margin.',
+          },
+          {
+            ask: 'What does this cost UI and comms?',
+            md: 'Each now advances one chunk per 4 ms round. A full UI body takes 4 rounds = 16 ms and a full comms body takes 5 rounds = 20 ms. And every new yield is a place where another task can see data that UI or comms is partway through updating, so check what each one holds at that point.',
+          },
+        ],
+        takeaway:
+          'In a cooperative round-robin, the gap between two turns of one task is the sum of the longest stretches of all the others. You meet a rate by shortening those stretches, and every yield you add is a new point to check for shared data.',
       },
 
       {
@@ -936,6 +1284,73 @@ Choosing the next task is then two steps: find the highest-numbered ready list t
 This is a constant-time operation. It doesn't depend on how many tasks exist.
 
 One convention to fix in your head now: in FreeRTOS a **larger number is a higher task priority**. 0 is the lowest and belongs to the idle task.`,
+      {
+        t: 'figure',
+        caption:
+          'An illustrative ready-list array with five priorities. The scheduler finds the highest list that is not empty and takes the next task in it, so the choice does not depend on how many tasks exist.',
+        svg: `<svg viewBox="0 0 700 280" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="rlArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <text x="20" y="28" fill="currentColor">ready lists, one per priority (highest at the top)</text>
+  <rect x="20" y="45" width="110" height="30" fill="var(--surface)" stroke="currentColor"/>
+  <text x="75" y="65" text-anchor="middle" fill="currentColor">priority 4</text>
+  <text x="150" y="65" fill="var(--muted)">(empty)</text>
+  <rect x="20" y="90" width="110" height="30" fill="var(--surface)" stroke="currentColor"/>
+  <text x="75" y="110" text-anchor="middle" fill="currentColor">priority 3</text>
+  <line x1="130" y1="105" x2="160" y2="105" stroke="currentColor" marker-end="url(#rlArr)"/>
+  <rect x="160" y="90" width="70" height="30" fill="var(--sig2)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="195" y="110" text-anchor="middle" fill="currentColor">A</text>
+  <line x1="230" y1="105" x2="260" y2="105" stroke="currentColor" marker-end="url(#rlArr)"/>
+  <rect x="260" y="90" width="70" height="30" fill="var(--sig2)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="295" y="110" text-anchor="middle" fill="currentColor">B</text>
+  <rect x="20" y="135" width="110" height="30" fill="var(--surface)" stroke="currentColor"/>
+  <text x="75" y="155" text-anchor="middle" fill="currentColor">priority 2</text>
+  <text x="150" y="155" fill="var(--muted)">(empty)</text>
+  <rect x="20" y="180" width="110" height="30" fill="var(--surface)" stroke="currentColor"/>
+  <text x="75" y="200" text-anchor="middle" fill="currentColor">priority 1</text>
+  <line x1="130" y1="195" x2="160" y2="195" stroke="currentColor" marker-end="url(#rlArr)"/>
+  <rect x="160" y="180" width="70" height="30" fill="var(--sig2)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="195" y="200" text-anchor="middle" fill="currentColor">C</text>
+  <rect x="20" y="225" width="110" height="30" fill="var(--surface)" stroke="currentColor"/>
+  <text x="75" y="245" text-anchor="middle" fill="currentColor">priority 0</text>
+  <line x1="130" y1="240" x2="160" y2="240" stroke="currentColor" marker-end="url(#rlArr)"/>
+  <rect x="160" y="225" width="70" height="30" fill="var(--sunk)" stroke="currentColor"/>
+  <text x="195" y="245" text-anchor="middle" fill="currentColor">idle</text>
+  <line x1="430" y1="105" x2="342" y2="105" stroke="var(--link)" stroke-width="2" marker-end="url(#rlArr)"/>
+  <text x="440" y="92" fill="currentColor">the highest non-empty list wins;</text>
+  <text x="440" y="110" fill="currentColor">take the next task in it</text>
+  <text x="440" y="128" fill="var(--muted)">(A, then B, then A again)</text>
+  <text x="440" y="236" fill="var(--muted)">idle runs only when every</text>
+  <text x="440" y="254" fill="var(--muted)">list above it is empty</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'With the ready lists in the figure, task D (priority 2) has been blocked on a queue, and an item now arrives in that queue. A and B are still ready at priority 3. What happens to D?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'It joins list 2 and waits for list 3 to empty.',
+                ok: true,
+                why: 'A task goes on the ready list for its own priority. The scheduler takes from the highest list that is not empty, so D runs only after A and B have both blocked or been suspended.',
+              },
+              {
+                t: 'It runs next, because it became ready most recently.',
+                why: "Recency plays no part in the choice. The scheduler looks at the highest non-empty list first, and D's list is below one that still holds tasks.",
+              },
+              {
+                t: 'It joins list 3 and takes turns with A and B under time slicing.',
+                why: 'Each task goes on the list for its own priority. Joining a higher list would give D a priority it was never assigned.',
+              },
+              {
+                t: "It stays on the queue's list until the next tick moves it to a ready list.",
+                why: 'An item arriving makes the waiting task ready at once, inside the send call. The tick is only what makes time pass.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## The tick: how the kernel knows time has passed
 
@@ -952,6 +1367,60 @@ Three consequences are worth memorising:
 - \`pdMS_TO_TICKS(ms)\` rounds *down*, so asking for 5 ms at a 100 Hz tick gives **0 ticks**.
 
 The tick isn't the only thing that causes scheduling, though. Any kernel call that makes a task ready (a queue send or a semaphore give, from a task or an ISR) triggers a scheduling decision immediately. The tick is only what makes *time* pass.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'With `configTICK_RATE_HZ` at 1000, a task calls `vTaskDelay(pdMS_TO_TICKS(3))` at a random moment between two ticks. How long is it blocked?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'Between 2 and 3 ms.',
+                ok: true,
+                why: 'At 1 kHz one tick is 1 ms, so the macro gives 3 ticks with nothing lost to rounding. A 3-tick delay ends at the third tick interrupt from the call, which is between 2 and 3 tick periods away.',
+              },
+              {
+                t: 'Exactly 3 ms.',
+                why: 'The kernel only counts tick interrupts. The call lands somewhere between two ticks, and the part of a tick already gone still counts as a whole one.',
+              },
+              {
+                t: 'Between 3 and 4 ms.',
+                why: 'That would be true if the count started at the next tick. It starts at the call, so the first of the three ticks arrives after less than one full period.',
+              },
+              {
+                t: 'Not at all: 3 ms rounds down to 0 ticks.',
+                why: 'Rounding down to 0 only happens when the request is shorter than one tick. Here a tick is 1 ms, so 3 ms converts exactly.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Choosing a timeout of at least 25 ms',
+        problem:
+          'A task waits for a sensor reply that can take up to 25 ms, and it must not give up early. Work out what `pdMS_TO_TICKS(25)` gives at 100 Hz (the ESP-IDF default) and at 1000 Hz, how long each wait really lasts, and how many ticks guarantee at least 25 ms.',
+        steps: [
+          {
+            ask: 'What does `pdMS_TO_TICKS(25)` give at each rate?',
+            md: 'At 100 Hz: 25 × 100 / 1000 = 2.5, rounded down to **2 ticks**. At 1000 Hz: 25 × 1000 / 1000 = **25 ticks**.',
+          },
+          {
+            ask: 'How long can each of those waits really be?',
+            md: 'An n-tick wait lasts between n − 1 and n tick periods. At 100 Hz (10 ms tick), 2 ticks last **10 to 20 ms**, so the task can give up well before a 25 ms reply. At 1000 Hz, 25 ticks last **24 to 25 ms**, which can still be up to 1 ms short.',
+          },
+          {
+            ask: 'How many ticks guarantee at least 25 ms at each rate?',
+            md: 'Use ⌈t ÷ tick period⌉ + 1. At 100 Hz: ⌈25 ÷ 10⌉ + 1 = 3 + 1 = **4 ticks**, which last 30 to 40 ms. At 1000 Hz: ⌈25 ÷ 1⌉ + 1 = **26 ticks**, which last 25 to 26 ms.',
+          },
+          {
+            ask: 'What should you do with the result?',
+            md: 'Write the timeout from the rule rather than from `pdMS_TO_TICKS` alone, note that it depends on the tick rate, and test the timeout path on purpose (with the sensor disconnected, for example) so you see what the task does when the reply never comes.',
+          },
+        ],
+        takeaway:
+          'For "at least t" you need ⌈t ÷ tick period⌉ + 1 ticks. At a 100 Hz tick the rounding of `pdMS_TO_TICKS` can cut a 25 ms timeout to as little as 10 ms, so check the conversion whenever a timeout matters.',
+      },
 
       `## The idle task
 
@@ -1005,6 +1474,60 @@ There are also \`…CreateStatic\` variants that take memory you provide, so a d
         title: 'ESP-IDF does not use heap_1…heap_5',
         md: `ESP-IDF sends FreeRTOS allocations to its own capability-based heap allocator (\`heap_caps_malloc\`), which manages several memory regions with different properties. The five schemes above are what you'll meet on most other FreeRTOS ports, including typical Cortex-M projects.`,
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A Cortex-M design creates its tasks at start-up, and also allocates and frees a message buffer of a different size for every network packet. All its RAM is one contiguous block. Which heap scheme fits?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '`heap_4`',
+                ok: true,
+                why: 'It allows freeing and merges adjacent free blocks, so buffers of varying size can come and go without the free space breaking into pieces too small to use.',
+              },
+              {
+                t: '`heap_1`',
+                why: 'It never frees anything, so a buffer allocated for every packet would use up the heap after enough packets.',
+              },
+              {
+                t: '`heap_2`',
+                why: 'It frees without merging neighbouring free blocks, which fragments the heap when block sizes vary, as they do here.',
+              },
+              {
+                t: '`heap_5`',
+                why: 'What it adds is spanning several separate RAM regions. With one contiguous block, that feature has nothing to do.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Does the task set fit in configTOTAL_HEAP_SIZE?',
+        problem:
+          'A 32-bit Cortex-M project (stack depth counted in 4-byte words) uses `heap_4` with `configTOTAL_HEAP_SIZE` set to 4096 bytes. It creates three tasks with stack depths of 128, 256 and 512 words and one queue of 10 items of 16 bytes. When the scheduler starts, the kernel creates the idle task with `configMINIMAL_STACK_SIZE` of 128 words, also from the heap. Ignoring TCBs, queue control structures and allocator overhead, does it fit?',
+        steps: [
+          {
+            ask: 'How many bytes do the three task stacks take?',
+            md: '(128 + 256 + 512) words × 4 bytes = 896 × 4 = **3584 bytes**.',
+          },
+          {
+            ask: 'What else comes out of the same heap?',
+            md: "The queue storage area is 10 × 16 = **160 bytes**, and the idle task's stack is 128 × 4 = **512 bytes**. The total is 3584 + 160 + 512 = **4256 bytes**.",
+          },
+          {
+            ask: 'Does it fit, and where does it fail?',
+            md: '4256 > 4096, so it does not, even before TCBs and overhead. The three tasks and the queue need 3744 bytes, which could still fit, so the shortfall can first show up when the scheduler tries to create the idle task, far from the line that used the memory.',
+          },
+          {
+            ask: 'What is the safe way to fix it?',
+            md: 'Raise `configTOTAL_HEAP_SIZE` with room for TCBs and overhead if the chip has the RAM, or shrink a stack only after measuring it with `uxTaskGetStackHighWaterMark`. Check the result of every create call at start-up, so a failed allocation stops with a clear message instead of a fault later.',
+          },
+        ],
+        takeaway:
+          'Add up every allocation that comes from the kernel heap, including the ones the kernel makes for you, and convert stack words to bytes on the way. Then leave a margin, because the objects themselves cost more than their stacks and storage.',
+      },
 
       `## Configuration: FreeRTOSConfig.h
 
@@ -1024,6 +1547,14 @@ Upstream FreeRTOS (the kernel as its own project publishes it, before any vendor
 | \`INCLUDE_xTaskDelayUntil\`, \`INCLUDE_uxTaskGetStackHighWaterMark\`, … | include optional API functions (older kernels spell the first one \`INCLUDE_vTaskDelayUntil\`) |
 
 On ESP-IDF you don't edit this header. The same settings are exposed through \`idf.py menuconfig\` under *Component config → FreeRTOS* (for example \`CONFIG_FREERTOS_HZ\`) and end up in \`sdkconfig\`.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Changing the tick rate on a working product',
+        md: `The tick rate setting (\`configTICK_RATE_HZ\`, or \`CONFIG_FREERTOS_HZ\` on ESP-IDF) changes the meaning of every delay and timeout in the firmware at once. Going from 1000 Hz to 100 Hz turns every \`pdMS_TO_TICKS\` value under 10 ms into 0 ticks, so a delay stops blocking and a timeout gives up at once. A task that relied on that delay to let lower-priority work run can start starving it, and on ESP-IDF that shows up as a task watchdog report.
+
+Before you change it, search the code for delays and timeouts shorter than one new tick. Make the change on a development unit, on its own, and retest every timing path before it goes near a fielded device.`,
+      },
 
       `## ESP-IDF FreeRTOS: the differences that bite
 
@@ -1111,6 +1642,17 @@ void app_main(void)
         ],
         reveal:
           'Always convert when you port: multiply upstream word counts by 4 for ESP-IDF. Then measure with `uxTaskGetStackHighWaterMark` rather than trusting either number. Logging through `printf`-style functions can need well over a kilobyte on its own.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Porting stack sizes without overflowing a stack',
+        md: `A stack that is too small doesn't fail politely. The task writes past the end of its stack into whatever RAM lies next to it, which can be another task's stack or a kernel structure, and the crash appears later somewhere else.
+
+- When you port, convert the units first (words × 4 for ESP-IDF), then start generous.
+- Turn on run-time stack checking while you develop (\`configCHECK_FOR_STACK_OVERFLOW\` upstream, or its menuconfig setting on ESP-IDF).
+- Run each task through its deepest path, including logging and error handling, and read \`uxTaskGetStackHighWaterMark\` before you trim anything.
+- Trim one task at a time and keep a margin above the high-water mark.`,
       },
 
       {
@@ -1359,6 +1901,34 @@ Every FreeRTOS task is in exactly one of these states:
       `A well-designed task spends almost all its life **Blocked**, and that's the point of an RTOS. A blocked task costs no CPU time at all. It's a TCB sitting on a list, and it's woken by exactly the event it cares about.
 
 Compare that with a task that polls (\`while (!flag) {}\`). It stays Ready/Running forever and steals time from everything at or below its priority.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Four tasks are each waiting for something. Which one is using CPU time while it waits?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'One spinning in `while (!flag) { }`',
+                ok: true,
+                why: 'A loop that tests a variable never enters the Blocked state. The task stays Ready or Running, and the scheduler keeps giving it the processor to run the same test again.',
+              },
+              {
+                t: 'One in `vTaskDelay(pdMS_TO_TICKS(100))`',
+                why: 'A delayed task sits on the delayed list until the tick count reaches its wake time. None of its code runs in between.',
+              },
+              {
+                t: 'One in `xSemaphoreTake(sem, portMAX_DELAY)`',
+                why: 'A task waiting on a kernel object is parked on a list, and the kernel makes it ready from inside the give call. It costs no CPU until then.',
+              },
+              {
+                t: 'One stopped with `vTaskSuspend()`',
+                why: 'A suspended task is parked until it is resumed, and the scheduler never picks it in the meantime.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## Priorities, time slicing and yielding
 
@@ -1378,12 +1948,102 @@ Notice what that leaves out. A yield never gives time to a lower-priority task. 
         caption:
           "Three tasks at one priority share the CPU a tick at a time. Raise the priority of one of them and you'll see the sharing stop.",
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Time slicing is on with a 10 ms tick. Tasks P, Q and R are all at priority 3, never block, and nothing higher is ready. P has just been switched out at a tick. How long until P runs again?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'About 20 ms',
+                ok: true,
+                why: 'Each tick hands the core to the next ready task at that priority. Q and R each get one 10 ms slice first, so P comes back two ticks later.',
+              },
+              {
+                t: 'About 10 ms',
+                why: 'One tick after P stops, only one of the other two has had its slice. Both get a turn before the rotation comes back.',
+              },
+              {
+                t: 'About 30 ms',
+                why: "That counts P's own slice too. The clock starts when P is switched out, so only the other two slices lie ahead.",
+              },
+              {
+                t: 'Never, since none of them blocks',
+                why: 'Equal-priority tasks share the core under time slicing even when none of them blocks. A task that never blocks shuts out lower priorities, not its equals.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## Starvation: when a Ready task never gets to run
 
 The rule "the highest-priority Ready task runs" has a hard edge. [[Starvation]] is when a Ready task never (or too rarely) gets the CPU because higher-priority work is always Ready.
 
 Fixed-priority scheduling makes no promise of fairness. If a priority-5 task never blocks, nothing at priorities 0 to 4 runs again, and that includes idle.`,
+      {
+        t: 'figure',
+        caption:
+          'An illustrative 16-tick schedule. H runs 1 tick in every 4 and M 2 ticks in every 8, then they block; L never blocks, so it takes every tick they leave and the idle task never runs.',
+        svg: `<svg viewBox="0 0 700 215" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="120" y="48" text-anchor="end" fill="currentColor">H (prio 3)</text>
+  <text x="120" y="88" text-anchor="end" fill="currentColor">M (prio 2)</text>
+  <text x="120" y="128" text-anchor="end" fill="currentColor">L (prio 1)</text>
+  <text x="120" y="168" text-anchor="end" fill="currentColor">idle (0)</text>
+  <rect x="130" y="30" width="544" height="26" fill="none" stroke="var(--line)"/>
+  <rect x="130" y="70" width="544" height="26" fill="none" stroke="var(--line)"/>
+  <rect x="130" y="110" width="544" height="26" fill="none" stroke="var(--line)"/>
+  <rect x="130" y="150" width="544" height="26" fill="none" stroke="var(--line)"/>
+  <rect x="130" y="30" width="32" height="26" fill="var(--sig1)" fill-opacity="0.7"/>
+  <rect x="266" y="30" width="32" height="26" fill="var(--sig1)" fill-opacity="0.7"/>
+  <rect x="402" y="30" width="32" height="26" fill="var(--sig1)" fill-opacity="0.7"/>
+  <rect x="538" y="30" width="32" height="26" fill="var(--sig1)" fill-opacity="0.7"/>
+  <rect x="164" y="70" width="32" height="26" fill="var(--sig2)" fill-opacity="0.7"/>
+  <rect x="198" y="70" width="32" height="26" fill="var(--sig2)" fill-opacity="0.7"/>
+  <rect x="436" y="70" width="32" height="26" fill="var(--sig2)" fill-opacity="0.7"/>
+  <rect x="470" y="70" width="32" height="26" fill="var(--sig2)" fill-opacity="0.7"/>
+  <rect x="232" y="110" width="32" height="26" fill="var(--sig3)" fill-opacity="0.7"/>
+  <rect x="300" y="110" width="32" height="26" fill="var(--sig3)" fill-opacity="0.7"/>
+  <rect x="334" y="110" width="32" height="26" fill="var(--sig3)" fill-opacity="0.7"/>
+  <rect x="368" y="110" width="32" height="26" fill="var(--sig3)" fill-opacity="0.7"/>
+  <rect x="504" y="110" width="32" height="26" fill="var(--sig3)" fill-opacity="0.7"/>
+  <rect x="572" y="110" width="32" height="26" fill="var(--sig3)" fill-opacity="0.7"/>
+  <rect x="606" y="110" width="32" height="26" fill="var(--sig3)" fill-opacity="0.7"/>
+  <rect x="640" y="110" width="32" height="26" fill="var(--sig3)" fill-opacity="0.7"/>
+  <text x="402" y="168" text-anchor="middle" fill="var(--muted)">never runs</text>
+  <text x="120" y="202" text-anchor="end" fill="var(--muted)">tick</text>
+  <text x="146" y="202" text-anchor="middle" fill="currentColor">0</text>
+  <text x="282" y="202" text-anchor="middle" fill="currentColor">4</text>
+  <text x="418" y="202" text-anchor="middle" fill="currentColor">8</text>
+  <text x="554" y="202" text-anchor="middle" fill="currentColor">12</text>
+  <text x="656" y="202" text-anchor="middle" fill="currentColor">15</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In the figure, H changes so that it runs 3 ticks and blocks for 1 in every 4. M still needs 2 ticks in every 8. How many ticks out of every 8 are left for L?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'None',
+                ok: true,
+                why: 'H now takes 6 of every 8 ticks and M takes the other 2. L stays Ready the whole time and never gets the core, and idle is still starved.',
+              },
+              {
+                t: 'Two',
+                why: "That subtracts only H's 6 ticks. M also sits above L, so its 2 ticks come out of the same 8.",
+              },
+              {
+                t: 'Four',
+                why: "That uses H's old share of 2 ticks in 8. Work out what H takes once it runs 3 ticks in every 4.",
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'widget',
         name: 'rtos-scheduler',
@@ -1493,6 +2153,32 @@ There's one more behaviour to know about. If one cycle overruns its period, the 
 
 Newer kernels provide \`xTaskDelayUntil\`, which returns whether the task really had to sleep. That gives you a cheap overrun detector.`,
       {
+        t: 'worked',
+        title: 'How far a 50 ms vTaskDelay loop drifts at a 10 ms tick',
+        problem:
+          'On ESP-IDF with the default 100 Hz tick, a task runs `take_sample()` (12 ms) and then `vTaskDelay(pdMS_TO_TICKS(50))` in a loop. The work starts exactly on a tick. The log assumes sample n was taken at n × 50 ms. Find the real period, then how much log time has passed when the wall clock says one hour.',
+        steps: [
+          {
+            ask: 'How many ticks is the delay?',
+            md: '50 × 100 / 1000 = **5 ticks** exactly, with nothing lost to rounding. One tick is 10 ms.',
+          },
+          {
+            ask: 'If the work starts at 0 ms, when does the task wake?',
+            md: 'The work ends at 12 ms, 2 ms after the tick at 10 ms. A 5-tick delay ends on the fifth tick interrupt after that: 20, 30, 40, 50, **60 ms**. The delay blocked 60 − 12 = 48 ms, and the next sample starts at 60 ms, on a tick again.',
+          },
+          {
+            ask: 'What is the real period, and how many samples fit in one hour?',
+            md: 'Every cycle repeats the same pattern, so the period is **60 ms**. One hour is 3 600 000 ms, which gives 3 600 000 ÷ 60 = **60 000** samples.',
+          },
+          {
+            ask: 'What time does the log show after one wall-clock hour?',
+            md: '60 000 × 50 ms = 3 000 000 ms = **50 minutes**, so the log loses 10 minutes every hour. With `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(50))` the wake-ups land at 50, 100, 150 ms and the log stays within a tick of the wall clock.',
+          },
+        ],
+        takeaway:
+          'With `vTaskDelay` the period is the work plus the delay, with the delay ending on a tick: here 12 + 48 = 60 ms. Tick rounding can hide part of the work (12 ms of work added 10 ms), but it never removes the drift.',
+      },
+      {
         t: 'callout',
         kind: 'mistake',
         title: 'Initialising the wake time inside the loop',
@@ -1507,6 +2193,32 @@ Newer kernels provide \`xTaskDelayUntil\`, which returns whether the task really
 In practice, give short-deadline, short-running tasks high priorities, and give long computations low ones. Keep the number of distinct levels small, and write down the reason for each.
 
 A later lesson shows that assigning priority by period (rate-monotonic) is provably the best fixed assignment for periodic tasks.`,
+      },
+      {
+        t: 'worked',
+        title: 'Checking a priority choice against the deadlines',
+        problem:
+          'Two tasks share one core under preemptive fixed priorities; ignore switch time. Button needs 0.5 ms of CPU, is released every 10 ms and must finish within 5 ms of release. Logger needs 30 ms of CPU, is released every 100 ms and must finish within 100 ms. Compare giving Logger the higher priority with giving Button the higher priority.',
+        steps: [
+          {
+            ask: 'If Logger is higher, how long can Button take to finish?',
+            md: 'If Button is released just as Logger starts, Logger runs all 30 ms first. Button then finishes at 30 + 0.5 = **30.5 ms**, six times its 5 ms deadline.',
+          },
+          {
+            ask: 'If Button is higher, what is its worst case?',
+            md: 'Nothing can delay it, so it finishes **0.5 ms** after every release.',
+          },
+          {
+            ask: "And Logger's worst case, now that Button preempts it?",
+            md: 'Put both releases at 0. Button takes 0.5 ms at each of its releases at 0, 10, 20 and 30 ms, and Logger gets the rest: 9.5 ms done by 10, 19 ms by 20, 28.5 ms by 30. Button runs 30 to 30.5, and Logger finishes its last 1.5 ms at **32 ms**, well inside 100 ms.',
+          },
+          {
+            ask: 'Which assignment do you choose?',
+            md: 'Button above Logger: both deadlines hold (0.5 ≤ 5 and 32 ≤ 100). In the other order Button misses its deadline, however important the logger feels.',
+          },
+        ],
+        takeaway:
+          "Check a priority choice by working out each task's worst case under it. Putting the shorter deadline on top cost Logger 2 ms here and saved Button a missed deadline.",
       },
 
       {
@@ -1563,6 +2275,14 @@ static void consumer_task(void *arg)      /* priority 5, pinned to core 0 */
         caption:
           "A watchdog must be fed before it expires. ESP-IDF's task watchdog applies the same idea to the idle tasks: if no feed arrives within the timeout, something has hogged the core.",
       },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Silencing the task watchdog',
+        md: `When the task watchdog fires, it's tempting to raise its timeout, turn it off, or feed it from the busy loop. On the bench the message goes away. On a device in the field you've removed the mechanism that brings a hung unit back without someone travelling to it.
+
+Fix the cause instead: make the waiting task block, as in the exercise above. Keep the watchdog enabled in every build that leaves your desk. If you change its settings while debugging, do it on a development unit and put them back before release.`,
+      },
 
       `## A harder case: what happens after an overrun
 
@@ -1577,6 +2297,14 @@ A task must send a heartbeat packet every 500 ms. The send normally takes 20 ms,
         ],
         solution:
           'The long send finishes 1.2 s after the cycle started. By then the next two wake targets (at +0.5 s and +1.0 s) are already in the past. So `vTaskDelayUntil` returns immediately twice, and the task sends **two heartbeats back to back** before it settles on the grid again at +1.5 s.\n\nFor a heartbeat that isn\'t what you want. A burst of catch-up packets is useless, and it loads a radio that was already busy.\n\nA better design detects the overrun and re-anchors. With `xTaskDelayUntil` you check the return value (`pdFALSE` means "did not sleep: we are late"), and on overrun you set `last_wake = xTaskGetTickCount()` so the schedule restarts from now.\n\nIn general, decide for every periodic task what should happen on overrun (catch up, skip, or raise an error) instead of inheriting the default.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Testing overrun behaviour before it drives hardware',
+        md: `If a periodic task drives an actuator (a valve, a motor, a relay), the catch-up burst after an overrun sends several commands back to back, closer together than the mechanism may be designed to take. Find out what your task does before that happens on a real machine.
+
+Force an overrun on purpose on a bench unit, for example with a temporary delay inside the work, and with the actuator disconnected or replaced by an LED or a logic analyser channel. Watch the next few cycles, choose catch up, skip or raise an error, and remove the test delay before you build for release.`,
       },
 
       {

@@ -1855,7 +1855,7 @@ So the choice of roles is an architectural decision as well as a wiring one.`,
               {
                 t: `4.5 ms`,
                 ok: true,
-                why: `An event that arrives just after a poll is seen by the next one, which finishes one interval plus one poll later. So the interval plus 0.5 ms must fit in 5 ms.`,
+                why: `An event that arrives right after a poll is seen by the next one, which finishes one interval plus one poll later. So the interval plus 0.5 ms must fit in 5 ms.`,
               },
               {
                 t: `5 ms`,
@@ -1880,7 +1880,7 @@ So the choice of roles is an architectural decision as well as a wiring one.`,
         steps: [
           {
             ask: `What is the worst-case latency for an event at A when both answer?`,
-            md: `A is polled once per 5 ms round. An event just after a poll of A is seen at the end of the next one: 5 ms + 0.4 ms = **5.4 ms**, inside 10 ms.`,
+            md: `A is polled once per 5 ms round. An event right after a poll of A is seen at the end of the next one: 5 ms + 0.4 ms = **5.4 ms**, inside 10 ms.`,
           },
           {
             ask: `How long does one round take when both answer?`,

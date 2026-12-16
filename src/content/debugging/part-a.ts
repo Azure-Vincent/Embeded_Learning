@@ -1081,6 +1081,57 @@ Take the decisions one at a time:
 
 Now suppose the firmware later raises the SPI clock to 20 MHz. This analyser can no longer capture it, because 4 × 20 MHz = 80 MS/s and it tops out at 24. You have two options: slow the bus down for debugging, which is a legitimate technique, or use a faster instrument.`,
       {
+        t: 'worked',
+        title: 'Settings for a 20-second boot log at 9600 baud',
+        problem: `A board you own prints its boot log at 9600 baud on one UART line, and the log lasts about 20 s. Your analyser streams to the PC. Choose a sample rate and a capture length so the decode is reliable and the capture stays a manageable size.`,
+        steps: [
+          {
+            ask: 'How long is one bit?',
+            md: `1 / 9600 ≈ 104.2 µs.`,
+          },
+          {
+            ask: 'What is the minimum sample rate, and what would you choose?',
+            md: `Four samples per bit is 4 × 9600 = 38.4 kS/s. The comfortable range is 8 to 10 samples per bit, so choose 100 kS/s: a sample every 10 µs, which is 104.2 / 10 ≈ 10.4 samples per bit.`,
+          },
+          {
+            ask: 'How many samples does the capture need?',
+            md: `20 s × 100 kS/s = 2,000,000 samples on one channel. Capture 30 s, which is 3,000,000 samples, so that the end of the log isn't cut off.`,
+          },
+          {
+            ask: `What would capturing at the analyser's top rate of 24 MS/s cost?`,
+            md: `30 s × 24 MS/s = 720,000,000 samples per channel, with no improvement in the decode. A rate above what the decode needs only uses up memory and USB bandwidth.`,
+          },
+          {
+            md: `Trigger on the first falling edge of the line, which is the first start bit, so the capture begins with the log instead of idle time.`,
+          },
+        ],
+        takeaway: `Start from the bit time, pick 8 to 10 samples per bit, then size the capture from that rate. The lowest rate that decodes reliably gives you the longest capture.`,
+      },
+      {
+        t: 'worked',
+        title: 'Planning a capture of two buses for a rare bad reading',
+        problem: `Back to the example at the start of the lesson: an MCU talks to a flash chip over SPI and to a sensor over I2C, and about one sensor reading in a few hundred is nonsense. In this example SPI runs at 4 MHz, I2C at 400 kHz, and the sensor is read every 10 ms. You need CS, SCLK, MOSI, MISO, SDA and SCL. Plan the sample rate and the capture.`,
+        steps: [
+          {
+            ask: 'Which bus sets the sample rate?',
+            md: `SPI needs at least 4 × 4 MHz = 16 MS/s. I2C needs at least 4 × 400 kHz = 1.6 MS/s. All channels share the analyser's one sample clock, so the faster bus decides: 16 MS/s.`,
+          },
+          {
+            ask: 'Can the analyser do that on six channels?',
+            md: `Check its documentation, because the maximum rate of a streaming analyser falls as you enable more channels. If it can't manage 16 MS/s on six, lower the SPI clock in a debug build: at 2 MHz the minimum drops to 8 MS/s.`,
+          },
+          {
+            ask: 'How much would a blind capture need?',
+            md: `A few hundred readings at one every 10 ms is several seconds. Five seconds at 16 MS/s is 5 × 16,000,000 = 80,000,000 samples per channel, and the bad reading may still fall outside it.`,
+          },
+          {
+            ask: 'How do you avoid capturing all of that?',
+            md: `Have the firmware raise a spare GPIO when it sees a nonsense value, add that pin as a seventh channel, and trigger on its rising edge. A 20 ms pre-trigger, two sensor reads, is 0.02 s × 16 MS/s = 320,000 samples, and it holds the transaction that went wrong.`,
+          },
+        ],
+        takeaway: `The fastest bus sets the rate for every channel, and the channel count can cap that rate. For a rare fault, let the firmware mark the moment and keep only the pre-trigger history around it.`,
+      },
+      {
         t: 'predict',
         q: 'A UART runs at 115200 baud. You capture it at 200 kS/s and attach a UART decoder set to 115200. What does the decoder show?',
         choices: [
@@ -1143,6 +1194,34 @@ Start from what the capture is. It reports only whether each line was above abou
 The analyser draws both as square edges, so it can't separate them. The next measurement is a scope on SDA and SCL with a ×10 probe, looking at rise time, exactly as in the previous lesson.
 
 If the edges are sharp and the levels are solid, go back to the logic explanation, and capture the transaction *before* each NACK to see what the sensor was asked to do.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In the NACK case, the scope shows SDA taking 1.2 µs to rise from 30 % to 70 % on that 100 kHz bus. What does that tell you?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'The edge is too slow for standard mode, so treat it as electrical',
+                ok: true,
+                why: `Standard mode allows 1000 ns, and 1.2 µs is over that. Bits read near the threshold can explain the NACKs, so fix the edges (stronger pull-ups, less capacitance) before you look at the firmware.`,
+              },
+              {
+                t: 'The edges are fine, because 1.2 µs is short next to the 10 µs clock',
+                why: `The clock period isn't the limit that applies. The specification sets a maximum rise time, and a slower edge leaves the line near the threshold for longer than the bus is designed to tolerate.`,
+              },
+              {
+                t: 'The capture was wrong, so recapture at a higher sample rate',
+                why: `The analyser already had 20 samples per clock. A higher rate still records one bit per sample and still can't show how slowly the line rises.`,
+              },
+              {
+                t: `The sensor is at fault, since slow edges can't cause NACKs`,
+                why: `A slow edge can make two inputs disagree about a bit. If the sensor reads an address bit wrongly, it doesn't recognise its address and leaves the byte unacknowledged.`,
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'refs',
         items: [

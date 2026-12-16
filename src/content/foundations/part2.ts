@@ -180,6 +180,67 @@ and eCTF sections.
 information, which is what the debugger and the disassembler read. The \`.bin\` is only the bytes that go into
 flash.`,
 
+    {
+      t: 'figure',
+      caption:
+        'The six stages from the table, in order. The middle row is what each stage produces; the bottom row is the failure you typically see there. The ELF is what you debug with, and the .bin is what reaches the chip.',
+      svg: `<svg viewBox="0 0 720 170" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<g text-anchor="middle" fill="var(--muted)" font-size="13">
+<text x="60" y="18">.c and headers</text>
+<text x="420" y="18">linker script, libraries</text>
+</g>
+<g stroke="var(--sig1)" stroke-width="2" fill="none">
+<path d="M60 24v22M420 24v22"/>
+<path d="M110 72h18M230 72h18M350 72h18M470 72h18M590 72h18"/>
+</g>
+<g fill="var(--sig1)">
+<path d="M60 50l-4-7h8zM420 50l-4-7h8z"/>
+<path d="M130 72l-7-4v8zM250 72l-7-4v8zM370 72l-7-4v8zM490 72l-7-4v8zM610 72l-7-4v8z"/>
+</g>
+<g fill="var(--surface)" stroke="var(--line)" stroke-width="1.5">
+<rect x="10" y="50" width="100" height="44" rx="6"/><rect x="130" y="50" width="100" height="44" rx="6"/><rect x="250" y="50" width="100" height="44" rx="6"/>
+<rect x="370" y="50" width="100" height="44" rx="6" stroke="var(--copper)"/><rect x="490" y="50" width="100" height="44" rx="6"/><rect x="610" y="50" width="100" height="44" rx="6"/>
+</g>
+<g text-anchor="middle">
+<text x="60" y="77">Preprocess</text><text x="180" y="77">Compile</text><text x="300" y="77">Assemble</text>
+<text x="420" y="77">Link</text><text x="540" y="77">Convert</text><text x="660" y="77">Flash</text>
+</g>
+<g text-anchor="middle" font-size="13">
+<text x="60" y="118">expanded .c</text><text x="180" y="118">assembly</text><text x="300" y="118">object .o</text>
+<text x="420" y="118">ELF</text><text x="540" y="118">.bin or .hex</text><text x="660" y="118">chip's flash</text>
+</g>
+<g text-anchor="middle" font-size="13" fill="var(--muted)">
+<text x="60" y="146">header not found</text><text x="180" y="146">syntax, types</text><text x="300" y="146">rare</text>
+<text x="420" y="146">undefined reference</text><text x="540" y="146">wrong format</text><text x="660" y="146">port, permission</text>
+</g>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `A build stops with \`fatal error: uart_cfg.h: No such file or directory\`. The file is in the project's \`include/\` directory. Which stage failed, and what is the fix?`,
+          kind: 'code',
+          choices: [
+            {
+              t: 'The linker: add uart_cfg.h to the list of files the linker is given.',
+              why: `The linker works on object files and libraries, never on headers. A missing definition at link time shows up as "undefined reference", which is a different message.`,
+            },
+            {
+              t: 'The preprocessor: add include/ to the include path (-Iinclude).',
+              ok: true,
+              why: `\`#include\` is resolved by the preprocessor, which searches only the directories it was given. The file exists, so the search path is what's missing.`,
+            },
+            {
+              t: 'The compiler: the header has a syntax error, so the compiler cannot read it at all.',
+              why: `A syntax error produces a message that points at a line inside the header. "No such file or directory" means the header was never found, so its contents were never read.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Cross-compilers
 
 The compile stage has to produce instructions for the target's CPU while running on yours. A compiler that does
@@ -207,6 +268,31 @@ documentation.
 Each compiler comes with the same family of helper tools, named with the same prefix:
 \`arm-none-eabi-objdump\` (disassemble), \`-size\` (how big each section is), \`-nm\` (list symbols) and \`-gdb\`
 (debugger). On Ubuntu the multi-architecture debugger is packaged as \`gdb-multiarch\`.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You ran \`idf.py set-target esp32c6\` and built. Which compiler should you find in the first entry of \`build/compile_commands.json\`?`,
+          kind: 'arch',
+          choices: [
+            {
+              t: 'xtensa-esp32-elf-gcc, the compiler ESP-IDF uses for its ESP32 chips.',
+              why: `That compiler is for the Xtensa-based chips. The ESP32 family mixes two CPU architectures, and the chip you named isn't one of the Xtensa ones.`,
+            },
+            {
+              t: 'riscv32-esp-elf-gcc',
+              ok: true,
+              why: `The ESP32-C6 has a RISC-V core, so ESP-IDF selects its RISC-V cross-compiler. If the file showed anything else, the target setting would be the first thing to check.`,
+            },
+            {
+              t: 'arm-none-eabi-gcc, because it is the common compiler for bare-metal 32-bit microcontrollers.',
+              why: `It is common for Arm Cortex-M targets, but it emits Arm instructions. A compiler has to match the CPU it targets, and no ESP32 chip in this table has an Arm core.`,
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'callout',
@@ -340,6 +426,31 @@ Real projects don't list headers by hand. They have the compiler generate header
 The header is a prerequisite of both objects, so both are now out of date. Once they're rebuilt, they're newer than \`blink_demo\`, so that gets relinked too. That makes three commands. This was checked on the host: \`touch blink_math.h && make\` runs exactly three commands.
 
 It's also why changing a widely included header in a large firmware project triggers a long rebuild.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Everything is built. You delete \`blink_math.o\` and nothing else, then run \`make\`. How many compiler commands run?`,
+          kind: 'code',
+          choices: [
+            {
+              t: 'None, because blink_demo still exists and is newer than every source file.',
+              why: `Make checks the program's prerequisites before the program itself. One of them is now missing, and a missing prerequisite always has to be remade.`,
+            },
+            {
+              t: 'One: blink_math.o is compiled, and blink_demo is left as it is.',
+              why: `Once the object is rebuilt it is newer than \`blink_demo\`, and the first rule says the program depends on it.`,
+            },
+            {
+              t: 'Two: blink_math.o, then the link.',
+              ok: true,
+              why: `The missing object is rebuilt from \`blink_math.c\`, which makes it newer than the program, so the program is relinked. \`main.o\` is untouched because none of its inputs changed.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## CMake: describe the project, generate the build
@@ -651,6 +762,49 @@ Here's why the board didn't change. The rule says an object depends only on its 
 The lasting fix is to give Make the header dependencies. Add \`-MMD -MP\` to \`CFLAGS\` so the compiler writes a \`.d\` file listing each object's headers, and add \`-include $(OBJS:.o=.d)\` to the Makefile.
 
 There's a general lesson here: when the device's behaviour contradicts the source, first prove the device is running the source you're looking at.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Letting the compiler list the headers',
+      problem: `Take the blink_demo Makefile from earlier and remove the hand-written \`blink_math.h\` from its pattern rule, so it looks like the teammate's rule above. Then add automatic header dependencies with \`-MMD -MP\` and an \`-include\` line, so that editing any header rebuilds exactly the objects that use it. The result is below. It was built and checked with GNU Make 4.3 and gcc on the host.`,
+      code: `CC      := gcc
+CFLAGS  := -Wall -Wextra -std=c11 -O1 -MMD -MP
+OBJS    := main.o blink_math.o
+
+blink_demo: $(OBJS)
+\t$(CC) $(CFLAGS) -o $@ $^
+
+%.o: %.c
+\t$(CC) $(CFLAGS) -c -o $@ $<
+
+-include $(OBJS:.o=.d)`,
+      lang: 'makefile',
+      steps: [
+        {
+          ask: 'What does -MMD add to each compile?',
+          md: `While compiling \`main.c\` into \`main.o\`, the compiler also writes \`main.d\`, a small Makefile fragment that lists every project header the file included:
+
+\`\`\`text
+main.o: main.c blink_math.h
+\`\`\`
+
+System headers such as \`stdio.h\` are left out (that is the difference between \`-MMD\` and \`-MD\`), because they don't change between your builds.`,
+        },
+        {
+          ask: 'What does -MP add, and what problem does it prevent?',
+          md: `It adds an empty rule for each header, \`blink_math.h:\`, to the \`.d\` file. Without it, if you later delete or rename a header, Make reads the old \`.d\` file, finds a prerequisite with no rule to make it, and stops with an error. With it, the missing header counts as a target with nothing to do, and the build carries on and recompiles.`,
+        },
+        {
+          ask: 'Why is the include written as -include, with a dash?',
+          md: `\`$(OBJS:.o=.d)\` turns the object list into \`main.d blink_math.d\`, and \`include\` reads those files as part of the Makefile. On the very first build they don't exist yet. The dash tells Make to skip missing files without an error. That's safe, because on a first build every object is compiled anyway.`,
+        },
+        {
+          ask: 'How do you prove it works?',
+          md: `Build once, then run \`touch blink_math.h && make\`. Both \`.d\` files name the header, so Make recompiles \`main.o\` and \`blink_math.o\` and relinks: three commands, the same result the hand-written rule gave. Then touch a \`.c\` file and check that only its own object is rebuilt.`,
+        },
+      ],
+      takeaway: `The compiler knows exactly which headers each file includes, so let it write the dependency list. Two flags and one line make a stale build like the teammate's 115200 baud surprise much less likely, and the touch test is how you confirm it before you trust a build you're about to flash.`,
     },
 
     `### Practise: a host-side test catches the fault before a board does

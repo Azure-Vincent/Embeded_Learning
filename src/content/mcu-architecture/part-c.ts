@@ -91,6 +91,97 @@ consequences, and each one is a bug you can write without the compiler or any bo
       },
 
       {
+        t: 'figure',
+        caption:
+          'Ownership over time in the vibration-sensor design at the end of this lesson: while DMA fills one 256-sample half, the CPU processes the other. Box widths for the processing are illustrative.',
+        svg: `<svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <g stroke="var(--muted)" stroke-dasharray="4 4" fill="none">
+    <path d="M235 34 V172 M350 34 V172 M465 34 V172 M580 34 V172"/>
+  </g>
+  <text x="235" y="26" text-anchor="middle" fill="var(--link)">half</text>
+  <text x="350" y="26" text-anchor="middle" fill="var(--link)">full</text>
+  <text x="465" y="26" text-anchor="middle" fill="var(--link)">half</text>
+  <text x="580" y="26" text-anchor="middle" fill="var(--link)">full</text>
+  <text x="10" y="71">DMA writes</text>
+  <text x="10" y="136">CPU reads</text>
+  <g fill="var(--surface)" stroke="var(--sig1)" stroke-width="1.5">
+    <rect x="120" y="50" width="115" height="32"/><rect x="235" y="50" width="115" height="32"/>
+    <rect x="350" y="50" width="115" height="32"/><rect x="465" y="50" width="115" height="32"/>
+  </g>
+  <text x="177" y="71" text-anchor="middle">half A</text>
+  <text x="292" y="71" text-anchor="middle">half B</text>
+  <text x="407" y="71" text-anchor="middle">half A</text>
+  <text x="522" y="71" text-anchor="middle">half B</text>
+  <g fill="var(--surface)" stroke="var(--sig2)" stroke-width="1.5">
+    <rect x="237" y="115" width="84" height="32"/><rect x="352" y="115" width="84" height="32"/>
+    <rect x="467" y="115" width="84" height="32"/>
+  </g>
+  <text x="279" y="136" text-anchor="middle">process A</text>
+  <text x="394" y="136" text-anchor="middle">process B</text>
+  <text x="509" y="136" text-anchor="middle">process A</text>
+  <path d="M120 180 H580" stroke="currentColor" fill="none"/>
+  <text x="120" y="200" text-anchor="middle">0</text>
+  <text x="235" y="200" text-anchor="middle">2.56 ms</text>
+  <text x="350" y="200" text-anchor="middle">5.12 ms</text>
+  <text x="465" y="200" text-anchor="middle">7.68 ms</text>
+  <text x="580" y="200" text-anchor="middle">10.24 ms</text>
+  <text x="320" y="228" text-anchor="middle" fill="var(--muted)">Each half must be processed before DMA comes back to it.</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A UART receive channel runs in circular mode over a 64-byte buffer, starting at `buf[0]`. The idle-line interrupt fires before the half-way mark, and the remaining count reads 40. How many bytes have arrived?',
+            kind: 'code',
+            choices: [
+              {
+                t: '24',
+                ok: true,
+                why: 'The controller counts down from 64, so the bytes written are 64 minus what remains: 64 − 40 = 24, sitting in buf[0] to buf[23].',
+              },
+              {
+                t: '40',
+                why: 'That number is what the controller still has left to write, so it counts the empty slots, not the bytes received.',
+              },
+              {
+                t: '64',
+                why: 'The whole buffer is only full once the count reaches zero, and the full interrupt would have fired first.',
+              },
+              {
+                t: '104',
+                why: 'Adding the two numbers mixes the buffer size with the slots still to fill. The count only ever goes down from the buffer length.',
+              },
+            ],
+          },
+          {
+            q: 'A one-shot DMA receive is configured with a count of 128 into `static uint8_t rx[100];`. A sender transmits 128 bytes. What happens?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'The last 28 bytes land in whatever follows rx in RAM',
+                ok: true,
+                why: 'DMA writes exactly count items. The 28 extra bytes go past the end of the array and overwrite its neighbours, which is the overflow the lesson says no bounds check sees.',
+              },
+              {
+                t: 'The controller stops at 100 bytes, the size of the array',
+                why: 'The controller has no idea how large the array is. It only knows the count it was given, and it writes exactly that many items.',
+              },
+              {
+                t: 'The core faults on the first write past the array',
+                why: 'With no memory protection configured, a store just past an array is an ordinary store to valid RAM, so nothing traps it.',
+              },
+              {
+                t: 'The compiler warns that 128 does not fit in 100',
+                why: 'The count is a value written into a peripheral register at run time. The compiler cannot connect it to the array it describes.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'callout',
         kind: 'decision',
         title: 'Polling, interrupt per item, or DMA?',
@@ -101,6 +192,37 @@ consequences, and each one is a bug you can write without the compiler or any bo
 - **DMA**: for steady streams faster than that, or any stream where a single missed deadline corrupts the data (audio, ADC sampling, high-speed serial, driving LED strips).
 
 DMA is the hardest of the three to debug. Do not reach for it until the arithmetic says the interrupt version cannot work.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Sizing a circular DMA buffer for a 921,600 baud UART',
+        problem:
+          'The UART from the start of this lesson receives a continuous stream at 921,600 baud with 8 data bits, no parity and one stop bit, so each byte takes 10 bit times on the wire. DMA receives into a circular buffer with half and full interrupts. Your main loop can be held up for at most 5 ms before it gets to a half that is ready. How large must the buffer be, and how many interrupts per second does the CPU then take?',
+        steps: [
+          {
+            ask: 'How many bytes per second arrive?',
+            md: 'Each byte costs 10 bit times (start bit, 8 data bits, stop bit). 921,600 / 10 = **92,160 bytes per second**.',
+          },
+          {
+            ask: 'How many bytes arrive during the worst 5 ms delay?',
+            md: "92,160 B/s × 0.005 s = **460.8 bytes**. While the CPU is late, the hardware keeps filling the other half. If that half is smaller than this, the hardware wraps onto data the CPU hasn't read yet.",
+          },
+          {
+            ask: 'Which half size do you choose, and how long does each half give the CPU?',
+            md: 'Round up with some margin: **512 bytes per half, a 1024-byte buffer**. Filling one half takes 512 / 92,160 = **5.56 ms**, and that is the deadline for processing the other half. It beats the 5 ms worst case by about 0.56 ms.',
+          },
+          {
+            ask: 'How many interrupts per second does the CPU take now?',
+            md: 'One per half: 92,160 / 512 = **180 interrupts per second**, against 92,160 with one interrupt per byte.',
+          },
+          {
+            ask: 'What about a message that ends part-way through a half?',
+            md: 'Enable the idle-line interrupt as well, and work out how many bytes arrived from the remaining count, as in the circular-buffer diagram above.',
+          },
+        ],
+        takeaway:
+          'Size each half from the longest time the CPU can be late, not from the average. Then check the margin: here 5.56 ms of fill time covers a 5 ms worst case. If the worst case grows, the buffer has to grow with it.',
       },
 
       `## The SAR ADC as a peripheral
@@ -132,6 +254,35 @@ The table below follows one conversion through step 3.`,
    2     1100       0.7500 Vref   no              0
    3     1010       0.6250 Vref   yes             1
    4     1011       0.6875 Vref   yes             1`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Run the same 4-bit search for an input at 0.30 × Vref. Which code does it end on?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '0100',
+                ok: true,
+                why: 'Step 1 tries 0.5 (input below, bit 0), step 2 tries 0.25 (above, keep 1), step 3 tries 0.375 (below, 0), step 4 tries 0.3125 (below, 0). The result 0100 is 4/16 = 0.25 × Vref, the largest code not above the input.',
+              },
+              {
+                t: '0101',
+                why: 'That code stands for 0.3125 × Vref, which is above the input. The last comparison rejects it, so its bit is dropped.',
+              },
+              {
+                t: '0011',
+                why: 'Setting the two low bits assumes the search builds up from the bottom. A SAR decides the top bit first, and 0.30 is above a quarter, so the second bit is kept.',
+              },
+              {
+                t: '1100',
+                why: 'The first trial is half scale, and the input is below it, so the top bit is cleared on step 1 and stays cleared.',
+              },
+            ],
+          },
+        ],
       },
 
       `### Sample time

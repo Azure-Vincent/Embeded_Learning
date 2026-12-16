@@ -2317,6 +2317,32 @@ int main(void)
       ],
       explain: `The function returns an address inside the caller's buffer, and the caller turns it back into an offset by pointer subtraction. The third call proves the bound is honoured: the value is physically present at index 5, but the caller said only 5 bytes are valid. A receive routine that searched past the valid length would be parsing stale data from an earlier frame.`,
     }),
+    {
+      t: 'worked',
+      title: 'Is there room for the payload?',
+      problem:
+        'A receive routine holds `len = 10` valid bytes in `rx`, which for this example starts at `0x2000_0400`. A marker byte was found at offset 7, so `p = rx + 7`. The protocol says 4 payload bytes follow the marker. Using only pointer arithmetic, decide whether the routine may read them. Then repeat for a marker at offset 3.',
+      steps: [
+        {
+          ask: 'Which address is the first one the routine must not read?',
+          md: '`end = rx + len` = `0x2000_0400` + 10 = `0x2000_040A`. Every valid byte lies below it.',
+        },
+        {
+          ask: 'Where does the payload start, and how many valid bytes are left from there?',
+          md: 'It starts at `p + 1` = `0x2000_0408`. `end - (p + 1)` counts the elements between the two pointers: `0x40A` − `0x408` = 2 bytes.',
+        },
+        {
+          ask: 'May the routine read the 4 payload bytes?',
+          md: 'No. 2 is less than 4, so a 4-byte read would take 2 bytes from beyond the valid data, left over from an earlier frame or belonging to something else. The routine should wait for more data or drop the frame.',
+        },
+        {
+          ask: 'What changes with the marker at offset 3?',
+          md: '`p + 1` = `0x2000_0404`, and `end - (p + 1)` = 6. That is at least 4, so the payload is bytes 4 to 7, all inside the 10 valid bytes.',
+        },
+      ],
+      takeaway:
+        'Compute `end` once, then compare the space left, `end - start`, with what you need before you read. That subtraction uses only addresses you already trust, so no received value can push the check out of range.',
+    },
     insertLab,
     {
       t: 'exercise',
@@ -2349,6 +2375,60 @@ while \`fb[0] + 1\` advances by one byte. It's the same rule both times, and onl
 The rule also explains a real hazard. Suppose you cast \`uint8_t *rx\` to \`uint32_t *\` to "read a word at offset 1".
 That changes the step size, and it also creates a pointer that may not be suitably aligned for a 4-byte load. Whether
 that works depends on the CPU. The alignment lesson shows you what happens and what to write instead.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`uint8_t *rx` holds `0x2000_0001`. What address does `(uint32_t *)rx + 1` hold?',
+          kind: 'code',
+          choices: [
+            {
+              t: '0x2000_0005',
+              ok: true,
+              why: 'The cast binds tighter than `+`, so the addition is done on a `uint32_t *` and moves 4 bytes. The result is also misaligned for a 4-byte load, which is the hazard the alignment lesson takes up.',
+            },
+            {
+              t: '0x2000_0002',
+              why: 'That is `rx + 1` with no cast. Here the pointer already has the new type when 1 is added.',
+            },
+            {
+              t: '0x2000_0004',
+              why: 'Pointer arithmetic does not round to a multiple of the element size. It adds exactly one element, 4 bytes, to the address it starts from.',
+            },
+            {
+              t: '0x2000_0008',
+              why: 'That adds two 4-byte steps. Only one element is added here.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Finding a pixel, and refusing one that is off-screen',
+      problem:
+        'A display driver keeps `uint8_t fb[64][128]` (64 rows of 128 bytes), and for this example the linker placed it at `0x2000_1000`. A drawing routine receives a row `r` and a column `c` from the text layout code. Work out the address of `fb[3][10]`, then decide what `set_pixel` must check before it writes.',
+      steps: [
+        {
+          ask: 'How far does one step of `fb` move, and how far does one step of `fb[0]` move?',
+          md: '`fb` decays to a pointer to a whole row of 128 bytes, so `fb + 1` is `0x2000_1080`. `fb[0]` decays to a pointer to `uint8_t`, so `fb[0] + 1` is `0x2000_1001`.',
+        },
+        {
+          ask: 'What is the address of `fb[3][10]`?',
+          md: 'Three whole rows, then ten bytes: 3 × 128 + 10 = 394 bytes, which is `0x18A`. The address is `0x2000_1000` + `0x18A` = `0x2000_118A`.',
+        },
+        {
+          ask: 'Where does the buffer end?',
+          md: '64 × 128 = 8192 bytes, which is `0x2000`. The last valid byte, `fb[63][127]`, is at `0x2000_2FFF`, and `0x2000_3000` is one past the end.',
+        },
+        {
+          ask: 'A layout bug asks for row 64, column 0. Where would `fb[64][0] = 1` write, and what check stops it?',
+          md: 'It computes 64 × 128 = 8192 bytes past the start, `0x2000_3000`, outside the array, so it would overwrite whatever the linker placed next. With `r` and `c` held as `size_t`, the test `if (r >= 64 || c >= 128) return;` before the write rejects every out-of-range pixel, including a negative value that was converted to a huge unsigned one.',
+        },
+      ],
+      takeaway:
+        'In a 2-D array each index is scaled by the size of what it selects: a row for the first index, a byte here for the second. Check each index against its own dimension before writing, because a stray pixel write corrupts memory without any error.',
+    },
     {
       t: 'refs',
       items: [

@@ -3035,6 +3035,31 @@ Two practical points. A divider permanently connected across a battery draws cur
     },
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'To get finer resolution on the same battery divider, someone switches the channel and its calibration to 6 dB. What happens when the cell is fully charged at 4.2 V?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Readings near full charge clip',
+              ok: true,
+              why: `The pin sees 2.1 V, but 6 dB is specified only up to 1750 mV. Above that the reading flattens, so a full cell and a nearly full one look alike.`,
+            },
+            {
+              t: 'It reads correctly, only with finer steps',
+              why: `Finer steps come with a narrower range. Check where 4.2 V puts the pin against the top of the 6 dB range.`,
+            },
+            {
+              t: 'Calibration rescales it back into range',
+              why: `Calibration corrects the reference error and the curve within the specified range. It can't recover a voltage the converter never resolved.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'exercise',
       prompt: `**Find the bug.** This fragment replaces the set-up in the worked example. It builds and runs with no error, yet 2.00 V at the pin is logged as roughly 0.6 V. One line is wrong. Which configuration field is it, and in which structure?`,
       code: R`const adc_oneshot_chan_cfg_t chan_cfg = {

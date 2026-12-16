@@ -2,6 +2,131 @@
 import { figTwoLoop, figWaveforms, figFlyback, figReverseProtect, figLowSide, figNpn } from './figures.ts';
 import type { Lesson } from '../../core/types.ts';
 
+/* ---------- figures added for quick checks and worked examples ---------- */
+
+const figMeters = `<svg viewBox="0 0 640 255" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="An ammeter in series with a resistor and a voltmeter connected across the resistor">
+<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M80 112V60H222M258 60H540V112M540 148V200H80V148"/>
+<path d="M420 60V100l-7 5l14 10l-14 10l14 10l-14 10l14 10l-7 5V200"/>
+<circle cx="80" cy="130" r="18" fill="var(--surface)"/>
+<circle cx="240" cy="60" r="18" fill="var(--surface)" stroke="var(--sig1)"/>
+<circle cx="540" cy="130" r="18" fill="var(--surface)" stroke="var(--sig2)"/>
+</g>
+<circle cx="420" cy="60" r="3.5" fill="currentColor"/><circle cx="420" cy="200" r="3.5" fill="currentColor"/>
+<text x="80" y="127" text-anchor="middle" fill="currentColor">+</text>
+<text x="80" y="144" text-anchor="middle" fill="currentColor">−</text>
+<text x="54" y="135" text-anchor="end" fill="currentColor">3.3 V</text>
+<text x="240" y="65" text-anchor="middle" font-weight="600" fill="var(--sig1)">A</text>
+<text x="540" y="135" text-anchor="middle" font-weight="600" fill="var(--sig2)">V</text>
+<text x="404" y="135" text-anchor="end" fill="currentColor">R</text>
+<text x="240" y="100" text-anchor="middle" fill="var(--sig1)">ammeter in series:</text>
+<text x="240" y="120" text-anchor="middle" fill="currentColor">the current flows through it</text>
+<text x="630" y="225" text-anchor="end" fill="var(--sig2)">voltmeter in parallel:</text>
+<text x="630" y="244" text-anchor="end" fill="currentColor">reads the voltage across R</text>
+</svg>`;
+
+const figLoadedDivider = `<svg viewBox="0 0 680 264" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="A 10 kilohm over 10 kilohm divider gives 1.65 V unloaded and 1.10 V with a 10 kilohm load">
+<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M98 40h24M110 40V60l-7 5l14 10l-14 10l14 10l-14 10l14 10l-7 5V150l-7 5l14 10l-14 10l14 10l-14 10l14 10l-7 5V218M98 218h24M103 223h14M108 228h4M110 135H240"/>
+<path d="M438 40h24M450 40V60l-7 5l14 10l-14 10l14 10l-14 10l14 10l-7 5V150l-7 5l14 10l-14 10l14 10l-14 10l14 10l-7 5V218M438 218h24M443 223h14M448 228h4M450 135H600"/>
+<path stroke="var(--sig3)" d="M560 135V150l-7 5l14 10l-14 10l14 10l-14 10l14 10l-7 5V218M548 218h24M553 223h14M558 228h4"/>
+</g>
+<circle cx="110" cy="135" r="3.5" fill="currentColor"/><circle cx="450" cy="135" r="3.5" fill="currentColor"/><circle cx="560" cy="135" r="3.5" fill="currentColor"/>
+<text x="110" y="30" text-anchor="middle" fill="currentColor">3.3 V</text>
+<text x="450" y="30" text-anchor="middle" fill="currentColor">3.3 V</text>
+<text x="98" y="95" text-anchor="end" fill="currentColor">R1 10 kΩ</text>
+<text x="98" y="185" text-anchor="end" fill="currentColor">R2 10 kΩ</text>
+<text x="438" y="95" text-anchor="end" fill="currentColor">R1 10 kΩ</text>
+<text x="438" y="185" text-anchor="end" fill="currentColor">R2 10 kΩ</text>
+<text x="240" y="127" text-anchor="end" font-weight="600" fill="var(--sig1)">Vout = 1.65 V</text>
+<text x="600" y="127" text-anchor="end" font-weight="600" fill="var(--sig1)">Vout = 1.10 V</text>
+<text x="574" y="185" fill="var(--sig3)">load 10 kΩ</text>
+<text x="110" y="254" text-anchor="middle" fill="var(--muted)">No load</text>
+<text x="490" y="254" text-anchor="middle" fill="var(--muted)">With the load: R2 ∥ load = 5 kΩ</text>
+</svg>`;
+
+const figRipple = `<svg viewBox="0 0 660 275" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Rectifier output with 12 V peaks, about 1 V of ripple and a 7 V regulator minimum line">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="var(--line)" stroke-dasharray="4 5" d="M60 70H640M60 95H640"/>
+<path stroke="var(--warn)" stroke-width="2" stroke-dasharray="7 5" d="M60 195H640"/>
+<path stroke="currentColor" stroke-width="2" d="M60 50V220H640M80 232v12M220 232v12M80 238H220"/>
+<path stroke="var(--sig2)" stroke-width="2.5" d="M80 70L206 95L220 70L346 95L360 70L486 95L500 70L626 95L640 70"/>
+<path stroke="currentColor" stroke-width="2" d="M300 99V191M295 106l5 -7l5 7M295 184l5 7l5 -7"/>
+</g>
+<text x="54" y="75" text-anchor="end" fill="currentColor">12 V</text>
+<text x="54" y="100" text-anchor="end" fill="currentColor">11 V</text>
+<text x="54" y="200" text-anchor="end" fill="currentColor">7 V</text>
+<text x="54" y="225" text-anchor="end" fill="var(--muted)">6 V</text>
+<text x="283" y="60" text-anchor="middle" fill="var(--sig2)">ΔV ≈ 1 V</text>
+<text x="312" y="150" fill="currentColor">about 4 V of margin</text>
+<text x="630" y="186" text-anchor="end" fill="var(--warn)">regulator minimum input, 7 V</text>
+<text x="150" y="263" text-anchor="middle" fill="currentColor">10 ms between peaks</text>
+<text x="640" y="263" text-anchor="end" fill="var(--muted)">time →</text>
+</svg>`;
+
+const figRcCurve = `<svg viewBox="0 0 640 285" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Exponential charging curve of an RC circuit with the 50, 63, 86, 95 and 99 percent points marked">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="var(--line)" stroke-dasharray="4 5" d="M70 50H600"/>
+<path stroke="currentColor" stroke-width="2" d="M70 40V230H610M170 230v6M270 230v6M370 230v6M470 230v6M570 230v6"/>
+<path stroke="var(--sig1)" stroke-width="2.5" d="M70 230L80 212.9L90 197.4L100 183.3L110 170.7L120 159.2L130 148.8L140 139.4L150 130.9L160 123.2L170 116.2L180 109.9L190 104.2L200 99.1L210 94.4L220 90.2L230 86.3L240 82.9L250 79.8L260 76.9L270 74.4L280 72L290 69.9L300 68L310 66.3L320 64.8L330 63.4L340 62.1L350 60.9L360 59.9L370 59L380 58.1L390 57.3L400 56.6L410 56L420 55.4L430 54.9L440 54.5L450 54L460 53.6L470 53.3L480 53L490 52.7L500 52.4L510 52.2L520 52L530 51.8L540 51.6L550 51.5L560 51.3L570 51.2"/>
+</g>
+<circle cx="139" cy="140" r="4" fill="var(--sig1)"/><circle cx="170" cy="116.2" r="4" fill="var(--sig1)"/><circle cx="270" cy="74.4" r="4" fill="var(--sig1)"/><circle cx="370" cy="59" r="4" fill="var(--sig1)"/><circle cx="570" cy="51.2" r="4" fill="var(--sig1)"/>
+<text x="70" y="28" text-anchor="middle" fill="currentColor">Vc</text>
+<text x="64" y="55" text-anchor="end" fill="var(--muted)">100 %</text>
+<text x="64" y="234" text-anchor="end" fill="var(--muted)">0</text>
+<text x="147" y="158" fill="currentColor">50 % at 0.69 τ</text>
+<text x="178" y="131" fill="currentColor">63 % at 1 τ</text>
+<text x="278" y="91" fill="currentColor">86 % at 2 τ</text>
+<text x="378" y="77" fill="currentColor">95 % at 3 τ</text>
+<text x="562" y="74" text-anchor="end" fill="currentColor">99 % at 5 τ</text>
+<text x="170" y="252" text-anchor="middle" fill="currentColor">τ</text>
+<text x="270" y="252" text-anchor="middle" fill="currentColor">2τ</text>
+<text x="370" y="252" text-anchor="middle" fill="currentColor">3τ</text>
+<text x="470" y="252" text-anchor="middle" fill="currentColor">4τ</text>
+<text x="570" y="252" text-anchor="middle" fill="currentColor">5τ</text>
+<text x="610" y="275" text-anchor="end" fill="var(--muted)">time →</text>
+</svg>`;
+
+const figLedCurve = `<svg viewBox="0 0 640 275" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Current against voltage: a straight line for a resistor and a sharp knee for an LED">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="var(--line)" stroke-dasharray="4 4" d="M346 186.5H384M364 112.8H384M346 186.5V231M364 112.8V231"/>
+<path stroke="currentColor" stroke-width="2" d="M70 30V220H610M346 231v10M364 231v10M346 236H364M379 186.5h10M379 112.8h10M384 186.5V112.8"/>
+<path stroke="var(--sig2)" stroke-width="2.5" d="M70 220L600 60"/>
+<path stroke="var(--sig1)" stroke-width="2.5" d="M70 220H298L304 219.4L310 218.3L316 216.6L322 214.1L328 210.5L334 205.3L340 197.6L346 186.5L352 170.4L358 147L364 112.8L370 63.1L372 40"/>
+</g>
+<text x="78" y="40" fill="currentColor">current</text>
+<text x="600" y="94" text-anchor="end" fill="var(--sig2)">resistor</text>
+<text x="380" y="48" fill="var(--sig1)">LED</text>
+<text x="394" y="156" fill="currentColor">large change in I</text>
+<text x="355" y="259" text-anchor="middle" fill="currentColor">small change in V</text>
+<text x="610" y="259" text-anchor="end" fill="var(--muted)">voltage across the part →</text>
+</svg>`;
+
+const figGateTiming = `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Timeline of reset, boot and firmware, showing the GPIO undriven and the MOSFET gate floating unless a pull-down holds it low">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="var(--line)" stroke-dasharray="4 5" d="M300 25V235M450 25V235M560 25V235"/>
+<rect x="150" y="32" width="150" height="28" rx="4" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+<rect x="300" y="32" width="150" height="28" rx="4" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+<rect x="450" y="32" width="240" height="28" rx="4" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+<path stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 5" d="M150 100H450"/>
+<path stroke="var(--sig1)" stroke-width="2.5" d="M450 112H560V88H690"/>
+<rect x="150" y="141" width="300" height="26" fill="var(--warn)" fill-opacity="0.15" stroke="var(--warn)" stroke-dasharray="5 4"/>
+<path stroke="var(--sig2)" stroke-width="2.5" d="M450 167H560V143H690"/>
+<path stroke="var(--ok)" stroke-width="2.5" d="M150 222H560V198H690"/>
+</g>
+<text x="140" y="51" text-anchor="end" fill="currentColor">MCU</text>
+<text x="140" y="105" text-anchor="end" fill="currentColor">GPIO pin</text>
+<text x="140" y="160" text-anchor="end" fill="currentColor">Gate, no Rpd</text>
+<text x="140" y="215" text-anchor="end" fill="currentColor">Gate, with Rpd</text>
+<text x="225" y="51" text-anchor="middle" fill="currentColor">reset</text>
+<text x="375" y="51" text-anchor="middle" fill="currentColor">boot</text>
+<text x="570" y="51" text-anchor="middle" fill="currentColor">firmware runs</text>
+<text x="300" y="91" text-anchor="middle" fill="var(--muted)">high-impedance</text>
+<text x="300" y="159" text-anchor="middle" fill="currentColor">floating: may sit half-on</text>
+<text x="300" y="214" text-anchor="middle" fill="var(--ok)">held low by Rpd</text>
+<text x="690" y="258" text-anchor="end" fill="var(--muted)">time →</text>
+</svg>`;
+
 export default [
   /* ------------------------------------------------------------------ 1 */
   {
@@ -47,9 +172,44 @@ export default [
       use it only to remember that voltage is *across* and current is *through*.`,
 
       {
+        t: 'figure',
+        caption: `The same two words in wiring: an ammeter goes in the current path, so the current flows through it, and a voltmeter connects across a part, between two points.`,
+        svg: figMeters,
+      },
+
+      {
         t: 'callout',
         kind: 'why',
         md: `One convention to settle before we go on: which way does current flow? **Conventional current** flows from the more positive point to the more negative one. Electrons are negative, so they physically drift the other way. Every schematic, datasheet and formula uses conventional current, so this course does too. The choice makes no difference to any calculation.`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'With the black probe on ground, a pin reads 3.3 V. You move the black probe to the 5 V rail and leave the red probe on the pin. What does the meter show now?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '−1.7 V',
+                ok: true,
+                why: `The meter reports the red probe relative to the black one. The pin sits 1.7 V below the 5 V rail, so the reading is 1.7 V and negative.`,
+              },
+              {
+                t: '3.3 V, unchanged',
+                why: `A voltage is always between two points. Moving the black probe changes the second point, so the number changes even though the pin itself did not.`,
+              },
+              {
+                t: '+8.3 V',
+                why: `Adding the two figures would mean the pin sits above the rail. The pin is lower than the rail, so the difference has the opposite sign and a smaller size.`,
+              },
+              {
+                t: '0 V, no current flows',
+                why: `A voltmeter is designed to draw almost no current. It still reports the energy difference per charge between its two probes.`,
+              },
+            ],
+          },
+        ],
       },
 
       `## Ohm's law: the link between voltage, current and resistance
@@ -89,6 +249,12 @@ export default [
         overheats.
       - Wires, connectors, breadboard contacts and USB cables all have a small resistance of their own. At milliamps
         you can't see its effect. At an amp you can.`,
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        md: `**Work out the current before you connect anything.** A GPIO has no fuse, and an overload doesn't announce itself: the output transistors degrade while the circuit may still appear to work. Before you connect a resistor, LED or load to a pin or a supply, do the I = V / R sum, compare the result with the pin limits in the datasheet's absolute maximum ratings and DC characteristics, and check the resistor's power against half its rating. When you measure, leave the meter on a voltage range unless you mean to measure current. On its current range a meter is close to a short circuit, so touching its probes across a pin or a supply drives a large current through the meter and through whatever feeds it.`,
+      },
 
       `## Worked example: the same rail with two different resistors
 

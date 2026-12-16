@@ -2687,6 +2687,35 @@ export default [
           'A linear regulator with its input and output capacitors, and a decoupling capacitor at the load. The regulator datasheet specifies the capacitor values and types it needs to remain stable.',
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An LDO produces 1.8 V from a 5 V input for a 200 mA load. How much power does the LDO itself turn into heat?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '0.36 W',
+                why: `That is 1.8 V × 0.2 A, the useful power delivered to the load. The regulator's own loss comes from the voltage across it.`,
+              },
+              {
+                t: '1.0 W',
+                why: `That is 5 V × 0.2 A, the total power drawn from the input. Part of it reaches the load, so not all of it is heat in the regulator.`,
+              },
+              {
+                t: '0.64 W',
+                ok: true,
+                why: `The regulator has 5 − 1.8 = 3.2 V across it and carries the full 0.2 A, so it dissipates 3.2 × 0.2 = 0.64 W.`,
+              },
+              {
+                t: '0.32 W',
+                why: `This halves the current for no reason. All of the load current flows through the series transistor.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## Worked example: the heat in an LDO
 
       Let's see how much heat a linear regulator makes in an ordinary job. A 3.3 V LDO is fed from USB at 5 V and
@@ -2706,6 +2735,31 @@ export default [
 
       Now feed the same regulator from 12 V: (12 − 3.3) × 0.3 = 2.6 W, a calculated rise of over 230 °C. It will
       overheat and shut down, or fail. That's the case for a switching regulator.`,
+
+      {
+        t: 'worked',
+        title: 'How much current can the LDO give inside a warm enclosure?',
+        problem: `The same 3.3 V LDO, fed from 5 V, sits in a sealed box where the air reaches 50 °C. Take θJA = 90 °C/W, as in the example above (the real figure and its conditions are in the regulator's datasheet). You decide to keep the junction at or below 100 °C, leaving margin under the typical 125 °C limit. What is the largest load current you should allow?`,
+        steps: [
+          {
+            ask: 'How much temperature rise can you allow?',
+            md: `100 °C − 50 °C = **50 °C** above the air in the box.`,
+          },
+          {
+            ask: 'What power does that rise correspond to?',
+            md: `P max = rise / θJA = 50 / 90 ≈ **0.556 W**.`,
+          },
+          {
+            ask: 'What current gives that power in this regulator?',
+            md: `The regulator has 5 − 3.3 = 1.7 V across it, so I max = 0.556 W / 1.7 V ≈ **327 mA**.`,
+          },
+          {
+            ask: 'Check it at the 300 mA from the example above.',
+            md: `P = 1.7 × 0.3 = 0.51 W, rise = 0.51 × 90 ≈ 46 °C, junction ≈ 50 + 46 = **96 °C**. Inside your 100 °C limit, with only 4 °C to spare.`,
+          },
+        ],
+        takeaway: `Work backwards from a junction temperature you choose with margin: allowed rise / θJA gives the power, and power / (Vin − Vout) gives the current. The same regulator that is comfortable on an open bench can be near its limit in a warm box.`,
+      },
 
       {
         t: 'predict',
@@ -2770,6 +2824,35 @@ export default [
 
       Look at the servo row. The servo alone can consume the whole budget. That's why loads like motors and servos get
       their own supply, with the grounds joined.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'The node in the table above resets whenever the servo starts. Which change addresses the cause?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Switch off the three indicator LEDs',
+                why: `The LEDs take 15 mA in total. Against a servo that can draw 500 mA or more on its own, that saving is too small to matter.`,
+              },
+              {
+                t: 'A separate servo supply, grounds joined',
+                ok: true,
+                why: `The servo's starting current alone can use the whole 500 mA budget. On its own supply it no longer pulls down the rail the microcontroller depends on.`,
+              },
+              {
+                t: 'A larger LDO on the 3.3 V rail',
+                why: `The limit here is the 500 mA the USB port can deliver. A larger regulator still draws from that same port.`,
+              },
+              {
+                t: 'Disable the brown-out detector',
+                why: `The detector is what stops the chip running on a dipping supply. Turning it off leaves the dip in place and removes the protection.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## Brown-out: what happens when the rail dips
 

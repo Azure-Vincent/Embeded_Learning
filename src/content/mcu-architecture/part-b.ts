@@ -246,7 +246,7 @@ Three more settings shape how the pin behaves electrically:
         t: 'callout',
         kind: 'safe',
         title: 'Before you make a pin an output',
-        md: "An output that fights a short or another driver sources its short-circuit current for as long as the conflict lasts. Before you set a direction bit on a board you did not design, check the schematic for anything else that drives that net. Load the latch with the level you want, turn the driver on, then read the pin back through the input register: a mismatch means you stop and find the conflict before going further. For the first power-up of a new or modified board, use a current-limited bench supply, so a wiring fault shows up as the supply hitting its limit instead of a hot part.",
+        md: 'An output that fights a short or another driver sources its short-circuit current for as long as the conflict lasts. Before you set a direction bit on a board you did not design, check the schematic for anything else that drives that net. Load the latch with the level you want, turn the driver on, then read the pin back through the input register: a mismatch means you stop and find the conflict before going further. For the first power-up of a new or modified board, use a current-limited bench supply, so a wiring fault shows up as the supply hitting its limit instead of a hot part.',
       },
 
       {
@@ -1065,7 +1065,7 @@ calibrate the RC oscillator against a known reference.`,
         t: 'callout',
         kind: 'safe',
         title: 'Changing clocks on real hardware',
-        md: "A clock setting that is wrong early in boot can leave a board that hangs, resets or runs too fast to talk to before you get a chance to attach a debugger. Try a new clock configuration on a development board first, keep a known-good image you can flash back, and give yourself a recovery window, for example a short delay or a button checked at reset before the new configuration is applied. Change one setting at a time and measure the result before you stack the next change on top. When you measure, prefer a clock you have routed to a pin through a timer: a scope probe on a crystal pin adds capacitance that can pull its frequency or stop it.",
+        md: 'A clock setting that is wrong early in boot can leave a board that hangs, resets or runs too fast to talk to before you get a chance to attach a debugger. Try a new clock configuration on a development board first, keep a known-good image you can flash back, and give yourself a recovery window, for example a short delay or a button checked at reset before the new configuration is applied. Change one setting at a time and measure the result before you stack the next change on top. When you measure, prefer a clock you have routed to a pin through a timer: a scope probe on a crystal pin adds capacitance that can pull its frequency or stop it.',
       },
 
       {
@@ -2010,16 +2010,16 @@ are off by one count or one factor of two.`,
             md: '32,000,000 / 50 = 640,000 counts per period. The longest 16-bit period is 65,536 counts, so no: you need a prescaler.',
           },
           {
-            ask: 'Which prescaler makes the numbers easy?',
+            ask: 'Which prescaler gives round numbers?',
             md: 'PSC = 31 divides by 32, giving a 1 MHz counter: one count per microsecond. The period is then 1,000,000 / 50 = 20,000 counts, so ARR = 19,999, which fits in 16 bits.',
           },
           {
             ask: 'What CCR values give 1 ms and 2 ms?',
-            md: 'At 1 µs per count, CCR = 1000 for 1 ms and CCR = 2000 for 2 ms. That gives 1000 steps across the servo\'s travel, one microsecond each.',
+            md: "At 1 µs per count, CCR = 1000 for 1 ms and CCR = 2000 for 2 ms. That gives 1000 steps across the servo's travel, one microsecond each.",
           },
           {
             ask: 'How do you keep a bad value from reaching the servo?',
-            md: 'Clamp every requested pulse width to 1000 to 2000 in the one function that writes CCR, and write CCR before you enable the output, so the very first pulse is in range. A bug elsewhere in the code can then produce a wrong position, but never a pulse outside the servo\'s range.',
+            md: "Clamp every requested pulse width to 1000 to 2000 in the one function that writes CCR, and write CCR before you enable the output, so the very first pulse is in range. A bug elsewhere in the code can then produce a wrong position, but never a pulse outside the servo's range.",
           },
         ],
         takeaway:
@@ -2202,7 +2202,7 @@ lock behaviour differ per chip, so read the watchdog chapter of the reference ma
               {
                 t: 'The first short pass causes a reset',
                 ok: true,
-                why: 'A 30 ms pass feeds while the window is still closed, and an early feed resets the chip just as a late one does. The window has to fit the shortest legitimate pass as well as the longest.',
+                why: 'A 30 ms pass feeds while the window is still closed, and an early feed resets the chip in the same way a late one does. The window has to fit the shortest legitimate pass as well as the longest.',
               },
               {
                 t: 'Nothing: 30 ms and 70 ms are both under 100 ms',

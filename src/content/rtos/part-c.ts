@@ -971,6 +971,22 @@ void restore_settings(void)
         ],
       },
       {
+        t: 'figure',
+        caption:
+          'Each arrow is one task taking its first lock and then its second. Opposite orders make a loop, which is what a circular wait needs. With one fixed order every arrow points the same way, and no loop can form.',
+        svg: figLockOrder,
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: deadlock fixes around flash writes',
+        md: `The locks in this example guard a flash write, and a write that stops halfway can leave the stored settings part old and part new. So when you add timeouts, put them where giving up is harmless.
+
+In \`lock_both\`, both takes happen before \`flash_write_settings()\` starts, so a timeout means nothing was written. Never add a timeout path that abandons the write once it has begun.
+
+Test the fix on a development unit, pressing both buttons together many times with the new order in place, and keep a known-good image at hand in case a change leaves the board unable to read its settings at start-up.`,
+      },
+      {
         t: 'callout',
         kind: 'mistake',
         title: 'Hidden nesting',
@@ -989,6 +1005,64 @@ The rule: **do not call out of your module while holding your module's lock.** T
 Then add **finite timeouts** everywhere as detection. A logged timeout tells you which lock and which task. A task-level watchdog (covered in the last lesson) turns an undetected deadlock into a controlled restart.
 
 Do not rely on timeouts alone as the design.`,
+      },
+      {
+        t: 'worked',
+        title: 'Finding a lock order for three hidden nestings',
+        problem: `A code review lists every place where a task holds one mutex while taking another, including the ones hidden inside called functions:
+
+- The storage task holds \`flash_mutex\` and calls \`cfg_get()\`, which takes \`cfg_mutex\`.
+- The settings task holds \`cfg_mutex\` and calls \`log_write()\`, which takes \`uart_mutex\`.
+- The log task holds \`uart_mutex\` and copies old log lines to flash, which takes \`flash_mutex\`.
+
+Find out whether a deadlock is possible, and choose a lock order the code can follow.`,
+        steps: [
+          {
+            ask: 'Write each nesting as an arrow from the lock held to the lock taken. Do the arrows form a loop?',
+            md: `The arrows are flash → cfg, cfg → uart and uart → flash. Following them brings you back to flash, so there is a cycle through all three tasks. No two tasks take the same pair in opposite orders, which is why a pair-by-pair check would miss it.`,
+          },
+          {
+            ask: 'Can you rank the three locks so that every arrow goes upward?',
+            md: `No. A loop can't climb all the way round, so any ranking leaves at least one arrow going downward. At least one nesting has to change.`,
+          },
+          {
+            ask: 'Which arrow is cheapest to remove?',
+            md: `The logging one. The settings task can copy the message it wants to log, give \`cfg_mutex\`, and only then call \`log_write()\`. That is the "don't call out of your module while holding your lock" rule from the callout above, and it removes cfg → uart.`,
+          },
+          {
+            ask: 'What order do the two remaining arrows allow?',
+            md: `The remaining arrows are uart → flash and flash → cfg. Rank them uart = 1, flash = 2, cfg = 3, and both nestings now take a higher rank while holding a lower one. Write that order in one comment where the mutexes are declared.`,
+          },
+        ],
+        takeaway: `Draw every nesting as an arrow, hidden ones included. A loop means a deadlock is possible: remove one arrow by un-nesting, then read the lock order off the arrows that remain.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Suppose someone deletes the line `xSemaphoreGive(s_settings_mutex);` inside the second `if` of `lock_both`. A restore then times out on the flash mutex once. What happens next?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'Every later save and restore fails with `report_busy()`.',
+                ok: true,
+                why: `The failed call returns still holding the settings mutex, and nothing ever gives it. Every later \`lock_both\` call, from either task, now times out on its first take.`,
+              },
+              {
+                t: 'Nothing: the next restore takes both locks normally.',
+                why: `The settings mutex was never given back, so the next take of it, even by the same task, waits for a give that never comes.`,
+              },
+              {
+                t: 'The two tasks deadlock in the original cycle.',
+                why: `Both tasks still take the locks in the same order, so no cycle can form. The failure here is a lock that is never released, which is a different bug.`,
+              },
+              {
+                t: 'The kernel gives the mutex back when the timeout expires.',
+                why: `A timeout ends a wait. It never releases a lock that the task already holds.`,
+              },
+            ],
+          },
+        ],
       },
 
       {
@@ -1205,6 +1279,34 @@ Next, three measures that people often confuse:
 Finally, two times that sound alike. **[[WCET]]** (worst-case execution time) is the longest a piece of code can take to run *uninterrupted* on the target. **Response time** is how long it takes from release to completion, including any time the task spends preempted or blocked.
 
 Deadlines are about response time. WCET is one of the inputs you need to compute it.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A task has a WCET of 2 ms and a deadline of 4 ms. In its worst case, higher-priority tasks preempt it for a total of 3 ms during one activation. Does it meet its deadline?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'No: its response time is 5 ms.',
+                ok: true,
+                why: `Response time counts the preemption as well as the task's own execution: 2 + 3 = 5 ms, which is past the 4 ms deadline.`,
+              },
+              {
+                t: 'Yes: its WCET of 2 ms is under 4 ms.',
+                why: `WCET is how long the code takes uninterrupted. The deadline applies to the response time, which also includes the 3 ms during which other tasks ran.`,
+              },
+              {
+                t: 'Yes: 3 ms of preemption is under the deadline too.',
+                why: `The two delays add up, because the task can't run its own 2 ms of work while it is preempted.`,
+              },
+              {
+                t: 'It depends on the throughput of the CPU.',
+                why: `Throughput is work per second and says nothing about the timing of one activation. The numbers given are already enough to decide.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## The periodic task model
 
@@ -1251,6 +1353,49 @@ The test is **sufficient, not necessary**. That gives three regions:
 - In between, the result is *unknown*.
 
 Many task sets in that middle region, up to U = 1, are schedulable. They always are when the periods are harmonic, meaning each period is a multiple of the next shorter one. To find out for a particular set, you need the exact test that comes next.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Three tasks under RM priorities: (C = 1 ms, T = 4 ms), (C = 2 ms, T = 8 ms) and (C = 3 ms, T = 12 ms). What does the Liu-Layland test tell you?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'All deadlines are guaranteed.',
+                ok: true,
+                why: `U = 0.25 + 0.25 + 0.25 = 0.75, which is below the three-task bound of 0.780, so the sufficient test passes.`,
+              },
+              {
+                t: 'The result is unknown, so you need response-time analysis.',
+                why: `That is the case only between the bound and 1. Add the three utilisations and compare the sum with 0.780 again.`,
+              },
+              {
+                t: 'A deadline will be missed, since 0.75 is close to the limit.',
+                why: `Being close to the bound changes nothing. Only being above it makes the test inconclusive, and only being above 1 makes a miss certain.`,
+              },
+            ],
+          },
+          {
+            q: 'Three tasks with periods of 5, 10 and 20 ms have a total utilisation of 0.9. What can you say under RM priorities?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'All met: the periods are harmonic.',
+                ok: true,
+                why: `Each period is a multiple of the next shorter one (10 = 2 × 5 and 20 = 2 × 10). With harmonic periods, RM meets every deadline up to U = 1.`,
+              },
+              {
+                t: 'Unknown: 0.9 is above the 0.780 bound.',
+                why: `Above the bound the general test is inconclusive, but this set has a property that settles the question. Look at how the periods relate to each other.`,
+              },
+              {
+                t: 'A miss is certain, since 0.9 > 0.780.',
+                why: `The bound is sufficient, not necessary, so exceeding it doesn't prove a miss. Only a utilisation above 1 does that.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## Response-time analysis
 
@@ -1283,6 +1428,12 @@ So the set is schedulable even though it fails the utilisation bound. It also ha
 - **Deadline-monotonic** assigns priority by shortest deadline. It's the optimal fixed assignment when D < T.
 - **EDF** (earliest deadline first) uses dynamic priorities. It can use up to 100 % of one CPU, but it behaves less predictably in overload, and it isn't what FreeRTOS provides.`,
       {
+        t: 'figure',
+        caption:
+          'The worked example on one timeline, with all three tasks released together at t = 0 (arrows mark releases). τ3 only gets the gaps the two higher-priority tasks leave, and its last unit of work ends exactly at its deadline.',
+        svg: figRtaGantt,
+      },
+      {
         t: 'callout',
         kind: 'warn',
         title: 'What the model leaves out',
@@ -1297,6 +1448,34 @@ So the set is schedulable even though it fails the utilisation bound. It also ha
 On ESP32, the Wi-Fi and Bluetooth stacks also run their own high-priority tasks and interrupts that you did not write.
 
 Treat the analysis as the design argument and the measurement as its check. Neither replaces the other.`,
+      },
+      {
+        t: 'worked',
+        title: 'Checking a new interrupt against a zero-slack task set',
+        problem: `Take the worked example set again, in milliseconds: τ1 (C = 1, T = 4), τ2 (C = 2, T = 6) and τ3 (C = 3, T = 10), with RM priorities and deadlines equal to periods. A new feature adds an interrupt whose handler takes at most 0.2 ms and which fires at most once every 5 ms. Before you flash the new firmware, find out whether every task still meets its deadline.`,
+        steps: [
+          {
+            ask: 'How do you put the interrupt into the analysis?',
+            md: `As the callout above says, treat it as a task above all the others, with C = 0.2 ms and T = 5 ms (its minimum time between activations). It now interferes with all three tasks.`,
+          },
+          {
+            ask: 'Do τ1 and τ2 still pass?',
+            md: `R₁: start at 1, then 1 + ⌈1/5⌉×0.2 = 1.2, then 1 + ⌈1.2/5⌉×0.2 = 1.2. So R₁ = **1.2 ms**, within 4.
+
+R₂: start at 2, then 2 + ⌈2/5⌉×0.2 + ⌈2/4⌉×1 = 3.2, then 2 + ⌈3.2/5⌉×0.2 + ⌈3.2/4⌉×1 = 3.2. So R₂ = **3.2 ms**, within 6.`,
+          },
+          {
+            ask: 'And τ3?',
+            md: `Start at 3. Then 3 + ⌈3/5⌉×0.2 + ⌈3/4⌉×1 + ⌈3/6⌉×2 = 3 + 0.2 + 1 + 2 = 6.2. Then 3 + 2×0.2 + 2×1 + 2×2 = 9.4. Then 3 + ⌈9.4/5⌉×0.2 + ⌈9.4/4⌉×1 + ⌈9.4/6⌉×2 = 3 + 0.4 + 3 + 4 = **10.4 ms**.
+
+That is past the 10 ms deadline, so you can stop iterating: τ3 misses.`,
+          },
+          {
+            ask: 'What is a safe way forward?',
+            md: `Don't ship it and hope. One option is to cut τ3's work: with C₃ = 2.5 ms the iteration gives 5.7, 6.9, 8.9, 9.9 and then 9.9 again, so R₃ = **9.9 ms**. That passes with 0.1 ms to spare, which is the same fragile position as before. A sturdier fix moves work out of the higher-rate tasks or lengthens a period. Either way, repeat the analysis and then confirm it with a GPIO measurement under load.`,
+          },
+        ],
+        takeaway: `A task set with zero slack fails as soon as anything is added above its lowest task, even a 0.2 ms interrupt. Run the response-time analysis for every change that adds higher-priority work, before the firmware goes onto a board you rely on.`,
       },
       {
         t: 'widget',

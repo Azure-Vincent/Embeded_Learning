@@ -105,6 +105,58 @@ The sections so far are the program itself. The rest of the ELF is information a
 The **symbol table** (\`.symtab\`) maps names to addresses and sizes. **DWARF** is the debug-information format: its sections (\`.debug_info\`, \`.debug_line\` and others) map addresses to source lines and describe types and where variables are kept.
 
 Neither is loaded onto the chip. They make the ELF large, and they're what makes debugging possible. They also make reverse engineering easy. That's why you should keep a release ELF private, and why the image on the device has neither.`,
+      {
+        t: 'figure',
+        caption:
+          'Where each section of a firmware ELF ends up. Only .data appears on both sides: its initial values are stored in flash and copied to RAM before main runs. Proportions are illustrative.',
+        svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Flash and RAM side by side with the sections each one holds">
+<defs><marker id="dbgc-f1-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="150" y="26" text-anchor="middle" font-weight="600" fill="currentColor">Flash: load addresses (LMA)</text>
+<text x="530" y="26" text-anchor="middle" font-weight="600" fill="currentColor">RAM: run addresses (VMA)</text>
+<rect x="60" y="40" width="180" height="60" fill="var(--surface)" stroke="currentColor"/>
+<text x="150" y="75" text-anchor="middle" fill="currentColor">vectors and .text</text>
+<rect x="60" y="100" width="180" height="45" fill="var(--surface)" stroke="currentColor"/>
+<text x="150" y="128" text-anchor="middle" fill="currentColor">.rodata (constants)</text>
+<rect x="60" y="145" width="180" height="45" fill="var(--copper-soft)" stroke="currentColor"/>
+<text x="150" y="173" text-anchor="middle" fill="currentColor">.data initial values</text>
+<rect x="440" y="40" width="180" height="45" fill="var(--copper-soft)" stroke="currentColor"/>
+<text x="530" y="68" text-anchor="middle" fill="currentColor">.data live copy</text>
+<rect x="440" y="85" width="180" height="50" fill="var(--surface)" stroke="currentColor"/>
+<text x="530" y="115" text-anchor="middle" fill="currentColor">.bss, set to zero</text>
+<rect x="440" y="135" width="180" height="55" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+<text x="530" y="160" text-anchor="middle" fill="currentColor">stack and heap</text>
+<text x="530" y="180" text-anchor="middle" font-size="13" fill="var(--muted)">not sized by the ELF</text>
+<path d="M240,167 H330 V62 H434" fill="none" stroke="var(--copper)" stroke-width="2" marker-end="url(#dbgc-f1-arr)"/>
+<text x="340" y="110" fill="currentColor">copied by</text>
+<text x="340" y="128" fill="currentColor">startup code</text>
+<text x="150" y="225" text-anchor="middle" fill="currentColor">flash = .text + .rodata + .data</text>
+<text x="530" y="225" text-anchor="middle" fill="currentColor">RAM = .data + .bss + stack</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You need a 1024-byte lookup table that the code only ever reads. Which declaration costs 1024 bytes of flash and no RAM?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`const uint8_t lut[1024] = { ... };`',
+                ok: true,
+                why: `A \`const\` object with an initialiser goes in \`.rodata\`. That lives in flash and is read from there, so no RAM copy is made.`,
+              },
+              {
+                t: '`static uint8_t lut[1024] = { ... };`',
+                why: `\`static\` changes the linkage, not the section. Without \`const\` the table is writable, so it goes in \`.data\`: stored in flash and copied to RAM, which costs both memories.`,
+              },
+              {
+                t: '`uint8_t lut[1024];`',
+                why: `With no initialiser the array goes to \`.bss\`. That costs RAM and no flash, and it starts as zeros, so it can't hold the table's values.`,
+              },
+            ],
+          },
+        ],
+      },
       `## On real hardware: the toolchain prefixes
 
 The commands in this lesson are GNU binutils. Your microcontroller isn't the same kind of processor as your PC, so you build with a cross-toolchain, and each cross-toolchain provides the same set of commands under a prefix:
@@ -262,6 +314,34 @@ That was the linker's and debugger's view. Now the other table, the one a loader
           },
         ],
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: '`readelf -l` on your firmware shows a writable LOAD segment with `FileSiz 0x040` and `MemSiz 0x400`. How many bytes must the startup code clear to zero?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '0x3C0 (960 bytes)',
+                ok: true,
+                why: `The first 0x40 bytes have stored initial values, which the startup code copies. The rest of the segment, 0x400 − 0x40 = 0x3C0, has no bytes in the file, and that is the part that gets zeroed.`,
+              },
+              {
+                t: '0x400 (1024 bytes)',
+                why: `That is the whole segment in memory. Its first 0x40 bytes hold copied initial values, and clearing them would wipe those values.`,
+              },
+              {
+                t: '0x040 (64 bytes)',
+                why: `0x40 is the part that does have bytes in the file. Those bytes are copied, not cleared.`,
+              },
+              {
+                t: '0x440 (1088 bytes)',
+                why: `Adding the two sizes counts the file bytes twice. MemSiz already includes them.`,
+              },
+            ],
+          },
+        ],
+      },
       `### Symbols: what is at this address?
 
 Sections tell you about regions. To find out which function or variable sits at one particular address, you ask \`nm\`, which prints the symbol table.`,
@@ -405,6 +485,41 @@ entry point 0x00401087
 data 0x00403030..0x00403043 (20 bytes)
 307 data bytes, 0 bad record(s)`,
       },
+      {
+        t: 'worked',
+        title: 'Checking a HEX record before you flash it',
+        problem: `A HEX file for a board you own contains these two records, one after the other:
+
+\`\`\`
+:020000040800F2
+:0400200078563412C8
+\`\`\`
+
+In this example the board's flash starts at \`0x0800_0000\`. Before you hand the file to a programmer, find the full address the second record writes to, the value it writes, and whether both records are intact.`,
+        steps: [
+          {
+            ask: 'What does the first record set, and is it intact?',
+            md: `Split it into fields: length \`02\`, address \`0000\`, type \`04\`, data \`0800\`, checksum \`F2\`. Type 04 sets the upper 16 bits of the address for the records that follow, so they all start from \`0x0800_0000\`.
+
+Check it: 0x02 + 0x00 + 0x00 + 0x04 + 0x08 + 0x00 = 0x0E, and 0x0E + 0xF2 = 0x100. The low byte is 0, so the record is good.`,
+          },
+          {
+            ask: "Where do the second record's bytes go?",
+            md: `Its fields are length \`04\`, address \`0020\`, type \`00\` (data), data \`78 56 34 12\`, checksum \`C8\`. The full address is the upper part from the type 04 record plus this offset: 0x0800_0000 + 0x0020 = **0x0800_0020**. That is inside flash.`,
+          },
+          {
+            ask: 'What 32-bit value do those four bytes make?',
+            md: `Read them as a little-endian word, with the last byte most significant: **0x12345678**.`,
+          },
+          {
+            ask: 'Is the second record intact?',
+            md: `Add every byte before the checksum: 0x04 + 0x00 + 0x20 + 0x00 + 0x78 + 0x56 + 0x34 + 0x12 = 0x138. Add the checksum: 0x138 + 0xC8 = 0x200. The low byte is 0, so the record is as it was written.
+
+Had the last two characters been \`C9\`, the total would be 0x201, and the record would be corrupt.`,
+          },
+        ],
+        takeaway: `The second record writes 0x12345678 at 0x0800_0020, inside flash, and both records are intact. For any HEX file, apply each type 04 record to the offsets after it, confirm every address falls in memory the chip has, and let the checksum catch corruption. It can't catch a deliberate change, because anyone can recompute it.`,
+      },
       `### The map file: the linker's own account
 
 The ELF tools tell you what ended up where. They can't tell you *which object file* contributed some bytes, where padding went, or what was thrown away. For that you ask the linker itself.
@@ -500,6 +615,34 @@ Each segment has an 8-byte header of its own (\`load_addr\`, \`data_len\`), foll
 After the last segment comes a single checksum byte, placed so that the image is padded to a 16-byte boundary. If \`hash_appended\` is 1, a 32-byte SHA-256 of everything before it follows. Both of these detect corruption only. With secure boot, a signature block follows as well.
 
 For real work, don't decode this by hand. Use the tool that defines the format: \`esptool --chip esp32 image-info build/app.bin\` prints the header fields and the segment table. That's the spelling of esptool v5, which ESP-IDF v6.1 documents. esptool v4 and earlier were invoked as \`esptool.py image_info\`. Check \`esptool --help\` on your installation.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "An ESP32 image's first segment header says `data_len` is 0x100. At what file offset does the second segment header start?",
+            kind: 'arch',
+            choices: [
+              {
+                t: '0x120',
+                ok: true,
+                why: `The first segment's data starts at 0x18 + 8 = 0x20 and runs for 0x100 bytes, so the next 8-byte segment header begins at 0x20 + 0x100 = 0x120.`,
+              },
+              {
+                t: '0x118',
+                why: `This adds the data length to the end of the 24-byte image header and leaves out the first segment's own 8-byte header.`,
+              },
+              {
+                t: '0x100',
+                why: `\`data_len\` counts only the segment's data. The image header and the first segment header come before it.`,
+              },
+              {
+                t: '0x128',
+                why: `This counts a segment header twice. The 0x20 where the data starts already includes the first segment's header.`,
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'predict',
         q: 'You add `static uint8_t log_buffer[4096];` (no initialiser) to a firmware project and rebuild. How do the sizes of `firmware.bin` and of RAM usage change?',

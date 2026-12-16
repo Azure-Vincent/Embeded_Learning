@@ -8030,11 +8030,66 @@ A panic isn't the only way firmware ends. You've met most of these messages in e
 To use it, enable it in menuconfig and add a \`coredump\` partition. After the next crash, run \`idf.py coredump-info\` for a summary of every task's backtrace, or \`idf.py coredump-debug\` to open the dump in GDB. It's the embedded equivalent of a post-mortem debugger session, and it's how field failures are diagnosed.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: "A unit in a cabinet reboots about once a week, and nobody is watching its console when it happens. Which tool gives you every task's backtrace from the moment of the crash?",
+          kind: 'concept',
+          choices: [
+            {
+              t: 'A core dump saved to flash',
+              ok: true,
+              why: `With a \`coredump\` partition, the panic handler saves the state of all tasks, and \`idf.py coredump-info\` reads it back after the event.`,
+            },
+            {
+              t: 'Logging \`esp_reset_reason()\` at boot',
+              why: `The reset reason tells you what kind of restart it was, which is worth having, but it carries no backtrace.`,
+            },
+            {
+              t: 'Raising the log level to verbose',
+              why: `More log lines only help if someone captures the console when it happens, and they change timing and flash use.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Connecting a serial adapter to a device that has its own supply.** Connect only GND, TX and RX: leave the adapter's 3.3 V or 5 V pin unconnected, so two supplies never drive the same rail. Join ground first. Check that the adapter's signals are 3.3 V, because a 5 V adapter exceeds the ESP32's input limit, and remember that toggling its reset or boot lines can restart a running device. Practise planted crashes on a development board, not on a unit that is doing a real job.`,
+    },
+
+    {
       t: 'callout',
       kind: 'security',
       md: `**Diagnostics are also disclosures.** A verbose log, a panic dump and a core dump reveal addresses, task names, and sometimes buffer contents and keys. That's useful to you, and equally useful to anyone else with a serial cable.
 
 For a product, decide deliberately what the console prints, and whether core dumps are stored encrypted. The security section returns to this.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Deciding what a release build tells the world',
+      problem: `A product is about to ship. During development it logged at Info with several Debug lines, printed full panic dumps, and saved core dumps to a \`coredump\` partition. Anyone with the device and a serial cable can read the console. Decide what changes for the release build without losing your ability to diagnose field failures.`,
+      steps: [
+        {
+          ask: 'What does the console reveal today, and to whom?',
+          md: `Log lines, panic dumps with addresses and task names, and possibly buffer contents: all of it to anyone with a serial cable. Useful to you, equally useful to someone studying the device.`,
+        },
+        {
+          ask: 'What do you do with the log level?',
+          md: `Lower \`CONFIG_LOG_MAXIMUM_LEVEL\` so that Debug and Verbose calls are compiled out, format strings included. Review the remaining Warning and Error lines for anything secret (keys, tokens, full credentials) and remove those outright.`,
+        },
+        {
+          ask: 'How do you keep the ability to diagnose crashes?',
+          md: `Keep the core dump, decide whether it must be stored encrypted, and archive \`build/<project>.elf\` for this exact build next to the released binary. A dump without the matching ELF can't be decoded.`,
+        },
+        {
+          md: `Test the release configuration on a development unit before shipping: plant a crash, confirm the device restarts, read the core dump back with \`idf.py coredump-info\` using the archived ELF, and check the console for anything you didn't mean to show.`,
+        },
+      ],
+      takeaway: `Diagnostics are disclosures. Ship the least the console needs to say, keep the post-mortem tools (core dump plus archived ELF), and check the release build the way an outsider would see it.`,
     },
 
     {

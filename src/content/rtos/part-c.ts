@@ -853,7 +853,7 @@ both) or at tick 2 or later (B already holds both, A just waits) and both tasks 
               },
               {
                 t: 'Inheritance only works when there are three tasks.',
-                why: `Inheritance acts whenever a higher-priority task blocks on a mutex, with any number of tasks. It did act here; it just couldn't help.`,
+                why: `Inheritance acts whenever a higher-priority task blocks on a mutex, with any number of tasks. It did act here, but a raised priority can't release a lock.`,
               },
               {
                 t: 'The kernel turns inheritance off once two mutexes are held.',
@@ -2137,7 +2137,7 @@ static void process_task(void *arg)
         steps: [
           {
             ask: 'What is the longest gap between two check-ins of a healthy task?',
-            md: `After a check-in the loop goes back to \`xQueueReceive\`. In the worst case an item arrives just before the 1000 ms timeout, and then \`process()\` runs for 200 ms before the next \`esp_task_wdt_reset()\`. So the longest healthy gap is 1000 + 200 = **1200 ms**.`,
+            md: `After a check-in the loop goes back to \`xQueueReceive\`. In the worst case an item arrives a moment before the 1000 ms timeout, and then \`process()\` runs for 200 ms before the next \`esp_task_wdt_reset()\`. So the longest healthy gap is 1000 + 200 = **1200 ms**.`,
           },
           {
             ask: 'What limits the timeout from below, and what from above?',

@@ -87,6 +87,42 @@ $ nm stages.o
 \`\`\`
 
 The word to notice is *relocatable*. It means the code has no final address yet: \`led_mask\` sits at offset 0 of this file's \`.text\` section, and that's all the file knows. Deciding where it really goes is the linker's job, the fourth stage, which we come to below.`,
+    {
+      t: 'figure',
+      caption:
+        'The four programs that gcc runs in turn, what each one hands to the next, and the flag that stops the build after it.',
+      svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<text x="85" y="38" text-anchor="middle">stages.c + headers</text>
+<path d="M85 44V56" stroke="currentColor" fill="none"/><path d="M80 52L85 60L90 52Z" fill="currentColor"/>
+<text x="580" y="18" text-anchor="middle">other objects, libraries</text>
+<text x="580" y="38" text-anchor="middle">and the linker script</text>
+<path d="M580 44V56" stroke="currentColor" fill="none"/><path d="M575 52L580 60L585 52Z" fill="currentColor"/>
+<rect x="20" y="60" width="130" height="52" rx="6" fill="var(--surface)" stroke="currentColor"/>
+<rect x="185" y="60" width="130" height="52" rx="6" fill="var(--surface)" stroke="currentColor"/>
+<rect x="350" y="60" width="130" height="52" rx="6" fill="var(--surface)" stroke="currentColor"/>
+<rect x="515" y="60" width="130" height="52" rx="6" fill="var(--copper-soft)" stroke="currentColor"/>
+<text x="85" y="82" text-anchor="middle" font-weight="bold">1. Preprocess</text>
+<text x="85" y="101" text-anchor="middle" fill="var(--muted)">cpp</text>
+<text x="250" y="82" text-anchor="middle" font-weight="bold">2. Compile</text>
+<text x="250" y="101" text-anchor="middle" fill="var(--muted)">cc1</text>
+<text x="415" y="82" text-anchor="middle" font-weight="bold">3. Assemble</text>
+<text x="415" y="101" text-anchor="middle" fill="var(--muted)">as</text>
+<text x="580" y="82" text-anchor="middle" font-weight="bold">4. Link</text>
+<text x="580" y="101" text-anchor="middle" fill="var(--muted)">ld</text>
+<path d="M150 86H179M315 86H344M480 86H509" stroke="currentColor" fill="none"/>
+<path d="M177 81L185 86L177 91ZM342 81L350 86L342 91ZM507 81L515 86L507 91Z" fill="currentColor"/>
+<path d="M85 112V122M250 112V122M415 112V122M580 112V122" stroke="currentColor" fill="none"/>
+<text x="85" y="140" text-anchor="middle">expanded C text</text>
+<text x="250" y="140" text-anchor="middle">assembly text</text>
+<text x="415" y="140" text-anchor="middle">object file (.o)</text>
+<text x="580" y="140" text-anchor="middle">ELF image</text>
+<text x="85" y="160" text-anchor="middle" fill="var(--muted)">gcc -E</text>
+<text x="250" y="160" text-anchor="middle" fill="var(--muted)">gcc -S</text>
+<text x="415" y="160" text-anchor="middle" fill="var(--muted)">gcc -c</text>
+<text x="580" y="160" text-anchor="middle" fill="var(--muted)">(default)</text>
+<text x="340" y="196" text-anchor="middle" fill="var(--muted)">Stages 1 to 3 run once per .c file. The linker runs once, on all the objects.</text>
+</svg>`,
+    },
 
     `## What is inside an object file: sections and symbols
 
@@ -164,6 +200,58 @@ The case of the letter carries a second piece of information. **Upper case means
 Its initial value is stored in flash, and **start-up code that runs before \`main\`** copies the whole \`.data\` image from flash to RAM and fills \`.bss\` with zeros. On a PC the operating system's loader does this for you. On a microcontroller it's a dozen lines in the startup file, driven by addresses the linker script exports.
 
 If that code is missing or the linker script is wrong, initialised globals contain garbage while everything else looks fine. That's a classic bring-up bug (see the troubleshooting list).`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You add `static uint16_t s_retries = 3;` at file scope in `sect.c` and compile it again. Which type letter does `nm sect.o` show for `s_retries`?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`d`: local, initialised data',
+              ok: true,
+              why: 'The initial value is not zero, so the variable goes in `.data`, and `static` gives it internal linkage, which `nm` shows in lower case.',
+            },
+            {
+              t: '`D`: global, initialised data',
+              why: 'The section is right, but `static` takes the name out of cross-file matching, and `nm` marks such a symbol in lower case.',
+            },
+            {
+              t: '`b`: local, zero-initialised data',
+              why: 'Only variables that start as zero go in `.bss`. A starting value of 3 has to be stored in the image so it can be copied in at start-up.',
+            },
+            {
+              t: '`r`: local, read-only data',
+              why: 'The variable is not `const`, so the program can write it, and writable data cannot be placed in a read-only section.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Budgeting RAM before you grow a buffer',
+      problem: `\`arm-none-eabi-size\` on a firmware ELF prints \`text 23480\`, \`data 312\`, \`bss 9640\`. The part has 32 KiB (32 768 bytes) of flash and 16 KiB (16 384 bytes) of RAM. The design reserves 2 KiB (2048 bytes) of RAM for the stack and wants another 1 KiB (1024 bytes) kept free as margin. You want to grow a zero-initialised log buffer from 1 KiB to 4 KiB. These are illustrative numbers. Does the change fit, and what does it cost in flash?`,
+      steps: [
+        {
+          ask: 'How much flash and RAM does the current image use?',
+          md: `Flash = text + data = 23 480 + 312 = **23 792 bytes** of 32 768. Static RAM = data + bss = 312 + 9640 = **9952 bytes** of 16 384.`,
+        },
+        {
+          ask: 'The buffer is zero-initialised. Which columns change, and by how much?',
+          md: `A zero-initialised buffer lives in \`.bss\`, so only bss grows: by 4096 − 1024 = **3072 bytes**, to 12 712. Text and data do not change, so flash stays at **23 792 bytes**. \`.bss\` takes no space in the image.`,
+        },
+        {
+          ask: 'Add the stack and the margin. Is there room?',
+          md: `Static RAM becomes 312 + 12 712 = 13 024 bytes. With the stack and the margin: 13 024 + 2048 + 1024 = **16 096 bytes**, which is under 16 384 with **288 bytes** to spare.`,
+        },
+        {
+          ask: 'Why do this sum yourself, when the linker would complain if RAM overflowed?',
+          md: `The linker only checks what it places: \`.data\` and \`.bss\`. The stack is not a section it sizes, so an image whose static data leaves too little stack still links. On the board the stack then grows down into \`.bss\` and corrupts variables without any error message. The arithmetic above is the only check you have until you measure stack use.`,
+        },
+      ],
+      takeaway: `The larger buffer fits, with 288 bytes left after the stack and the margin, and it costs no flash. The method carries over: flash is text + data, RAM is data + bss + stack (+ heap), and a successful link says nothing about the stack.`,
     },
 
     `### How symbols connect one file to another

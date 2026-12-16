@@ -1304,6 +1304,42 @@ Before you set any of these, know that many of them are **one-way**. An eFuse ca
 Practise on a board you are prepared to lose, and keep a written record of what was set.`,
       {
         t: 'callout',
+        kind: 'safe',
+        title: 'Setting a lock you can still get past',
+        md: `A mistake in this table costs you the board, so work in an order that keeps a way back.
+
+- Make a verified backup first (the MAX78000 worked example above shows the checks), and write down the exact settings you intend before you apply them.
+- Where the platform offers a password-protected level as well as a disabled one, as the MSPM0L2228's SWD settings do, try the password level first. It keeps a way in for whoever holds the password.
+- On the configured unit, confirm that your update path still works, and find out what a mass erase or factory reset would wipe, before you rely on either.
+- On an eCTF 2026 board, the rules say a UniFlash factory reset removes the attack-phase secure bootloader and can't be undone. Don't run one unless that is what you intend.
+- Burn eFuses only on a board you are prepared to lose.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You are about to apply a new MSPM0 NONMAIN configuration to your only development board. Which setting still leaves you a way back in if the new firmware turns out to be broken?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'SWD access protected by a password you hold',
+                ok: true,
+                why: `A password level keeps the debug port usable for whoever has the password, so you can still reprogram the board after a bad update.`,
+              },
+              {
+                t: 'SWD fully disabled, with the bootstrap loader disabled as well',
+                why: `With both paths closed and no other recovery path, the warning above applies: the board can never be reprogrammed.`,
+              },
+              {
+                t: 'SWD fully disabled, with mass erase disabled in NONMAIN too',
+                why: `Disabling mass erase removes one more way to recover the chip. It makes the configuration harder to undo, not easier.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'callout',
         kind: 'decision',
         title: 'Why not rely on the lock alone?',
         md: `Readout protection is a check, performed by hardware and boot code. Checks can sometimes be glitched, and they can have implementation flaws. Several chip families have had published bypasses.
@@ -1568,6 +1604,34 @@ Earlier lessons had you inspect a live device's memory with \`x/\` in GDB or \`m
 In both cases you ask the same question of each word. Is it a pointer into flash (code or a constant), into RAM (a variable), into the peripheral region (a register), or is it only a number?
 
 With practice you can tell from the value. On a Cortex-M, \`0x20000418\` is almost certainly a RAM address, \`0x40001000\` is a peripheral, and \`0x08000131\` is code (it's odd, and it's in flash).`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In a Cortex-M dump whose flash starts at `0x0800_0000`, you find these four words. Which one is most likely a function pointer?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '`0x08001A3D`',
+                ok: true,
+                why: `It lies in the flash range and it's odd. An odd flash address is how Thumb code addresses are written, with bit 0 as the Thumb marker.`,
+              },
+              {
+                t: '`0x08003F20`',
+                why: `It's in flash, but it's even. Function pointers carry the Thumb bit, so an even flash address more often points at data such as a string or a table.`,
+              },
+              {
+                t: '`0x20000C00`',
+                why: `This value falls in the RAM range, so it most likely points at a variable or into the stack.`,
+              },
+              {
+                t: '`0x40004400`',
+                why: `This is in the peripheral region, so it's most likely the address of a register.`,
+              },
+            ],
+          },
+        ],
+      },
       `## Worked example: the first sixteen bytes
 
 Let's see how much sixteen bytes can tell you. A dump from a Cortex-M0+ device begins:
@@ -1610,6 +1674,96 @@ The inspector below gives you a different image from the worked example. Its bas
         props: { image: 'lockbox' },
         caption:
           'Do the triage on lockbox.bin in the order above. Use the Vectors view for steps 2 to 5 and the Strings view for step 6. The tool checks your load address, the credential, and the memory address the credential lives at.',
+      },
+      {
+        t: 'figure',
+        caption:
+          'The four words from "The first sixteen bytes" and the memory map they imply, with higher addresses at the top. The addresses come from that example; the block heights are not to scale.',
+        svg: `<svg viewBox="0 0 700 310" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Four vector table words with arrows to the memory regions they point at">
+<defs><marker id="dbgc-f3-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="135" y="26" text-anchor="middle" font-weight="600" fill="currentColor">First four words</text>
+<text x="555" y="26" text-anchor="middle" font-weight="600" fill="currentColor">Memory map they imply</text>
+<rect x="20" y="45" width="230" height="36" fill="var(--surface)" stroke="currentColor"/>
+<text x="32" y="68" fill="currentColor">0x2000_1000 initial SP</text>
+<rect x="20" y="95" width="230" height="36" fill="var(--surface)" stroke="currentColor"/>
+<text x="32" y="118" fill="currentColor">0x0800_2041 reset</text>
+<rect x="20" y="145" width="230" height="36" fill="var(--surface)" stroke="currentColor"/>
+<text x="32" y="168" fill="currentColor">0x0800_2081 NMI</text>
+<rect x="20" y="195" width="230" height="36" fill="var(--surface)" stroke="currentColor"/>
+<text x="32" y="218" fill="currentColor">0x0800_2083 HardFault</text>
+<text x="20" y="262" font-size="13" fill="var(--muted)">bit 0 set means Thumb code;</text>
+<text x="20" y="282" font-size="13" fill="var(--muted)">clear it to get the handler</text>
+<rect x="420" y="40" width="270" height="52" fill="var(--surface)" stroke="currentColor"/>
+<text x="555" y="61" text-anchor="middle" fill="currentColor">RAM from 0x2000_0000</text>
+<text x="555" y="81" text-anchor="middle" fill="currentColor">stack top 0x2000_1000</text>
+<rect x="420" y="110" width="270" height="40" fill="var(--copper-soft)" stroke="currentColor"/>
+<text x="555" y="135" text-anchor="middle" fill="currentColor">0x0800_2080 NMI, HardFault</text>
+<rect x="420" y="150" width="270" height="40" fill="var(--copper-soft)" stroke="currentColor"/>
+<text x="555" y="175" text-anchor="middle" fill="currentColor">0x0800_2040 reset handler</text>
+<rect x="420" y="190" width="270" height="40" fill="var(--copper-soft)" stroke="currentColor"/>
+<text x="555" y="215" text-anchor="middle" fill="currentColor">0x0800_2000 vector table</text>
+<rect x="420" y="245" width="270" height="55" fill="var(--surface)" stroke="currentColor" stroke-dasharray="5 4"/>
+<text x="555" y="267" text-anchor="middle" fill="currentColor">0x0800_0000 to 0x0800_1FFF</text>
+<text x="555" y="288" text-anchor="middle" font-size="13" fill="var(--muted)">bootloader (inferred)</text>
+<line x1="250" y1="63" x2="414" y2="66" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f3-arr)"/>
+<line x1="250" y1="113" x2="414" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f3-arr)"/>
+<line x1="250" y1="163" x2="414" y2="128" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f3-arr)"/>
+<line x1="250" y1="213" x2="414" y2="134" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f3-arr)"/>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A raw image is 0x3000 bytes long. From its reset vector you derive a base of `0x08002000`, but another vector in its table reads `0x08006011`. What does that tell you?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'The base fails the range test, so recheck it',
+                ok: true,
+                why: `With that base the image covers 0x08002000 up to 0x08005000, and 0x08006010 lies beyond its end. Every non-zero vector should land inside the image, so the derivation needs another look.`,
+              },
+              {
+                t: 'That handler is in the bootloader below the image',
+                why: `A bootloader found this way sits below the image base, at lower addresses. This vector points above the end of the image.`,
+              },
+              {
+                t: 'Nothing: handlers can point anywhere in the flash',
+                why: `The handlers belong to the same image as the table. One that points outside it is evidence against the base you derived.`,
+              },
+              {
+                t: 'It is a literal-pool word, so it can be ignored',
+                why: `Literal pools sit after functions. The vector table is at the very start of the image, and every word in it is read by the core.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Confirming a load address with a string',
+        problem: `A raw Cortex-M image from a board you own starts with the words \`0x20002000\` and \`0x080020C1\`. Its vector table is 0xC0 bytes long and the reset handler follows it directly. \`strings -t x\` finds \`ACCESS DENIED\` at file offset \`0x1F30\`. Derive the load address, then test it against the string.`,
+        steps: [
+          {
+            ask: 'What base do the vectors suggest?',
+            md: `Clear the Thumb bit: 0x080020C1 becomes 0x080020C0. Subtract the handler's offset in the file, 0xC0: base = 0x080020C0 − 0xC0 = **0x08002000**.`,
+          },
+          {
+            ask: 'If that base is right, at what address does the code see the string?',
+            md: `Base plus file offset: 0x08002000 + 0x1F30 = **0x08003F30**.`,
+          },
+          {
+            ask: 'What bytes would you expect in a literal pool of a function that uses the string?',
+            md: `The address as a little-endian word: \`30 3F 00 08\`. Search the dump for that byte sequence with your hex viewer's search.`,
+          },
+          {
+            ask: 'What do the two possible results mean?',
+            md: `If the bytes appear at a 4-byte-aligned offset just after some function's code, that function loads the string's address, and the base is confirmed by independent evidence.
+
+If they appear nowhere, no code refers to the string at that address, which suggests the base is wrong. Recheck the table length and the vectors before you go any further.`,
+          },
+        ],
+        takeaway: `The vectors give a base of 0x08002000, and finding the word 0x08003F30 in a literal pool confirms it. A base derived from the vector table is a hypothesis; one string pointer is a cheap second piece of evidence, and it's worth having before you import the image anywhere.`,
       },
       `## Reading disassembly
 
@@ -1672,6 +1826,66 @@ Setting one bit in a peripheral register is something firmware does constantly, 
             md: 'These load a word from 0x40000004, OR in bit 5, and store it back. `0x4(a0)` means the address `a0 + 4`.',
           },
         ],
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An RV32 listing shows `lui a0, 0x40001` followed by `sw a1, 0x8(a0)`. Which address does the store write?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`0x40001008`',
+                ok: true,
+                why: `\`lui\` puts 0x40001 in the upper 20 bits, giving 0x40001000, and the store adds its offset of 8.`,
+              },
+              {
+                t: '`0x40001000`',
+                why: `This is the base that \`lui\` builds. The store adds its offset to that base before writing.`,
+              },
+              {
+                t: '`0x00040009`',
+                why: `\`lui\` shifts its operand left by 12 bits. Adding the offset to the unshifted operand mixes up the upper part and the low 12 bits.`,
+              },
+              {
+                t: '`0x40000008`',
+                why: `This drops the last digit of the \`lui\` operand. The upper part is 0x40001, so the base is 0x40001000.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Reading a register clear',
+        problem: `This is a sketch in the same style as the listings above (addresses and encodings left out, and the register address is illustrative). Work out what it does to which register, and write the C it came from.`,
+        lang: 'text',
+        code: `ldr   r0, [pc, #0x8]   @ loads the word after bx lr
+ldr   r1, [r0]
+movs  r2, #0x40
+bics  r1, r2
+str   r1, [r0]
+bx    lr
+.word 0x40000008`,
+        steps: [
+          {
+            ask: 'Which address does the function work on?',
+            md: `The first instruction loads the literal after the return, so \`r0\` = 0x40000008. That is in the peripheral region, so this is a register access.`,
+          },
+          {
+            ask: 'What happens to the value that is read?',
+            md: `It is read into \`r1\`. Then \`bics r1, r2\` clears in \`r1\` every bit that is set in \`r2\`. \`r2\` = 0x40 = 1 << 6, so bit 6 is cleared and the other bits are kept.`,
+          },
+          {
+            ask: 'Where does the result go?',
+            md: `Back to the same address. It's read, modify, write again, with AND NOT in the middle in place of OR.`,
+          },
+          {
+            ask: 'What C produces this?',
+            md: `\`REG &= ~(1u << 6);\`, where \`REG\` is the 32-bit register at 0x40000008. On a real chip you would name the register from the reference manual or SVD file.`,
+          },
+        ],
+        takeaway: `The function clears bit 6 of the register at 0x40000008 and leaves the other 31 bits alone. \`orrs\` sets a bit and \`bics\` clears one; once you know both, most register writes in a dump read like the C they came from. Before you repeat such a write on hardware, look up what that bit controls.`,
       },
       `### The second shape: a compare loop
 
@@ -1775,6 +1989,16 @@ A **cross-reference** is Ghidra's record of which code refers to a given address
 4. Rename functions and variables as you come to understand them (\`L\`). The decompiler view updates everywhere. Analysis is the gradual replacement of names like \`FUN_08004084\` with meaningful ones.
 
 For peripheral registers, compare the addresses with the chip's reference manual or its SVD file. Community loaders exist that apply SVD names automatically.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Keep the original dump untouched',
+        md: `Static analysis never touches the board, but the dump may be the only copy of firmware you can't rebuild. If you damage it, you lose the image you would restore the board from.
+
+- Make the original read-only and record its hash (\`sha256sum full.bin\`), so you can show later that it hasn't changed.
+- Import a copy into Ghidra, and do any cutting or patching on further copies.
+- If a finding makes you want to write a register or reflash the board, treat that as a hardware step with its own backup and recovery plan, on a board you own.`,
+      },
       {
         t: 'predict',
         q: 'You import a Cortex-M image into Ghidra with base address 0 when the correct base is 0x08004000. The code is position-dependent. What will you see?',

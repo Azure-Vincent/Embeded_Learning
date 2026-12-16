@@ -112,6 +112,80 @@ The same feature has a second consequence. Anyone with JTAG access can observe a
 A board with several JTAG devices doesn't need a connector for each. Several TAPs can share TCK and TMS, with one device's TDO feeding the next device's TDI, so the data path runs through all of them in a row.
 
 To talk to one device in the chain, the tool puts the others in BYPASS, and to do that it must know every device's IR length. This is why OpenOCD target files declare a TAP with its \`-irlen\`, and why a wrong chain description produces confusing errors.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A probe is plugged in mid-session and has no idea which state the TAP controller is in. Which sequence puts the TAP in a known state, whatever state it started in?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'Hold TMS high for five TCK cycles',
+                ok: true,
+                why: 'Five clocks with TMS high reach Test-Logic-Reset from any of the 16 states, so the tool needs no knowledge of where it started. That is the reason the rule exists.',
+              },
+              {
+                t: 'Hold TDI high for thirty-two TCK cycles',
+                why: 'TDI carries data into whichever register is being shifted. It has no effect on which state the TAP is in, so the state is still unknown afterwards.',
+              },
+              {
+                t: 'Hold TMS low for sixteen TCK cycles',
+                why: 'Some states, such as the shift states, repeat for as long as TMS stays low. Where the machine ends up then depends on where it began, so one clock per state does not give a known end point.',
+              },
+            ],
+          },
+          {
+            q: 'Two devices share a JTAG chain. After a TAP reset you shift the data registers. The very first bit out on TDO is 0, and the 32 bits after it form a sensible ID with bit 0 set. What does that first bit tell you?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'The device nearest TDO is in BYPASS',
+                ok: true,
+                why: 'After a TAP reset, a device without IDCODE selects its 1-bit BYPASS register, which captures 0. The bits that follow come from the next device along, which does have an IDCODE.',
+              },
+              {
+                t: 'TDO is stuck low, so the scan is unreliable',
+                why: 'A stuck line would give zeros all the way through. Here the later bits change and form a valid-looking ID, so the line is working.',
+              },
+              {
+                t: 'The first IDCODE has a version field of 0',
+                why: 'An IDCODE comes out bit 0 first, and its bit 0 is always 1. The version sits in the top bits, so a leading 0 cannot be the start of an IDCODE at all.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Working out the scan lengths for a two-device chain',
+        problem: `A board has two JTAG devices on one connector. The probe's TDI goes into device A, A's TDO feeds B's TDI, and B's TDO returns to the probe. Device A has a 4-bit IR and device B has a 5-bit IR, and both implement IDCODE.
+
+You want to (1) read both IDCODEs after a TAP reset, and then (2) talk to B alone with A in BYPASS. How many bits does each scan need, and which device's bits come out first?`,
+        steps: [
+          {
+            ask: 'After a TAP reset, which data register does each device put between its TDI and TDO?',
+            md: `Both implement IDCODE, so after a TAP reset each one selects its 32-bit IDCODE register on its own. The data path through the chain is A's 32 bits followed by B's 32 bits: 32 + 32 = **64 bits** for one DR scan that reads both IDs.`,
+          },
+          {
+            ask: 'Which ID reaches the probe first?',
+            md: `Bits leave the chain from the device whose TDO is wired to the probe, which is B. So the first 32 bits out are B's IDCODE, starting with its bit 0 (always 1), and the next 32 are A's. Decode them in the wrong order and you name the two chips the wrong way round.`,
+          },
+          {
+            ask: 'To put A in BYPASS and give B its own instruction, how long is one IR scan?',
+            md: `The instruction registers are chained too, so an IR scan shifts through both: 4 + 5 = **9 bits**. A's 4 bits get A's BYPASS instruction and B's 5 bits get B's instruction, in the same scan. This is the step that needs every device's IR length, and it's why a target file declares each TAP with \`-irlen\`.`,
+          },
+          {
+            ask: "With A in BYPASS, how long is the data path to read B's IDCODE?",
+            md: `A now contributes its 1-bit BYPASS register and B its 32-bit IDCODE: 1 + 32 = **33 bits**. B's 32 bits come out first, and A's bypass bit, which captures 0, comes out last.`,
+          },
+          {
+            ask: "What goes wrong if the configuration says A's IR is 5 bits?",
+            md: `The tool shifts 5 + 5 = 10 bits into a 9-bit path, so every instruction bit lands one place away from where it was meant to go. Both devices then hold instructions nobody chose, and every data scan after that has the wrong length. You get IDs and data that are wrong without being obviously wrong: the confusing errors described above.`,
+          },
+        ],
+        takeaway:
+          'An IR scan is the sum of all the IR lengths, and a DR scan is the sum of the selected data registers, with the device nearest TDO read first. Check the chain description against the IDs you read before you trust anything else the tool reports.',
+      },
       `## How SWD gets the same access over two wires
 
 Four signal pins is a lot to give up on a small microcontroller. Arm's **Serial Wire Debug (SWD)** gives the same access as JTAG over two pins:
@@ -140,6 +214,39 @@ A MEM-AP has three registers that do nearly all the work: \`CSW\` (access size a
 Reading memory doesn't sound like enough to debug a processor, so here is the step that makes it enough. The processor's debug control registers are themselves **memory-mapped** (in the \`0xE000_Exxx\` region on Cortex-M). So are flash, RAM and every peripheral.
 
 That means a debugger that can read and write memory can do everything else too. It can halt the core, read its registers, set breakpoints and program flash, all with ordinary memory accesses through the MEM-AP.`,
+      {
+        t: 'figure',
+        caption:
+          'One SWD transaction on SWDIO, following the four steps above: the probe sends a request, the line turns around, the target answers with an ACK, and the data phase follows (box widths illustrative, not to scale).',
+        svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="SWD request, turnaround, ACK and data phases on SWDIO">
+  <text x="20" y="30" fill="currentColor" font-weight="600">SWDIO during one transaction</text>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="20" y="50" width="180" height="56" rx="4" fill="var(--copper-soft)"/>
+    <rect x="200" y="50" width="90" height="56" rx="4" fill="var(--surface)" stroke-dasharray="4 3"/>
+    <rect x="290" y="50" width="140" height="56" rx="4" fill="var(--ok-soft)"/>
+    <rect x="430" y="50" width="230" height="56" rx="4" fill="var(--surface)"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="110" y="74">request: 8 bits</text>
+    <text x="110" y="95" font-size="13">read/write, register, parity</text>
+    <text x="245" y="83">turnaround</text>
+    <text x="360" y="74">ACK: 3 bits</text>
+    <text x="360" y="95" font-size="13">OK, WAIT or FAULT</text>
+    <text x="545" y="74">data: 32 bits + parity</text>
+    <text x="545" y="95" font-size="13">the register's value</text>
+  </g>
+  <g fill="currentColor" text-anchor="middle" font-size="13">
+    <text x="110" y="134">probe drives</text>
+    <text x="245" y="134">released</text>
+    <text x="360" y="134">target drives</text>
+    <text x="545" y="134">probe on a write,</text>
+    <text x="545" y="152">target on a read</text>
+  </g>
+  <line x1="20" y1="176" x2="650" y2="176" stroke="currentColor" stroke-width="1.5"/>
+  <polygon points="650,171 660,176 650,181" fill="currentColor"/>
+  <text x="660" y="198" text-anchor="end" fill="currentColor" font-size="13">time</text>
+</svg>`,
+      },
       {
         t: 'figure',
         caption: 'The path from your keyboard to a register. Each box only understands the layers right next to it.',

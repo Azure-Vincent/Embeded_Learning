@@ -1558,6 +1558,64 @@ static void sample_task(void *arg)
           },
         ],
       },
+      {
+        t: 'worked',
+        title: 'Setting up a capture to measure jitter',
+        problem: `You want to measure the release jitter of a 10 ms task over 10 000 periods, using the GPIO instrumentation above. You care about timing differences down to 50 µs. You also want a second channel on an ISR you suspect, and a third on a higher-priority task. Work out the sample rate, the capture length, the number of samples to record, and how much timing error the sampling itself adds.`,
+        steps: [
+          {
+            ask: 'What sample rate does the ten-times rule give?',
+            md: `The smallest interval you care about is 50 µs, so sample at least ten times faster: one sample every 5 µs, which is 1 / 5 µs = **200 000 samples per second** (200 kS/s).`,
+          },
+          {
+            ask: 'How long must the capture run?',
+            md: `10 000 periods × 10 ms = **100 s**.`,
+          },
+          {
+            ask: 'How many samples is that?',
+            md: `200 000 samples/s × 100 s = **20 million samples** per channel, or 60 million for three channels. Check that your analyser can hold or stream that much before you start. If it can't, split the run into shorter captures under the same load rather than lowering the sample rate.`,
+          },
+          {
+            ask: 'How much error does the sampling add to one measured period?',
+            md: `Each edge is placed to within one sample, 5 µs. A period is measured between two edges, so its error is at most about 2 × 5 = **10 µs**, comfortably under the 50 µs you care about.`,
+          },
+        ],
+        takeaway: `The sample rate comes from the smallest interval you care about, the capture length from how many periods you need, and their product tells you whether the tool can hold the run. Check the sampling error against your resolution before you trust a jitter figure.`,
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: adding a debug pin and a probe',
+        md: `Before you drive a pin as a debug output, check on the schematic that nothing else drives or uses it. If the board connects that pin to another part's output, your firmware and that part fight over the line. Avoid the chip's strapping pins, which affect how it boots, and pins already used by a peripheral.
+
+Make the connections with the board unpowered. Connect the analyser's ground to the board's ground first, and check in the analyser's documentation that its inputs accept the board's logic level.
+
+When you then measure under worst-case load, change one thing at a time (radio on, then flash writes), so that each change in the trace has one cause.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You run the GPIO measurement for an hour with the radio switched off. The longest period you see on a 10 ms task is 10.05 ms. What can you conclude about the shipped product, which uses the radio?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'Little yet: the worst case was not part of the run.',
+                ok: true,
+                why: `A measurement checks the analysis only under the load it was taken with. The radio adds high-priority tasks and interrupts you did not write, so the run has to be repeated with it on.`,
+              },
+              {
+                t: 'Its jitter is at most 0.05 ms, measured over an hour.',
+                why: `An hour of samples is plenty, but all of them come from a lighter load than the product sees. A long run doesn't make up for leaving the worst case out.`,
+              },
+              {
+                t: "Its jitter is at most 0.05 ms plus the radio's average load.",
+                why: `Adding an average to a maximum gives neither a worst case nor a typical value. Interference from the radio has to be measured while it happens, with the radio on.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## Sizing the stack of each task
 
@@ -1851,6 +1909,34 @@ The cost is one task's stack and a queue hop of latency.
 
 If a peripheral is used by exactly one task anyway, the rule is already satisfied. Don't add a task for its own sake.`,
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Seven tasks write to the console through a shared mutex. You apply the ownership rule and give the console to one log task. Which of these does the new design still need?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'A queue into the log task.',
+                ok: true,
+                why: `The other tasks can no longer touch the UART, so they need a way to hand their text to the owner. A queue carries a copy and lets the sender carry on.`,
+              },
+              {
+                t: 'The console mutex, kept for safety.',
+                why: `Only the log task touches the UART now, so there is nothing for a lock to arbitrate. Keeping it brings back hold times and inversion for no benefit.`,
+              },
+              {
+                t: 'Priority inheritance on the queue.',
+                why: `Queues don't inherit priority, and nothing here needs it: no task holds the console while another waits for it.`,
+              },
+              {
+                t: 'A recursive mutex inside the log task.',
+                why: `A single task using a peripheral never contends with itself, so it needs no lock of any kind.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## Pipelines and back-pressure
 
@@ -1892,6 +1978,58 @@ Whatever you choose, **count it**. A \`dropped\` counter that's visible in the s
         ],
         reveal:
           'The back-pressure travelled all the way up to the task with the hard timing requirement. You have two ways out. Either size the queue for the stall (300 ms × 100 Hz = 30 items plus margin), or send with timeout 0 and count the drops. Either way, decide which loss the product can tolerate.',
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An ISR reports encoder steps to a task through a queue, and the task sometimes falls behind. The task only needs the correct total movement. Which full-queue policy fits?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Coalesce into the pending item.',
+                ok: true,
+                why: `Steps add up, so merging new ones into the item that is already waiting keeps the total exact, without blocking the ISR and without needing more slots.`,
+              },
+              {
+                t: 'Block the producer until there is room.',
+                why: `The producer is an ISR, and an ISR must never wait for a task. Blocking suits producers that can afford to wait.`,
+              },
+              {
+                t: 'Drop the newest and count the drops.',
+                why: `Every dropped item is lost movement, so the total the task works out would be wrong. A counter tells you it happened but doesn't restore the count.`,
+              },
+              {
+                t: 'Overwrite with the latest value.',
+                why: `Overwriting suits a value where only the latest matters, such as a setpoint. Each encoder report is a change, so overwriting loses all but the last one.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Sizing a sample queue for a storage stall',
+        problem: `A sampling task produces 200 samples per second, each a 12-byte \`sample_t\`, and sends them with timeout 0 to a storage task. The storage task can write 400 samples per second, but the card stalls for up to 250 ms, at most once a second. The queue currently holds 16 samples. Assume the queue is empty when a stall begins. How many samples are lost in a stall now, what length avoids losses, and what does it cost in RAM?`,
+        steps: [
+          {
+            ask: 'How many samples arrive during one stall?',
+            md: `200 samples/s × 0.25 s = **50 samples**, and the storage task takes none of them.`,
+          },
+          {
+            ask: 'With 16 slots and timeout 0, how many are dropped?',
+            md: `The first 16 fit, and the rest fail to send: 50 − 16 = **34 dropped samples** per stall. The sampler keeps its timing because the send never blocks, and the drop counter shows 34.`,
+          },
+          {
+            ask: 'What length avoids drops, with some margin?',
+            md: `At least 50. Adding 25 % margin gives 62.5, so round up to **64 slots**.`,
+          },
+          {
+            ask: 'What does it cost, and does the backlog clear before the next stall?',
+            md: `The queue storage is 64 × 12 bytes = **768 bytes**, plus the queue's own control structure. After the stall the backlog drains at 400 − 200 = 200 samples/s, so 50 samples clear in 50 / 200 = **0.25 s**, well before the next stall a second later.`,
+          },
+        ],
+        takeaway: `Burst depth = production rate × stall time, and the drain time has to be shorter than the gap between stalls. Keep the timeout-0 send and the counter anyway, so a stall longer than you planned for costs counted samples and never the sampler's timing.`,
       },
 
       `## Drawing the task diagram
@@ -1945,6 +2083,12 @@ Supervision should prove that **every important task is making progress**. It wo
 
 ESP-IDF provides this as the **task watchdog (TWDT)**. A task subscribes with \`esp_task_wdt_add(NULL)\` and must then call \`esp_task_wdt_reset()\` within the configured timeout. The idle tasks are subscribed by default.`,
       {
+        t: 'figure',
+        caption:
+          'An illustrative supervision timeline (times chosen for the drawing): the supervisor feeds the hardware watchdog only while every task has checked in recently. When the process task gets stuck, the feeds stop and the watchdog resets the MCU one timeout after the last feed.',
+        svg: figSupervisor,
+      },
+      {
         t: 'widget',
         name: 'timer-lab',
         props: { mode: 'watchdog' },
@@ -1985,6 +2129,40 @@ static void process_task(void *arg)
             md: 'There is exactly one check-in, at the bottom of the loop. If the task deadlocks on a mutex inside `process()`, or spins forever, it never reaches this line.',
           },
         ],
+      },
+      {
+        t: 'worked',
+        title: 'Choosing the task watchdog timeout for the process task',
+        problem: `Take \`process_task\` from the code above. Its receive waits at most 1000 ms, and you have measured \`process()\` at up to 200 ms on the worst input. The product requirement is that a stuck task is detected within 3 s. Choose a task watchdog timeout, and say how you would check it before you let it reset a device.`,
+        steps: [
+          {
+            ask: 'What is the longest gap between two check-ins of a healthy task?',
+            md: `After a check-in the loop goes back to \`xQueueReceive\`. In the worst case an item arrives just before the 1000 ms timeout, and then \`process()\` runs for 200 ms before the next \`esp_task_wdt_reset()\`. So the longest healthy gap is 1000 + 200 = **1200 ms**.`,
+          },
+          {
+            ask: 'What limits the timeout from below, and what from above?',
+            md: `From below, it must be longer than 1200 ms, or a healthy task under load is reported as dead. From above, a stuck task is reported one timeout after its last check-in, so the timeout can be at most **3 s**.`,
+          },
+          {
+            ask: 'Pick a value.',
+            md: `**2 s** sits between the two limits. It leaves 800 ms above the longest healthy gap, and a stuck task is reported at most 2 s after its last check-in, inside the 3 s requirement.`,
+          },
+          {
+            ask: 'How do you check it safely?',
+            md: `First run on a development unit with the watchdog set to report only, not to reset. Drive the worst input so that \`process()\` takes its longest, and confirm that no report appears. Then make the task stall on purpose (for example, have a test task hold a mutex that \`process()\` needs) and confirm the report names the task within about 2 s. Only then enable the reset.`,
+          },
+        ],
+        takeaway: `The timeout must be longer than the longest healthy loop and shorter than the detection time you need. Measure the loop's worst case first, and see the watchdog fire on a deliberate stall before you let it reset anything.`,
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: turning on a watchdog reset',
+        md: `A watchdog that resets too eagerly can trap a device in a reset loop: it restarts, a slow start-up path misses the first check-in, and it resets again before you can do anything about it.
+
+So bring supervision in by stages. Start on a development unit with a generous timeout and the reset off, so the watchdog only reports. Exercise every slow path, start-up and the worst-case inputs included, and read the reports. Make sure you still have a way to reflash the board if the reset were to fire during start-up.
+
+Then enable the reset, and roll it out to a few devices before the rest of a fleet, with the known-good image ready.`,
       },
       {
         t: 'callout',

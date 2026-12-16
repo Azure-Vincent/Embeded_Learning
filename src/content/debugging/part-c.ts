@@ -1019,6 +1019,47 @@ Now that you know what the chips are, how do the bytes come out? There are three
 | **The memory chip itself** | An external flash chip is read directly over SPI, in circuit or desoldered | A flash reader or clip; the processor held in reset so it does not drive the bus |
 
 None of these is exotic. All three are ordinary engineering operations with vendor support. Each one also has a corresponding lock, and we'll come to the locks in the second half of the lesson.`,
+      {
+        t: 'figure',
+        caption:
+          'The three read-back paths from the table, each with the kind of lock that closes it. A lock on one path does nothing for the other two.',
+        svg: `<svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Three rows: debug probe, serial adapter and flash clip, each leading to what it talks to and the lock that closes it">
+<defs><marker id="dbgc-f2-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="110" y="24" text-anchor="middle" font-weight="600" fill="currentColor">What you connect</text>
+<text x="355" y="24" text-anchor="middle" font-weight="600" fill="currentColor">What it talks to</text>
+<text x="610" y="24" text-anchor="middle" font-weight="600" fill="currentColor">What closes it</text>
+<rect x="20" y="40" width="180" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="110" y="77" text-anchor="middle" fill="currentColor">Debug probe</text>
+<rect x="240" y="40" width="230" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="355" y="68" text-anchor="middle" fill="currentColor">SWD or JTAG port</text>
+<text x="355" y="88" text-anchor="middle" font-size="13" fill="var(--muted)">reads flash as memory</text>
+<rect x="510" y="40" width="200" height="64" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/>
+<text x="610" y="68" text-anchor="middle" fill="currentColor">disable debug, or</text>
+<text x="610" y="88" text-anchor="middle" fill="currentColor">require a password</text>
+<line x1="200" y1="72" x2="236" y2="72" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f2-arr)"/>
+<line x1="470" y1="72" x2="506" y2="72" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f2-arr)"/>
+<rect x="20" y="130" width="180" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="110" y="167" text-anchor="middle" fill="currentColor">UART or USB adapter</text>
+<rect x="240" y="130" width="230" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="355" y="158" text-anchor="middle" fill="currentColor">ROM or serial bootloader</text>
+<text x="355" y="178" text-anchor="middle" font-size="13" fill="var(--muted)">its read command</text>
+<rect x="510" y="130" width="200" height="64" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/>
+<text x="610" y="158" text-anchor="middle" fill="currentColor">disable or restrict it,</text>
+<text x="610" y="178" text-anchor="middle" fill="currentColor">or require a password</text>
+<line x1="200" y1="162" x2="236" y2="162" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f2-arr)"/>
+<line x1="470" y1="162" x2="506" y2="162" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f2-arr)"/>
+<rect x="20" y="220" width="180" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="110" y="257" text-anchor="middle" fill="currentColor">Flash reader and clip</text>
+<rect x="240" y="220" width="230" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="355" y="248" text-anchor="middle" fill="currentColor">External SPI flash chip</text>
+<text x="355" y="268" text-anchor="middle" font-size="13" fill="var(--muted)">bypasses the processor</text>
+<rect x="510" y="220" width="200" height="64" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/>
+<text x="610" y="248" text-anchor="middle" fill="currentColor">encrypt what is stored,</text>
+<text x="610" y="268" text-anchor="middle" fill="currentColor">keep the key in the chip</text>
+<line x1="200" y1="252" x2="236" y2="252" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f2-arr)"/>
+<line x1="470" y1="252" x2="506" y2="252" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbgc-f2-arr)"/>
+</svg>`,
+      },
       `## On real hardware: reading back your own board
 
 Let's take the three paths in turn, on the course's boards.
@@ -1055,6 +1096,44 @@ esptool --chip esp32 image-info full_app.bin               # header and segments
           },
         ],
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You planned `read-flash 0 0x400000 full.bin`, but `flash-id` reports a 2 MB chip. Which command backs up the whole chip?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`esptool read-flash 0 0x200000 full.bin`',
+                ok: true,
+                why: `2 MB is 0x200000 bytes. Starting at offset 0 with that length reads every byte of this chip and nothing beyond it.`,
+              },
+              {
+                t: '`esptool read-flash 0 0x400000 full.bin`',
+                why: `This length assumes a 4 MB chip. Asking for more than the chip holds gives you a file that doesn't match the chip, if the read succeeds at all.`,
+              },
+              {
+                t: '`esptool read-flash 0x1000 0x200000 full.bin`',
+                why: `Starting at 0x1000 skips the first 4 kB, and the length then runs past the end of a 2 MB chip.`,
+              },
+              {
+                t: '`esptool write-flash 0 full.bin`',
+                why: `This is a write. It would replace the chip's contents with whatever is in the file, which is the opposite of a backup.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Reading without writing',
+        md: `The ROM bootloader that answers \`read-flash\` also writes and erases flash, and it carries out whatever command you type.
+
+- Before you press Enter, check that the command is a read. A \`write-flash\` or \`erase-flash\` sent by mistake destroys firmware you may have no other copy of.
+- Use the size \`flash-id\` reports, not the size you expected.
+- Read the whole chip first and make that file read-only (\`chmod a-w full.bin\`). Every later experiment starts from a copy of it.`,
+      },
       `To find your way around the dump, you need to know where things sit by default. The second-stage bootloader is at offset \`0x1000\` on the original ESP32 and at \`0x0\` on the ESP32-S3, C3 and C6. The partition table defaults to \`0x8000\` and the factory application to \`0x10000\`.
 
 ### Cortex-M parts: the debug port
@@ -1084,6 +1163,45 @@ The third path goes around the processor. If the firmware is in a separate flash
 Two conditions have to hold. The processor must be held in reset, so that two masters don't fight over the bus. And the clip's supply must not back-power the board.
 
 Because this path bypasses the processor entirely, nothing the firmware does can prevent it. That's why it matters so much for security.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Clipping onto a flash chip',
+        md: `A clip puts a second master on a bus the board's processor normally drives, and it can power the chip from your programmer.
+
+- Hold the processor in reset before you read, so two masters never drive the bus at once.
+- Check the flash chip's supply voltage in its datasheet, and set the programmer to match before you attach the clip.
+- Make sure the clip's supply can't back-power the rest of the board. Your programmer's documentation says how it expects the board to be powered.
+- Only read. The same programmer and \`flashrom\` can also erase and write the chip.`,
+      },
+      {
+        t: 'worked',
+        title: 'Backing up a MAX78000 before you change anything',
+        problem: `You own a MAX78000 board with an unlocked debug port, and you're about to try a new configuration on it. Plan a backup of its 512 KB of flash at \`0x1000_0000\` that you can trust, using OpenOCD's \`dump_image\`.`,
+        steps: [
+          {
+            ask: 'What length do you ask for, and where does the flash end?',
+            md: `512 KB = 512 × 1024 = 524,288 bytes = **0x80000**. The flash spans 0x1000_0000 to 0x1000_0000 + 0x80000 − 1 = **0x1007_FFFF**.`,
+          },
+          {
+            ask: 'Which command do you run, and why is it safe?',
+            md: `After \`reset halt\`, run \`dump_image backup1.bin 0x10000000 0x80000\`. \`dump_image\` copies target memory into a file on your PC. It writes nothing to the board.`,
+          },
+          {
+            ask: 'How do you know the read is complete?',
+            md: `Check the file size with \`ls -l backup1.bin\`. It must be exactly 524,288 bytes. A shorter file means the read stopped early.`,
+          },
+          {
+            ask: 'How do you know the read is correct?',
+            md: `Read again into \`backup2.bin\` and compare: \`cmp backup1.bin backup2.bin\` prints nothing when the files are identical. A difference points at the connection (wiring or probe speed). Fix that and read again before you trust either file.`,
+          },
+          {
+            ask: 'Does the content look like firmware?',
+            md: `If the dump is all \`FF\`, the flash is erased or the read went wrong. On an eCTF board the MITRE bootloader sits at 0x1000_0000, so expect its vector table at the start: a RAM address, then odd addresses between 0x1000_0000 and 0x1007_FFFF.`,
+          },
+        ],
+        takeaway: `Two identical 524,288-byte reads that start with a sensible vector table make a backup you can trust. Make it before any change and store it read-only. The same three checks (size, a repeat read, and a look at the first words) apply to a backup from any chip.`,
+      },
       `## Worked example: orienting yourself in a dump
 
 You have \`full.bin\`, read from an ESP32 development board you own. It's 4 MB of bytes with no labels. Before you disassemble anything, let's work out what's where, one check at a time. Each check uses something you already know about the layout.

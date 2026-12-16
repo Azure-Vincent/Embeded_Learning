@@ -2175,6 +2175,39 @@ A watchdog feed should be reachable only when the supervised work has really com
 If a legitimate operation takes longer than the timeout, break it into steps that each make progress, or change the timeout for a stated reason.`,
       },
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A supervised task contains this loop while it waits for an SD card. What happens if the card never becomes ready?',
+            kind: 'code',
+            lang: 'c',
+            code: C`while (!sd_ready()) {
+    esp_task_wdt_reset();
+    vTaskDelay(pdMS_TO_TICKS(10));
+}`,
+            choices: [
+              {
+                t: 'The task waits forever and the watchdog never notices.',
+                ok: true,
+                why: `The check-in inside the wait loop keeps telling the watchdog the task is healthy while it makes no progress at all. A check-in should only be reachable after a real cycle of work.`,
+              },
+              {
+                t: 'The watchdog resets the device after its timeout.',
+                why: `That would happen without the check-in inside the loop. With it, the watchdog hears from the task every 10 ms.`,
+              },
+              {
+                t: 'The delay lets the idle task feed the watchdog instead.',
+                why: `The idle task's check-in only shows that the idle task runs. This task is subscribed on its own, and it is the call inside the loop that keeps its entry quiet.`,
+              },
+              {
+                t: 'The kernel times the loop out after the watchdog period.',
+                why: `The kernel has no idea this loop is a wait. It sees a task that delays and runs normally, and nothing times it out.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'callout',
         kind: 'security',
         title: 'Why this matters for secure firmware',

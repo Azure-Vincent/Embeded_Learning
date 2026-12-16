@@ -1215,6 +1215,37 @@ You have \`full.bin\`, read from an ESP32 development board you own. It's 4 MB o
 
 What if none of this works? If the dump from offset \`0x1000\` onward looks like uniform noise, with no \`E9\`, no strings and no structure, then flash encryption is enabled and you're looking at ciphertext. That's the defence working.`,
       {
+        t: 'worked',
+        title: 'Cutting partitions out of an ESP32 dump',
+        problem: `Continue with the dump above. \`full.bin\` is 4 MB, and the partition table lists \`nvs\` at \`0x9000\` with size \`0x6000\`, \`phy_init\` at \`0xF000\`, and \`factory\` at \`0x10000\` with size 1 MB. Cut the application and the NVS partition into files of their own, without changing \`full.bin\`.`,
+        steps: [
+          {
+            ask: 'Does the NVS size agree with the layout?',
+            md: `0x6000 = 24,576 bytes, and 0x9000 + 0x6000 = 0xF000, exactly where \`phy_init\` begins. The table is consistent, so NVS is 0x9000 to 0xEFFF.`,
+          },
+          {
+            ask: 'Which bytes are the application?',
+            md: `It starts at 0x10000 (65,536) and is 1 MB = 0x100000 = 1,048,576 bytes long, so it runs up to 0x10FFFF.`,
+          },
+          {
+            ask: 'How do you turn those offsets into commands?',
+            md: `\`dd\` copies a slice of a file in blocks. With 4096-byte blocks, every offset here divides exactly: 0x10000 / 4096 = 16, 0x100000 / 4096 = 256, 0x9000 / 4096 = 9 and 0x6000 / 4096 = 6.
+
+\`\`\`
+dd if=full.bin of=app.bin bs=4096 skip=16 count=256
+dd if=full.bin of=nvs.bin bs=4096 skip=9 count=6
+\`\`\`
+
+\`if=\` is only read; each command writes a new file named by \`of=\`.`,
+          },
+          {
+            ask: 'How do you check the cut before analysing it?',
+            md: `\`app.bin\` should be 1,048,576 bytes and \`nvs.bin\` 24,576 bytes. \`xxd -l 16 app.bin\` should show \`E9\` as the first byte. Anything else means a wrong offset (or encrypted flash), so recheck before you go further.`,
+          },
+        ],
+        takeaway: `The application is 0x10000 to 0x10FFFF and NVS is 0x9000 to 0xEFFF. Partition offsets become \`dd\` arguments once you divide by the block size, and each cut is checked by its size and its first byte. \`full.bin\` itself is never modified.`,
+      },
+      {
         t: 'predict',
         q: 'A product enables flash encryption on an ESP32 but leaves the UART ROM bootloader fully functional. An attacker reads the whole flash with esptool. What do they get?',
         choices: [

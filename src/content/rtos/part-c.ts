@@ -205,6 +205,43 @@ The opposite mistake is guarding a resource with a **binary semaphore**. It work
 
 The rule: signal with semaphores or notifications, and lock with mutexes.`,
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'This version of the bus read returns early when the read fails. What happens the first time `i2c_read_imu_registers()` returns an error?',
+            kind: 'code',
+            lang: 'c',
+            code: C`if (xSemaphoreTake(s_i2c_mutex, pdMS_TO_TICKS(20)) != pdTRUE) {
+    return ESP_ERR_TIMEOUT;
+}
+esp_err_t err = i2c_read_imu_registers(out);
+if (err != ESP_OK) {
+    return err;
+}
+xSemaphoreGive(s_i2c_mutex);`,
+            choices: [
+              {
+                t: 'The mutex is never given, so every later take of it times out.',
+                ok: true,
+                why: `The early return skips the give, so the kernel still records this task as the holder. Every later take, by any task including this one, waits its full timeout and fails.`,
+              },
+              {
+                t: 'The kernel gives the mutex back when the function returns.',
+                why: `The kernel tracks which task holds a mutex, not which function took it. Returning from a function releases nothing.`,
+              },
+              {
+                t: 'Only the IMU task is affected, because it is the owner.',
+                why: `Ownership decides who may give the mutex. While it stays taken, every task that shares the bus has to wait on it.`,
+              },
+              {
+                t: 'Nothing, because the 20 ms timeout releases the lock.',
+                why: `The timeout limits how long a taker waits for the mutex. It never takes the mutex away from a task that holds it.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## How priority inversion happens
 

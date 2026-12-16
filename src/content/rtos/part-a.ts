@@ -136,7 +136,7 @@ That's the cost. What you get in exchange is large:
               },
               {
                 t: 'About 8.8 ms on average, half a pass, so it meets 20 ms.',
-                why: 'An average says nothing about the press that arrives just after a poll. A timing requirement has to hold in the worst case.',
+                why: 'An average says nothing about the press that arrives right after a poll. A timing requirement has to hold in the worst case.',
               },
             ],
           },
@@ -757,7 +757,7 @@ How is a cooperative RTOS different from the bare-metal dispatcher of the previo
               {
                 t: '17 ms',
                 ok: true,
-                why: 'In the worst case Alarm becomes ready just after Logger starts a 15 ms stretch. When Logger yields, Alarm is the highest-priority ready task, so it runs next and finishes 2 ms later: 15 + 2 = 17 ms.',
+                why: 'In the worst case Alarm becomes ready right after Logger starts a 15 ms stretch. When Logger yields, Alarm is the highest-priority ready task, so it runs next and finishes 2 ms later: 15 + 2 = 17 ms.',
               },
               {
                 t: '23 ms',
@@ -1952,7 +1952,7 @@ Notice what that leaves out. A yield never gives time to a lower-priority task. 
         t: 'check',
         questions: [
           {
-            q: 'Time slicing is on with a 10 ms tick. Tasks P, Q and R are all at priority 3, never block, and nothing higher is ready. P has just been switched out at a tick. How long until P runs again?',
+            q: 'Time slicing is on with a 10 ms tick. Tasks P, Q and R are all at priority 3, never block, and nothing higher is ready. P is switched out at a tick. How long until P runs again?',
             kind: 'concept',
             choices: [
               {
@@ -2202,7 +2202,7 @@ A later lesson shows that assigning priority by period (rate-monotonic) is prova
         steps: [
           {
             ask: 'If Logger is higher, how long can Button take to finish?',
-            md: 'If Button is released just as Logger starts, Logger runs all 30 ms first. Button then finishes at 30 + 0.5 = **30.5 ms**, six times its 5 ms deadline.',
+            md: 'If Button is released at the moment Logger starts, Logger runs all 30 ms first. Button then finishes at 30 + 0.5 = **30.5 ms**, six times its 5 ms deadline.',
           },
           {
             ask: 'If Button is higher, what is its worst case?',

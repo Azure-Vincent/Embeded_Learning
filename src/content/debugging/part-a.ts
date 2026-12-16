@@ -1363,6 +1363,35 @@ That behaviour gives each pin a signature you can measure in three situations:
 | **RX** (device input) | No continuity to ground or supply | Often high through a pull-up, sometimes floating | No activity |
 
 Notice the trap in the middle column: TX and VCC both read "high" on a meter at idle. What separates them is the last column. TX **moves** when the device prints, and VCC never does.`,
+      {
+        t: 'figure',
+        caption: `One 8N1 frame carrying 0x55, the character U: a low start bit, the data bits least-significant first, and a high stop bit. Because 0x55 alternates every bit, each pulse is exactly one bit long.`,
+        svg: `<svg viewBox="0 0 680 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14"><g stroke="var(--line)" stroke-dasharray="3 3"><line x1="90" y1="62" x2="90" y2="140"/><line x1="140" y1="62" x2="140" y2="140"/><line x1="190" y1="62" x2="190" y2="140"/><line x1="240" y1="62" x2="240" y2="140"/><line x1="290" y1="62" x2="290" y2="140"/><line x1="340" y1="62" x2="340" y2="140"/><line x1="390" y1="62" x2="390" y2="140"/><line x1="440" y1="62" x2="440" y2="140"/><line x1="490" y1="62" x2="490" y2="140"/><line x1="540" y1="62" x2="540" y2="140"/><line x1="590" y1="62" x2="590" y2="140"/></g><path d="M30 70 H90 V130 H140 V70 H190 V130 H240 V70 H290 V130 H340 V70 H390 V130 H440 V70 H490 V130 H540 V70 H650" fill="none" stroke="var(--sig1)" stroke-width="2.5"/><g text-anchor="middle" fill="currentColor"><text x="60" y="55">idle</text><text x="115" y="55">0</text><text x="165" y="55">1</text><text x="215" y="55">0</text><text x="265" y="55">1</text><text x="315" y="55">0</text><text x="365" y="55">1</text><text x="415" y="55">0</text><text x="465" y="55">1</text><text x="515" y="55">0</text><text x="565" y="55">1</text><text x="620" y="55">idle</text></g><g text-anchor="middle" fill="var(--muted)"><text x="115" y="160">start</text><text x="165" y="160">D0</text><text x="215" y="160">D1</text><text x="265" y="160">D2</text><text x="315" y="160">D3</text><text x="365" y="160">D4</text><text x="415" y="160">D5</text><text x="465" y="160">D6</text><text x="515" y="160">D7</text><text x="565" y="160">stop</text></g><path d="M140 178 V190 M140 184 H190 M190 178 V190" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="200" y="190" fill="currentColor">one bit: 8.68 µs at 115200 baud</text><text x="340" y="220" text-anchor="middle" fill="currentColor">0x55 = 0101 0101, sent D0 first</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'With the power off, a candidate pin has no continuity to ground or to a supply. Powered, the meter reading on it wanders around 1.2 V on a 3.3 V board, and it shows no activity during boot. What is it most likely to be?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'RX, a device input left floating',
+                ok: true,
+                why: `An input with no pull-up isn't driven by anything, so its voltage drifts. The table allows for exactly this: RX is sometimes floating, and it shows no activity at boot.`,
+              },
+              {
+                t: 'TX, caught partway through printing a byte',
+                why: `A transmitting line idles high between bytes and reads near the rail at idle. A pin that never shows boot activity isn't carrying the device's output.`,
+              },
+              {
+                t: 'VCC, from a weak or overloaded regulator',
+                why: `A supply pin has continuity to a supply rail with the power off, and this pin has none. A supply also holds a steady voltage instead of wandering.`,
+              },
+            ],
+          },
+        ],
+      },
       `## The procedure on real hardware
 
 ### 1. Look

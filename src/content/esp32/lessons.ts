@@ -7459,6 +7459,37 @@ The radio draws short bursts of high current when it transmits (hundreds of mill
 
 There's also a consequence you met in the pin lesson: on the ESP32, ADC2 is unavailable while Wi-Fi runs.`,
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A mains-powered device in station mode reacts noticeably late to commands sent to it over the network. Which setting trades that latency against power, and in which direction?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Reduce power save with `esp_wifi_set_ps()`',
+              ok: true,
+              why: `With the default \`WIFI_PS_MIN_MODEM\` the radio sleeps between beacons, so incoming traffic waits. Reducing power save keeps the radio listening, at the cost of more current, which a mains-powered device can afford.`,
+            },
+            {
+              t: 'Turn power save up, to keep the radio cooler',
+              why: `More power save means the radio sleeps more, so traffic waits longer. That moves latency the wrong way.`,
+            },
+            {
+              t: 'Raise the FreeRTOS tick rate for faster task switching',
+              why: `The tick affects task timing on the chip. The delay here comes from the radio sleeping between beacons.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Bring up the radio on a supply that can take the bursts.** If a board resets with a brownout the moment Wi-Fi starts, don't work around it in firmware; fix the supply. Use a short, good USB cable on a port or supply that can deliver the current, keep bulk capacitance close to the module, and log \`esp_reset_reason()\` at boot so you can tell brownouts from software resets. A brownout loop on a product shows up as a device that resets every time it tries to connect.`,
+    },
+
     `## Bluetooth Low Energy as a set of concepts
 
 You might expect BLE to be "wireless serial". It's better understood as a small database protocol, and three ideas describe it:
@@ -7476,6 +7507,31 @@ One hardware limit to keep in mind: only the original ESP32 supports Bluetooth C
 **Coexistence.** Wi-Fi and Bluetooth share one 2.4 GHz radio and antenna, and a coexistence arbiter time-slices it between them. Both work together, each with reduced throughput and more latency than it would have alone.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A smart lock exposes an "unlock" characteristic with the write property and no requirement for pairing or encryption. Who can write it?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Any BLE device in radio range',
+              ok: true,
+              why: `Without a pairing and encryption requirement, the characteristic accepts writes from whatever connects. Sensitive characteristics must demand an encrypted link.`,
+            },
+            {
+              t: 'Only the phone that set the lock up',
+              why: `Nothing in this design records or checks which phone set it up. Access control has to be declared on the characteristic itself.`,
+            },
+            {
+              t: 'Nobody, because advertising hides it',
+              why: `Advertising data is public, and a connected client can discover the whole GATT table. Not advertising a characteristic doesn't hide it.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'security',
       md: `**Three basics.**
@@ -7485,6 +7541,30 @@ One hardware limit to keep in mind: only the original ESP32 supports Bluetooth C
 3. **BLE characteristics are readable by any nearby device** unless they require pairing and encryption. Mark sensitive characteristics accordingly, and test with a generic BLE scanner app on a phone you own.
 
 Experiment only on networks and devices that are yours.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Taking bench credentials out of a project',
+      problem: `A project began with the example's \`WIFI_SSID\` and \`WIFI_PASS\` defines holding the real office network's password, and those commits are already in the team's repository. You are turning it into something that can be given to others. What do you do, and in which order?`,
+      steps: [
+        {
+          ask: 'Is deleting the two defines enough?',
+          md: `No. The password is in the repository history and in every binary built from it, so anyone with either has it. Treat it as exposed.`,
+        },
+        {
+          ask: 'What is the first action, before any code change?',
+          md: `Change the network password (or ask whoever runs the network to). That makes the leaked copies useless, whatever happens to the history.`,
+        },
+        {
+          ask: 'Where do the credentials come from instead?',
+          md: `From provisioning at set-up (the \`network_provisioning\` component over BLE or a temporary access point), stored in NVS by the Wi-Fi driver. The firmware then contains no network secret at all.`,
+        },
+        {
+          md: `Remember that NVS is readable with esptool unless it is encrypted. Plan NVS encryption together with flash encryption from the security section before devices go to people you don't control, and test the provisioning flow on your own network first.`,
+        },
+      ],
+      takeaway: `A secret that reached source control is compromised: rotate it first, then remove it, then supply it at provisioning and protect where it is stored.`,
     },
 
     {
@@ -7516,6 +7596,36 @@ Wait for the got-IP event. Have the handler set an event-group bit or give a sem
       reveal: `An authentication failure arrives as \`WIFI_EVENT_STA_DISCONNECTED\`, with a reason code indicating that the handshake or authentication failed. The handler retries, with no limit and no delay. So the device never gets an address, the log scrolls, and the radio stays busy.
 
 A better policy has three parts. Count the retries. Back off between them (1 s, 2 s, 4 s ... capped). And treat an authentication-type reason differently from "access point not found", for instance by re-entering provisioning after several failures.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'A reconnect schedule with back-off',
+      problem: `You replace the example's immediate retry with a back-off: after each failed attempt, wait 1 s, then 2 s, 4 s, and so on, doubling up to a cap of 60 s. The first attempt is at t = 0 and the access point stays unreachable. How many attempts are made in the first 5 minutes, and when does the schedule settle?`,
+      steps: [
+        {
+          ask: 'What are the waits before the cap applies?',
+          md: `1, 2, 4, 8, 16, 32 s. The next doubling would be 64 s, so from then on each wait is the 60 s cap.`,
+        },
+        {
+          ask: 'At what times are the attempts made?',
+          md: `Adding the waits up: 0, 1, 3, 7, 15, 31, 63, 123, 183, 243 s, and the next would be 303 s.`,
+        },
+        {
+          ask: 'How many attempts fall within 300 s?',
+          md: `Ten. After the first minute the device tries once a minute, instead of as fast as the driver reports failures.`,
+        },
+        {
+          md: `Reset the wait to 1 s on \`IP_EVENT_STA_GOT_IP\`, so a short outage later is recovered quickly. For authentication-type reasons, count the failures and fall back to provisioning rather than retrying the same wrong password for ever.`,
+        },
+      ],
+      takeaway: `Back-off keeps recovery fast for short outages and cheap for long ones. Work out the attempt times once, so you know how quickly a device returns after the access point does.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Change a production network in stages.** If you change the SSID, password or security mode that deployed devices use, any device that misses the change goes offline and can't be reached to fix it. Keep the old network running until every device has reported in on the new one, make sure devices fall back to provisioning after repeated authentication failures, and try the change on one or two units you can reach physically before the rest.`,
     },
 
     {

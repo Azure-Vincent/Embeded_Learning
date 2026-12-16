@@ -4401,6 +4401,31 @@ A task that blocks on that queue reacts to data without polling. It also learns 
 Now the second idea in this section. UART carries bytes, not messages, so **you** define where a message ends: a terminator such as a newline, a length prefix, or a gap in time. Never assume one \`uart_read_bytes\` call returns one whole message.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'Your event task receives `UART_BUFFER_FULL` right after a long flash write kept the reading task busy. What does that tell you?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Incoming bytes were lost',
+              ok: true,
+              why: `The ring buffer filled because nobody was reading it, so bytes that arrived after that had nowhere to go. Read faster, enlarge the buffer, or resynchronise your parser.`,
+            },
+            {
+              t: 'The baud rates of the two ends differ',
+              why: `A rate mismatch shows up as framing errors and garbage bytes. This event is about how much data is waiting, not how it was decoded.`,
+            },
+            {
+              t: 'The other device sent a break condition',
+              why: `A break has its own event type. This one reports that the receive side ran out of room.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'mistake',
       md: `**Reusing UART0 casually.** If you install your own driver on \`UART_NUM_0\`, or wire a device to its pins, you're fighting the console. Log output goes to your device. The device's output corrupts the monitor and auto-reset flashing. And the ROM prints its boot messages on those pins at every reset, whatever your firmware does.
@@ -4505,6 +4530,54 @@ if (n > 0) {
 
 Why didn't testing find it? Short bench messages never reach 64 bytes in one read. The data may also contain a zero byte or half a message. Dealing with that is the parser's job, as in the previous exercise.`,
       answer: { type: 'number', value: 63, tol: 0, unit: 'bytes' },
+    },
+
+    {
+      t: 'worked',
+      title: 'Bringing up a new serial device without risking either board',
+      problem: `You want to connect a sensor module with a UART to an ESP32 dev board. Its datasheet says 9600 baud, 8N1, but you aren't sure whether it runs its I/O at 3.3 V or 5 V. Plan the bring-up from an unwired module to a working link.`,
+      steps: [
+        {
+          ask: "How do you find out the module's signal level before connecting it?",
+          md: `Power the module alone and measure its TX pin against its ground with a multimeter. A UART idles high, so the meter shows the high level directly. Above 3.6 V (VDD + 0.3 V) it needs a divider or level shifter before the ESP32's RX.`,
+        },
+        {
+          ask: 'Which pins do you use on the ESP32?',
+          md: `Not UART0 (GPIO1/3, the console), not a strapping pin (the idle-high TX would hold it high at reset), not GPIO6 to 11 or input-only pins for TX. GPIO16/17 on a module without PSRAM, routed to UART1, are a good choice.`,
+        },
+        {
+          ask: 'How can you test your firmware before the module is attached?',
+          md: `Connect the ESP32's own TX pin to its RX pin with a wire (a loopback). The echo example then receives exactly what it sends, which proves the pins, baud rate and driver set-up on their own.`,
+        },
+        {
+          md: `Now wire ground first, then module TX to ESP32 RX and ESP32 TX to module RX, and set 9600 8N1 in \`uart_config_t\`. If you see garbage, check the baud rate and the frame format before you suspect the wiring.`,
+        },
+      ],
+      takeaway: `Measure the level, choose pins that don't affect boot or the console, prove the firmware in loopback, then connect ground before signals. Each step tests one thing, so a failure tells you where to look.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Will the ring buffer survive a busy task?',
+      problem: `A device streams data at 57600 baud, 8N1, without pauses. Your reading task can be held up for at most 150 ms (for example by higher-priority work). The RX ring buffer passed to \`uart_driver_install\` is 1024 bytes. Does any data get lost?`,
+      steps: [
+        {
+          ask: 'How many bytes per second does the line carry?',
+          md: `An 8N1 frame is 10 bits (start, 8 data, stop), so \`57600 / 10 = 5760\` bytes per second.`,
+        },
+        {
+          ask: 'How many bytes arrive while the task is held up?',
+          md: `\`5760 × 0.150 = 864\` bytes.`,
+        },
+        {
+          ask: 'Does that fit?',
+          md: `\`1024 − 864 = 160\` bytes to spare, so nothing is lost in this worst case. The margin is small: a slightly longer delay or a higher baud rate would overflow it.`,
+        },
+        {
+          md: `Pass an event queue to the driver and log \`UART_BUFFER_FULL\` and \`UART_FIFO_OVF\`. If your estimate of the worst delay was wrong, those events tell you in testing instead of as silently missing data in the field.`,
+        },
+      ],
+      takeaway: `Bytes per second is baud divided by bits per frame; multiply by the longest time nobody reads, and compare with the buffer. Then make the driver report overflows, so you can see whether the estimate holds.`,
     },
 
     `## A harder case: two boards on one link
@@ -4657,6 +4730,71 @@ What if no device has that address? Then nobody pulls SDA low. That's a **NACK**
 To read a register, most sensors want this sequence: start, address+write, register number, **repeated start**, address+read, data bytes, stop. The repeated start keeps the bus claimed between the two halves.`,
 
     {
+      t: 'figure',
+      caption: `The register read from the worked example below, as bytes on the bus: the controller writes the register number, issues a repeated start, and reads two bytes from the sensor at 0x48.`,
+      svg: `<svg viewBox="0 0 710 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="157" y="45" text-anchor="middle" fill="var(--muted)">write the register number</text>
+  <text x="484" y="45" text-anchor="middle" fill="var(--muted)">read two data bytes</text>
+  <rect x="30" y="60" width="38" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="49" y="85" text-anchor="middle" fill="currentColor">S</text>
+  <rect x="68" y="60" width="70" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="103" y="85" text-anchor="middle" fill="currentColor">0x48 W</text>
+  <rect x="138" y="60" width="38" height="40" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="157" y="85" text-anchor="middle" fill="currentColor">A</text>
+  <rect x="176" y="60" width="70" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="211" y="85" text-anchor="middle" fill="currentColor">0x00</text>
+  <rect x="246" y="60" width="38" height="40" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="265" y="85" text-anchor="middle" fill="currentColor">A</text>
+  <rect x="284" y="60" width="38" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="303" y="85" text-anchor="middle" fill="currentColor">Sr</text>
+  <rect x="322" y="60" width="70" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="357" y="85" text-anchor="middle" fill="currentColor">0x48 R</text>
+  <rect x="392" y="60" width="38" height="40" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="411" y="85" text-anchor="middle" fill="currentColor">A</text>
+  <rect x="430" y="60" width="70" height="40" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="465" y="85" text-anchor="middle" fill="currentColor">0x19</text>
+  <rect x="500" y="60" width="38" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="519" y="85" text-anchor="middle" fill="currentColor">A</text>
+  <rect x="538" y="60" width="70" height="40" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="573" y="85" text-anchor="middle" fill="currentColor">0x00</text>
+  <rect x="608" y="60" width="38" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="627" y="85" text-anchor="middle" fill="currentColor">N</text>
+  <rect x="646" y="60" width="38" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="665" y="85" text-anchor="middle" fill="currentColor">P</text>
+  <rect x="30" y="128" width="24" height="18" fill="var(--surface)" stroke="currentColor"/>
+  <text x="62" y="142" fill="currentColor">sent by the controller</text>
+  <rect x="330" y="128" width="24" height="18" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="362" y="142" fill="currentColor">sent by the sensor</text>
+  <text x="355" y="182" text-anchor="middle" fill="var(--muted)">S start, Sr repeated start, A ACK, N NACK, P stop</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'The controller starts a write to the device at 7-bit address 0x48. Which byte goes on the wire right after the start condition?',
+          kind: 'concept',
+          choices: [
+            {
+              t: '0x90',
+              ok: true,
+              why: `The 7-bit address fills the top seven bits and the R/W bit (0 for write) is the lowest bit: 0x48 shifted left by one is 0x90.`,
+            },
+            {
+              t: '0x48',
+              why: `That is the address on its own. The byte on the wire also carries the read/write bit, so the address has to make room for it.`,
+            },
+            {
+              t: '0x91',
+              why: `The lowest bit is the direction, and 1 means read. This transfer is a write.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'i2c-visualizer',
       props: { device: 'tmp102' },
@@ -4766,6 +4904,31 @@ void app_main(void)
     },
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a new board, `i2c_master_probe` returns `ESP_ERR_TIMEOUT` instead of `ESP_ERR_NOT_FOUND`. What do you check first?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'That SDA and SCL idle high',
+              ok: true,
+              why: `A timeout from a probe usually means the lines can't go high, so the controller never completes even the address byte. A multimeter on each line shows whether the pull-ups are doing their job.`,
+            },
+            {
+              t: 'Whether the address is in 8-bit form',
+              why: `A wrong address still lets the address byte go out; nobody answers, and that gives a NACK. A timeout points at something earlier on the wire.`,
+            },
+            {
+              t: 'Whether the register number is right',
+              why: `A probe sends only the address. No register number is involved yet, so it can't be the cause.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'note',
       md: `**Reading old tutorials.** The previous I2C API (\`driver/i2c.h\`: \`i2c_param_config\`, \`i2c_driver_install\`, \`i2c_cmd_link_create\`, \`i2c_master_write_byte\` ...) built each transaction from commands by hand. \`driver/i2c_master.h\`, shown here, replaced it in ESP-IDF v5.2.
@@ -4784,6 +4947,83 @@ If the pull-up is too weak, the line rises too slowly to reach a valid high in t
 The ESP32's internal pull-ups are tens of kilohms. They may get a single sensor on short wires working at 100 kHz, and you shouldn't rely on them beyond the bench.
 
 One more thing to check: many breakout boards already carry pull-ups. Several such boards in parallel can add up to a pull-up that's too strong.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A single sensor breakout with 10 kΩ pull-ups works at 100 kHz but gives errors at 400 kHz on a 30 cm cable. Which change addresses the cause?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Fit lower-value external pull-ups',
+              ok: true,
+              why: `At 400 kHz the line has less time to rise, and a long cable adds capacitance. A stronger pull-up charges it faster, within the range the specification allows.`,
+            },
+            {
+              t: 'Also enable the internal pull-ups',
+              why: `The internal pull-ups are tens of kilohms. In parallel with 10 kΩ they make only a small difference to the rise time.`,
+            },
+            {
+              t: 'Raise the glitch filter setting',
+              why: `The filter ignores short spikes on the inputs. It can't make a slow edge rise any faster.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Checking the combined pull-up of a growing bus',
+      problem: `A bus has four breakout boards, each with 4.7 kΩ pull-ups on SDA and SCL. Someone has also fitted 2.2 kΩ external pull-ups at the ESP32. The I2C specification (UM10204, linked below) requires standard- and fast-mode devices to sink 3 mA while holding a line at 0.4 V or less. Is the bus within that, and what do you change?`,
+      steps: [
+        {
+          ask: 'What is the combined pull-up on one line?',
+          md: `Four 4.7 kΩ in parallel give \`4.7 kΩ / 4 = 1175 Ω\`. In parallel with 2.2 kΩ: \`1 / (1/1175 + 1/2200) ≈ 766 Ω\`.`,
+        },
+        {
+          ask: 'How much current must a device sink to hold the line at 0.4 V?',
+          md: `The resistors see \`3.3 − 0.4 = 2.9 V\`, so \`2.9 V / 766 Ω ≈ 3.8 mA\`. That's more than the 3 mA a device is required to sink, so a device may not pull the line low enough to be read as 0.`,
+        },
+        {
+          ask: 'What is the smallest pull-up that stays within 3 mA?',
+          md: `\`2.9 V / 0.003 A ≈ 967 Ω\`. The combined value must stay above that.`,
+        },
+        {
+          ask: 'Which change brings it back?',
+          md: `Remove the 2.2 kΩ externals: the four boards alone give 1175 Ω, which needs \`2.9 / 1175 ≈ 2.5 mA\`. Better still, remove the pull-ups from all but one or two boards (most breakouts have solder jumpers or small resistors for this), so adding a board later doesn't push the bus out of range again.`,
+        },
+      ],
+      takeaway: `Pull-ups on a shared bus add in parallel. Work out the combined value whenever you add a board, and keep the sink current within the specification.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'How long does one register read hold the bus?',
+      problem: `The worked example reads a 2-byte register: address+W, the register number, address+R and two data bytes. Each byte takes 9 clock periods (8 bits and the ACK). Estimate how long one read occupies the bus at 100 kHz and at 400 kHz, ignoring the start, stop and driver overhead.`,
+      steps: [
+        {
+          ask: 'How many clock periods does the read need?',
+          md: `Five bytes on the wire: \`5 × 9 = 45\` clock periods.`,
+        },
+        {
+          ask: 'How long is that at 100 kHz?',
+          md: `One period is 10 µs, so \`45 × 10 µs = 450 µs\`.`,
+        },
+        {
+          ask: 'And at 400 kHz?',
+          md: `One period is 2.5 µs, so \`45 × 2.5 µs ≈ 113 µs\`. Only raise the speed if every device on the bus supports it and the pull-ups give fast enough edges.`,
+        },
+      ],
+      takeaway: `Count bytes on the wire, multiply by 9 clocks each and by the clock period. That number is what other tasks sharing the bus wait for.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Check where a breakout's pull-ups go before you connect it.** The pull-ups decide the high level on SDA and SCL. A board powered from 5 V can pull both lines to 5 V, which is above the ESP32's input limit. Power the breakout from the 3V3 pin, then, before connecting SDA and SCL to the ESP32, measure each line against ground with a multimeter: it should read about 3.3 V. Connect ground first, and add one board at a time so a bad one is easy to find.`,
+    },
 
     {
       t: 'callout',

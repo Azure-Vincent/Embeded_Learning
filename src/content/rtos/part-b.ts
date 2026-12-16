@@ -40,6 +40,34 @@ A task's **context** is everything the processor needs in order to continue the 
 Notice what isn't on the list. The task's *memory*, meaning its stack and any globals, isn't copied anywhere. It stays where it is.
 
 So a [[Context switch]] comes down to five steps: push the outgoing task's registers onto **its own stack**, write the resulting stack pointer into its TCB, pick the next task, read that task's stack pointer from *its* TCB, and pop its registers.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Task A has a 300-byte local array on its stack when the kernel switches it out to run Task B. What happens to that array during the switch?',
+            kind: 'concept',
+            choices: [
+              {
+                t: "It stays where it is, on Task A's stack.",
+                ok: true,
+                why: "A task's memory is never copied. Task B runs on its own stack, so nothing overwrites A's array, and A finds it intact when its stack pointer is restored.",
+              },
+              {
+                t: "It is copied into Task A's TCB so that Task B can reuse that stack area.",
+                why: 'The TCB holds a saved stack pointer and bookkeeping, not stack contents. Each task has a stack of its own, so there is nothing to make room for.',
+              },
+              {
+                t: 'It is copied to a kernel save area and copied back when Task A resumes.',
+                why: 'Copying stack contents would make every switch cost time in proportion to stack size. The switch saves registers only, and the stack is left in place.',
+              },
+              {
+                t: 'It is lost unless the array was declared static, so A must rebuild it.',
+                why: 'Locals survive a switch because the stack holding them survives. A task resumes as if nothing had happened, locals included.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## Cortex-M: two stack pointers and three exceptions
 
@@ -115,6 +143,12 @@ lower addresses`,
         ],
       },
       {
+        t: 'figure',
+        caption:
+          'An illustrative timeline, not to scale: a tick makes Task B the highest-priority ready task, and the switch itself happens in PendSV once the tick handler has returned.',
+        svg: `<svg viewBox="0 0 680 280" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Timeline of Task A, SysTick, PendSV and Task B during one context switch"><g stroke="var(--line)" stroke-dasharray="4 4"><path d="M280 34V190"/><path d="M340 34V190"/><path d="M430 34V190"/></g><g fill="currentColor"><text x="10" y="56">Task A</text><text x="10" y="96">SysTick</text><text x="10" y="136">PendSV</text><text x="10" y="176">Task B</text></g><rect x="110" y="40" width="170" height="24" fill="var(--sig1)" fill-opacity="0.3" stroke="var(--sig1)"/><rect x="280" y="80" width="60" height="24" fill="var(--sig2)" fill-opacity="0.3" stroke="var(--sig2)"/><rect x="340" y="120" width="90" height="24" fill="var(--sig4)" fill-opacity="0.3" stroke="var(--sig4)"/><rect x="430" y="160" width="230" height="24" fill="var(--sig3)" fill-opacity="0.3" stroke="var(--sig3)"/><g fill="var(--surface)" stroke="currentColor"><circle cx="280" cy="20" r="11"/><circle cx="340" cy="20" r="11"/><circle cx="430" cy="20" r="11"/></g><g fill="currentColor" text-anchor="middle"><text x="280" y="25">1</text><text x="340" y="25">2</text><text x="430" y="25">3</text></g><g fill="currentColor"><text x="20" y="220">1  SysTick interrupts A: the core stacks 8 words on A's PSP stack</text><text x="20" y="243">2  PendSV runs last: it saves R4 to R11, picks B, restores B</text><text x="20" y="266">3  Exception return pops B's frame, and B resumes</text></g></svg>`,
+      },
+      {
         t: 'widget',
         name: 'interrupt-flow',
         props: { arch: 'cortex-m' },
@@ -130,6 +164,34 @@ Suppose interrupts ran on whichever task stack happened to be current. Then **ev
 Even so, each task stack must still hold two things beyond the task's own frames. The first is **one hardware exception frame**: the first interrupt that arrives while the task runs is stacked on the task's PSP before the core switches to MSP. The second is the software-saved registers when the task is switched out.
 
 That explains the stack overflow in the first example at the start of the lesson. 120 bytes of locals, plus call frames, plus about 64 bytes of saved context (more than 130 bytes extra with the FPU registers) doesn't fit comfortably in a stack sized for the locals alone.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A Cortex-M4 (no FPU in use) runs six tasks on PSP. The worst-case nest of ISRs needs 400 bytes of stack. How much interrupt-related room must each task stack reserve beyond its own frames?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'One 32-byte exception frame plus the saved registers.',
+                ok: true,
+                why: 'Only the first exception frame lands on the task stack. The core then switches to MSP, so the 400 bytes of nesting are paid once, on the main stack.',
+              },
+              {
+                t: '400 bytes each, 2400 bytes in all, since any task may be interrupted.',
+                why: 'That is the cost on a port where ISRs run on the interrupted task stack. With MSP for handlers, the deep nesting never touches a task stack.',
+              },
+              {
+                t: 'Nothing at all, because every exception frame is pushed onto MSP.',
+                why: 'The first frame is pushed onto whichever stack is current when the exception arrives, and while a task runs that is its PSP stack.',
+              },
+              {
+                t: '400 bytes in the highest-priority task only, and nothing elsewhere.',
+                why: 'Interrupts preempt any task whatever its priority, so task priority does not decide where ISR nesting lands.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## RISC-V in outline
 
@@ -172,6 +234,61 @@ Here's what matters for design:
 FreeRTOS ports use *lazy stacking*, which means the FPU registers are only saved for tasks that have used the FPU. So a task that never touches the FPU doesn't pay, but a task that does needs a noticeably larger stack. And if you use floating point inside an ISR, you extend the cost to every interrupt entry.
 
 So keep float maths in as few tasks as you can, and keep it out of ISRs. (On ESP-IDF, check the documentation for FPU use in ISRs on your chip. It is restricted.)`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You allow 2 % of the CPU for tick overhead. Suppose a tick costs 4 µs and, in the worst case, a 12 µs switch follows every tick. What is the highest tick rate that fits the budget?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '1250 Hz',
+                ok: true,
+                why: 'Each tick costs 4 + 12 = 16 µs in the worst case, and 0.02 / 16 µs = 1250 ticks per second. A 1 kHz tick fits with room to spare.',
+              },
+              {
+                t: '5000 Hz',
+                why: 'That budget counts only the 4 µs tick handler. In the worst case every tick is followed by a switch, and that time comes out of the same 2 %.',
+              },
+              {
+                t: '1667 Hz',
+                why: 'That counts only the 12 µs switch. The tick handler runs on every tick whether or not a switch follows, so its cost belongs in the sum.',
+              },
+              {
+                t: '125 Hz',
+                why: 'This treats 2 % as 0.002. Two per cent is 0.02 of each second, which is 20 000 µs to spend on ticks.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'What passing bytes one at a time costs',
+        problem: `A UART receives a continuous stream at 115200 baud. Each byte takes 10 bits on the wire (a start bit, 8 data bits and a stop bit). A driver task passes every byte through a queue to a higher-priority parser task, and each hand-off costs two context switches (out and back).
+
+Suppose you have measured a switch at 12 µs on your target, as in the exercise below. How much of the CPU goes on switching, and how much would it be if the parser were woken once per 32 bytes instead?`,
+        steps: [
+          {
+            ask: 'How many bytes arrive each second?',
+            md: '115200 bits/s ÷ 10 bits per byte = **11520 bytes/s**.',
+          },
+          {
+            ask: 'What does switching cost for one byte?',
+            md: 'Two switches per hand-off: 2 × 12 µs = **24 µs** per byte.',
+          },
+          {
+            ask: 'What fraction of each second does that use?',
+            md: '11520 × 24 µs = 276 480 µs, which is 0.276 s of every second: **about 27.6 %** of the CPU spent on switching alone, before the parser does any work.',
+          },
+          {
+            ask: 'And with one wake-up per 32 bytes?',
+            md: '11520 ÷ 32 = 360 wake-ups per second. 360 × 24 µs = 8640 µs, which is **about 0.86 %** of the CPU.',
+          },
+        ],
+        takeaway:
+          'The switching cost follows the number of hand-offs, not the number of bytes. Batch the data so that one wake-up carries many bytes (a later lesson introduces the stream buffer for this). The 12 µs is an assumption: measure the switch time on your own target before you decide a driver needs redesigning.',
       },
 
       {
@@ -232,6 +349,41 @@ The figures are invented for the exercise. Measure your own with a GPIO toggle a
 How you pass that number depends on the port. On upstream FreeRTOS you would pass 128 (words). On ESP-IDF you would pass 512 (bytes), and on an ESP32 this would still be far too small in practice, because the context and library calls are much heavier there.
 
 A calculated budget is a starting point. The evidence is the high-water mark measured under worst-case load.`,
+      },
+      {
+        t: 'worked',
+        title: 'Shrinking a stack from a measured high-water mark',
+        problem: `During development a task was created with a 1024-byte stack. You run the worst-case test (every interrupt source busy, the longest code paths exercised) and the high-water mark reports that **600 bytes** were never used.
+
+You want to reclaim RAM, using the same rule as the exercise above: a 25 % margin, rounded up to a multiple of 64 bytes. What size do you set, and what do you check before you trust it?`,
+        steps: [
+          {
+            ask: 'How much stack did the task use at its deepest?',
+            md: 'The high-water mark is the least free space ever seen, so the worst use is 1024 − 600 = **424 bytes**. Check the unit first: the high-water mark is reported in the same unit you created the stack with (words on upstream FreeRTOS, bytes on ESP-IDF).',
+          },
+          {
+            ask: 'What does the 25 % margin give?',
+            md: '424 × 1.25 = **530 bytes**.',
+          },
+          {
+            ask: 'Rounded up to a multiple of 64?',
+            md: '530 ÷ 64 = 8.3, so round up to 9 × 64 = **576 bytes**. That frees 1024 − 576 = 448 bytes.',
+          },
+          {
+            ask: 'Why is the measurement not the whole story?',
+            md: 'A high-water mark only records paths that actually ran. If the test missed an error path or a rare interrupt pattern, the real worst case is deeper. So rerun the same worst-case test at 576 bytes with the run-time stack overflow check enabled, and look at the new high-water mark (it should leave about the margin you added).',
+          },
+        ],
+        takeaway:
+          'Size from the measured worst case plus a margin, then prove the new size with the same test and the overflow check on. Change one task at a time, so that a failure points at one stack.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Measuring timing and resizing stacks without breaking anything',
+        md: `To time the tick or a switch you toggle a GPIO and watch it on a scope. Pick a pin that the schematic shows as unconnected. A pin wired to another device's output turns into a short between two drivers when you make it an output, and that can damage either part.
+
+When you shrink stacks, work on a development unit with the stack overflow check enabled, change one task at a time, and keep the last known-good build so that you can roll back. An overflow corrupts whatever lies next to the stack, and the symptom can appear far from the cause.`,
       },
 
       `## A harder case: an ISR that needs a lot of stack`,
@@ -409,6 +561,34 @@ Also, only the top few bits of the 8-bit priority field are implemented. The MSP
 
 Say "logically higher" and "numerically lower" out loud when you configure these.`,
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'On a Cortex-M FreeRTOS system, the UART interrupt has priority 1 and the timer interrupt has priority 3. Task A has task priority 1 and Task B has task priority 3. Which statement is right?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'The UART ISR outranks the timer ISR; Task B outranks Task A.',
+                ok: true,
+                why: 'Interrupt priorities run with smaller numbers more urgent, and FreeRTOS task priorities run with larger numbers more urgent, so the two pairs point in opposite directions.',
+              },
+              {
+                t: 'The timer ISR outranks the UART ISR; Task B outranks Task A.',
+                why: 'This reads the interrupt numbers the way task numbers work. On Cortex-M, 0 is the most urgent interrupt level.',
+              },
+              {
+                t: 'The UART ISR outranks the timer ISR; Task A outranks Task B.',
+                why: 'This reads the task numbers the way interrupt numbers work. For FreeRTOS tasks, a larger number is more urgent.',
+              },
+              {
+                t: 'Task B can hold off the timer ISR, since 3 is high on both scales.',
+                why: 'The scales are separate, and every ISR preempts every task, whatever the numbers say.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## The FromISR API
 
@@ -555,6 +735,40 @@ With equal priorities (try Handler = 2) the simulator shows the middle case: Han
         ],
         reveal:
           "Forgetting the yield doesn't break correctness, and that's why the bug survives testing. It shows up as response-time jitter of up to one tick: sometimes fast (when the tick happens to follow), sometimes slow.",
+      },
+      {
+        t: 'figure',
+        caption:
+          'An illustrative timeline, not to scale. With the yield, the interrupt returns straight into the woken Handler task; without it, the interrupted Task L carries on until the next tick.',
+        svg: `<svg viewBox="0 0 680 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Two timelines comparing an ISR that yields with one that does not"><g stroke="var(--line)" stroke-dasharray="4 4"><path d="M60 46V172"/><path d="M560 46V172"/></g><g fill="currentColor"><text x="20" y="38">With portYIELD_FROM_ISR(woken)</text><text x="20" y="118">Without the yield</text></g><g fill="var(--surface)" stroke-width="2"><rect x="60" y="50" width="140" height="30" stroke="var(--sig6)"/><rect x="200" y="50" width="45" height="30" stroke="var(--sig2)"/><rect x="245" y="50" width="135" height="30" stroke="var(--sig3)"/><rect x="380" y="50" width="280" height="30" stroke="var(--sig6)"/><rect x="60" y="130" width="140" height="30" stroke="var(--sig6)"/><rect x="200" y="130" width="45" height="30" stroke="var(--sig2)"/><rect x="245" y="130" width="315" height="30" stroke="var(--sig6)"/><rect x="560" y="130" width="100" height="30" stroke="var(--sig3)"/></g><g fill="currentColor" text-anchor="middle"><text x="130" y="70">Task L</text><text x="222" y="70">ISR</text><text x="312" y="70">Handler</text><text x="520" y="70">Task L</text><text x="130" y="150">Task L</text><text x="222" y="150">ISR</text><text x="402" y="150">Task L</text><text x="610" y="150">Handler</text><text x="60" y="188">tick</text><text x="560" y="188">tick</text></g><path d="M245 200V208H560V200" fill="none" stroke="currentColor"/><text x="402" y="224" fill="currentColor" text-anchor="middle">up to one tick of extra delay</text></svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'One ISR drains a hardware FIFO and calls `xQueueSendFromISR` three times, once for each of three queues, and each send may ready a different task. How should it request the switch?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'Pass one `woken` to all three calls and yield once at the end.',
+                ok: true,
+                why: 'The kernel only ever sets the flag, so it ends up true if any of the sends readied a task that outranks the interrupted one. One request at the end covers all three.',
+              },
+              {
+                t: 'Call `portYIELD_FROM_ISR` straight after each send, three times.',
+                why: 'The switch only happens once the handler returns, so extra requests in the middle add work without changing the outcome.',
+              },
+              {
+                t: 'Give each call its own flag and yield on the last flag only.',
+                why: 'The last send may ready nothing while an earlier one readied an urgent task. Looking at one flag drops the others.',
+              },
+              {
+                t: 'Skip the yield, because three sends will force a switch anyway.',
+                why: 'From an ISR the kernel never switches by itself. Without a request the woken task waits for the next tick or the next blocking call.',
+              },
+            ],
+          },
+        ],
       },
 
       `## Which interrupts may call the kernel

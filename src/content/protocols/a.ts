@@ -97,6 +97,55 @@ The third question is about direction, and there are three possibilities:
 
 Half duplex saves wires, and what you pay for it is a rule about turns. Much of what makes a bus protocol complicated is that rule.`,
       {
+        t: 'figure',
+        caption:
+          'Illustrative timing, not to scale: on a synchronous link (top) the receiver samples at each rising clock edge, so a pause in the clock loses nothing; on an asynchronous link (bottom) the receiver times its samples from the start edge with its own clock.',
+        svg: `<svg viewBox="0 0 640 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Synchronous and asynchronous sampling compared">
+  <text x="90" y="20" fill="currentColor" font-weight="bold">Synchronous</text>
+  <text x="80" y="60" fill="currentColor" text-anchor="end">CLK</text>
+  <text x="80" y="115" fill="currentColor" text-anchor="end">DATA</text>
+  <path d="M90 70 L120 70 L120 40 L150 40 L150 70 L180 70 L180 40 L210 40 L210 70 L240 70 L240 40 L270 40 L270 70 L390 70 L390 40 L420 40 L420 70 L450 70" fill="none" stroke="var(--sig1)" stroke-width="2.5"/>
+  <path d="M90 95 L165 95 L165 125 L225 125 L225 95 L330 95 L330 125 L435 125 L435 95 L450 95" fill="none" stroke="var(--sig2)" stroke-width="2.5"/>
+  <path d="M120 34 L120 130 M180 34 L180 130 M240 34 L240 130 M390 34 L390 130" stroke="var(--sig3)" stroke-dasharray="3 3"/>
+  <text x="330" y="62" fill="var(--muted)" font-size="13" text-anchor="middle">paused</text>
+  <text x="470" y="60" fill="currentColor" font-size="13">Receiver samples on</text>
+  <text x="470" y="78" fill="currentColor" font-size="13">each rising edge;</text>
+  <text x="470" y="96" fill="currentColor" font-size="13">a pause costs nothing</text>
+  <text x="90" y="152" fill="currentColor" font-weight="bold">Asynchronous</text>
+  <text x="80" y="190" fill="currentColor" text-anchor="end">DATA</text>
+  <path d="M90 170 L120 170 L120 200 L180 200 L180 170 L240 170 L240 200 L300 200 L300 170 L360 170 L360 200 L420 200 L420 170 L450 170" fill="none" stroke="var(--sig2)" stroke-width="2.5"/>
+  <path d="M150 164 L150 206 M210 164 L210 206 M270 164 L270 206 M330 164 L330 206 M390 164 L390 206" stroke="var(--sig3)" stroke-dasharray="3 3"/>
+  <text x="150" y="223" fill="var(--muted)" font-size="13" text-anchor="middle">start</text>
+  <text x="470" y="180" fill="currentColor" font-size="13">Receiver times samples</text>
+  <text x="470" y="198" fill="currentColor" font-size="13">from the start edge</text>
+  <text x="470" y="216" fill="currentColor" font-size="13">with its own clock</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Two boards must exchange data in both directions at the same moment, and you want as few signal wires as possible (ground aside). Which arrangement does that?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'Two data wires, one per direction',
+                ok: true,
+                why: 'Full duplex needs a separate path for each direction, so that both can carry bits at once. Two wires is the minimum for that, and it is what UART uses with TX and RX.',
+              },
+              {
+                t: 'One shared data wire that both boards drive in turn',
+                why: 'Taking turns on one wire is half duplex. It carries both directions, but only one at a time, and it also needs a rule about whose turn it is.',
+              },
+              {
+                t: 'One data wire plus a clock wire driven by one board',
+                why: 'A clock wire tells the receiver when to sample. It is not a second data path, so the single data wire can still carry only one direction at a time.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'ascii',
         caption: 'The four questions, answered for the buses in this section',
         text: `Bus      data wires        clock           direction       outputs        idle state
@@ -121,6 +170,62 @@ Any number of open-drain outputs can share a wire safely: if anyone pulls low, t
 Open-drain buys you two things: a shared wire with no risk of contention, and a free way to detect that someone else is talking (you let go, but the line stays low). What it costs you is speed. The rising edge isn't driven by a transistor. It's the pull-up resistor charging the wire's capacitance, which gives an RC curve. I2C's speed limits come directly from that curve.
 
 On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\` or \`GPIO_MODE_OUTPUT_OD\`). The chip has internal pull-ups, but they're weak (45 kΩ typical on the original ESP32: datasheet v5.3, Table 5-3), and for a bus you normally fit external resistors.`,
+      {
+        t: 'figure',
+        caption:
+          'A wired-AND line: one pull-up and three open-drain outputs. A has switched on and pulls the line low; B and C have let go and play no part. Current flows only from 3.3 V through R_p and A to ground.',
+        svg: `<svg viewBox="0 0 640 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Three open-drain outputs sharing one line with a pull-up resistor">
+  <text x="72" y="35" fill="currentColor" text-anchor="end">3.3 V</text>
+  <line x1="80" y1="30" x2="140" y2="30" stroke="currentColor" stroke-width="2"/>
+  <path d="M110 30 L110 45 L100 50 L120 58 L100 66 L120 74 L100 82 L110 86 L110 100" fill="none" stroke="currentColor" stroke-width="2"/>
+  <text x="128" y="72" fill="currentColor">R_p</text>
+  <line x1="110" y1="100" x2="600" y2="100" stroke="var(--sig2)" stroke-width="3"/>
+  <text x="600" y="90" fill="var(--muted)" font-size="13" text-anchor="end">shared line</text>
+  <text x="620" y="38" fill="currentColor" text-anchor="end">Any output switched on: line low</text>
+  <text x="620" y="60" fill="currentColor" text-anchor="end">All released: R_p pulls it high</text>
+  <path d="M220 100 L220 140 M360 100 L360 140 M500 100 L500 140" stroke="currentColor" stroke-width="2"/>
+  <rect x="170" y="140" width="100" height="60" fill="var(--surface)" stroke="currentColor"/>
+  <rect x="310" y="140" width="100" height="60" fill="var(--surface)" stroke="currentColor"/>
+  <rect x="450" y="140" width="100" height="60" fill="var(--surface)" stroke="currentColor"/>
+  <path d="M220 140 L220 212" stroke="var(--warn)" stroke-width="2.5"/>
+  <path d="M360 140 L360 155 L375 177 M360 185 L360 212 M500 140 L500 155 L515 177 M500 185 L500 212" fill="none" stroke="currentColor" stroke-width="2"/>
+  <path d="M208 212 L232 212 M213 217 L227 217 M217 222 L223 222 M348 212 L372 212 M353 217 L367 217 M357 222 L363 222 M488 212 L512 212 M493 217 L507 217 M497 222 L503 222" stroke="currentColor" stroke-width="2"/>
+  <text x="232" y="176" fill="currentColor" font-size="13">on</text>
+  <text x="380" y="166" fill="currentColor" font-size="13">off</text>
+  <text x="520" y="166" fill="currentColor" font-size="13">off</text>
+  <text x="220" y="246" fill="currentColor" font-size="13" text-anchor="middle">A pulls low</text>
+  <text x="360" y="246" fill="currentColor" font-size="13" text-anchor="middle">B released</text>
+  <text x="500" y="246" fill="currentColor" font-size="13" text-anchor="middle">C released</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'To get faster rising edges, you change an open-drain line\'s pull-up from 4.7 kΩ to 1 kΩ, with a 3.3 V supply. What happens to the current a device sinks while it holds the line low?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'It rises from about 0.7 mA to about 3.3 mA',
+                ok: true,
+                why: 'With the line low, nearly the whole supply sits across the resistor, so the current is 3.3 V / 4.7 kΩ ≈ 0.70 mA before and 3.3 V / 1 kΩ = 3.3 mA after. Faster edges are paid for with more current in whichever device pulls low.',
+              },
+              {
+                t: 'It stays the same, because the supply voltage is unchanged',
+                why: 'The voltage across the resistor is indeed the same. The current through a resistor is that voltage divided by its resistance, though, so a smaller resistor passes more.',
+              },
+              {
+                t: 'It falls, because a smaller resistor drops less voltage',
+                why: 'While the line is held low the resistor still has nearly the full supply across it. What the smaller value changes is how much current that voltage pushes through it.',
+              },
+              {
+                t: 'None flows either way: open-drain outputs carry no current',
+                why: 'An open-drain output cannot source current, but it does sink it while it pulls low. That current is how the line gets down to 0 V.',
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'predict',
         q: 'Two push-pull GPIOs on different boards are wired together by mistake. Board A drives the wire high (3.3 V); board B drives it low. What does a voltmeter on the wire show?',
@@ -152,6 +257,38 @@ On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\`
         caption:
           'Try it yourself: switch the pin between push-pull and open-drain. Then, in open-drain mode, remove the pull-up and watch what "high" becomes.',
       },
+      {
+        t: 'worked',
+        title: 'Limiting the current when two outputs might fight',
+        problem:
+          'During bring-up you join two boards with a wire that both might drive as push-pull outputs, because the firmware on one of them is not yet trusted. For this example only, assume each output transistor has an on-resistance of about 25 Ω (your chip\'s datasheet gives the real figure, often as an output current at a stated voltage drop). The supply is 3.3 V. How much current flows if the two outputs fight, and how much if you fit a 330 Ω resistor in series with one of the pins?',
+        steps: [
+          {
+            ask: 'When A drives high and B drives low, what path does the current take?',
+            md: "From A's 3.3 V rail through A's high-side transistor, along the wire, and through B's low-side transistor to ground. That's two on-resistances in series: 25 Ω + 25 Ω = 50 Ω.",
+          },
+          {
+            ask: 'How much current is that?',
+            md: 'I = 3.3 V / 50 Ω = **66 mA**. Compare it with the output current limits in the absolute maximum ratings table of each chip\'s datasheet. Treat a fight like this as one that can damage a pin.',
+          },
+          {
+            ask: 'What changes with 330 Ω in series?',
+            md: 'The resistor adds to the path: 50 Ω + 330 Ω = 380 Ω, so I = 3.3 V / 380 Ω ≈ **8.7 mA**, less than a seventh of the unprotected current.',
+          },
+          {
+            ask: 'What does the resistor cost when the link works normally?',
+            md: "With only one side driving, the receiving input draws almost no current, so the resistor drops almost no voltage and the logic level arrives intact. It does slow the edges a little, because it forms an RC with the wire and input capacitance. That suits slow links and bring-up wiring; on a fast link, check the edges on a scope.",
+          },
+        ],
+        takeaway:
+          'The current in a fight is the supply voltage divided by everything in the path. A series resistor of a few hundred ohms turns a possibly damaging fight into a modest current, which makes it a cheap safeguard while the wiring and firmware are unproven. The real ratings come from the datasheet, not from the 25 Ω assumed here.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Connecting two boards for the first time',
+        md: "A wiring mistake between two boards can put two outputs on one wire, or put a pin at a voltage it isn't rated for. Before you join a signal wire:\n\n- Connect the grounds first, with both boards unpowered.\n- Power each board on its own and measure every pin you plan to join against ground. An output shows a steady driven level. Compare it with the other board's supply and with the input ratings in its datasheet.\n- Set each pin's mode (input, push-pull or open-drain) in firmware before you connect it, so a pin never drives a wire that another output is already driving.\n- Join one direction at a time and confirm it works before you add the next wire.\n- While the set-up is unproven, a few hundred ohms in series with each signal limits the current if two outputs do end up fighting.",
+      },
       `## What a quiet line looks like: idle states
 The fourth question was what the wire does when nobody is talking. Every bus defines this, and the answer is called its **idle state**.
 
@@ -165,6 +302,30 @@ So before you connect a logic analyser, measure each line with a multimeter whil
         kind: 'mistake',
         title: 'The signal wire is only half of the circuit',
         md: "A voltage is a difference between two points, so a receiver has to measure its input pin against something. That something is **its own ground**.\n\nIf two boards share a signal wire but not a ground wire, the receiver is comparing against a reference the sender doesn't share, and it reads noise. Every single-ended link in this section needs a ground connection between the two boards, in addition to the signal wires.\n\nTwo boards powered from the same laptop sometimes work by accident through the USB shields. Do not rely on it.",
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "Two boards are joined by a UART and the link is quiet. With a multimeter you read 0 V on the sender's TX line, measured against the shared ground. What does that reading tell you before you decode anything?",
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'TX is not idling: check power, reset and wiring',
+                ok: true,
+                why: 'A UART line idles high, so a quiet, healthy TX reads close to the supply voltage. A steady 0 V is what an unpowered sender, a sender held in reset, or a broken or shorted wire produces.',
+              },
+              {
+                t: 'The link is healthy and idle, since nothing is being sent',
+                why: 'A quiet line is not a low line. UART defines its idle state as high, precisely so that a dead sender looks different from a silent one.',
+              },
+              {
+                t: 'The sender is mid-byte, so measure again once the byte ends',
+                why: 'A byte lasts microseconds to milliseconds, and a multimeter averages over much longer than that. A steady 0 V over several seconds is not a byte in progress.',
+              },
+            ],
+          },
+        ],
       },
       `## Bit-banging: doing the peripheral's job in software
 A hardware UART, I2C or SPI peripheral is a shift register plus a small state machine that moves bits on and off the pins for you. Nothing stops you doing the same job in software, toggling GPIOs from your own code. That's called **bit-banging**.
@@ -415,6 +576,53 @@ The receiver doesn't know when a byte will arrive. So its hardware samples the R
 
 Why aim for the middle? Because that's the point furthest from both edges, where the level has settled and a small timing error does no harm. The next lesson turns "small" into a number.`,
       {
+        t: 'figure',
+        caption:
+          'How a ×16 receiver finds the bits: after the falling edge it counts 8 ticks to the middle of the start bit, then 16 ticks to the middle of each following bit. The data levels are illustrative.',
+        svg: `<svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Times 16 oversampling of a UART start bit and data bits">
+  <text x="22" y="80" fill="currentColor" text-anchor="middle">RX</text>
+  <path d="M40 50 L100 50 L100 100 L260 100 L260 50 L420 50 L420 100 L580 100 L580 50 L660 50" fill="none" stroke="var(--sig1)" stroke-width="2.5"/>
+  <path d="M100 140 L100 150 M110 140 L110 146 M120 140 L120 146 M130 140 L130 146 M140 140 L140 146 M150 140 L150 146 M160 140 L160 146 M170 140 L170 146 M180 140 L180 150 M190 140 L190 146 M200 140 L200 146 M210 140 L210 146 M220 140 L220 146 M230 140 L230 146 M240 140 L240 146 M250 140 L250 146 M260 140 L260 150 M270 140 L270 146 M280 140 L280 146 M290 140 L290 146 M300 140 L300 146 M310 140 L310 146 M320 140 L320 146 M330 140 L330 146 M340 140 L340 150 M350 140 L350 146 M360 140 L360 146 M370 140 L370 146 M380 140 L380 146 M390 140 L390 146 M400 140 L400 146 M410 140 L410 146 M420 140 L420 150 M430 140 L430 146 M440 140 L440 146 M450 140 L450 146 M460 140 L460 146 M470 140 L470 146 M480 140 L480 146 M490 140 L490 146 M500 140 L500 150 M510 140 L510 146 M520 140 L520 146 M530 140 L530 146 M540 140 L540 146 M550 140 L550 146 M560 140 L560 146 M570 140 L570 146 M580 140 L580 150 M590 140 L590 146 M600 140 L600 146 M610 140 L610 146 M620 140 L620 146 M630 140 L630 146 M640 140 L640 146 M650 140 L650 146 M660 140 L660 150" stroke="currentColor"/>
+  <path d="M180 36 L180 150 M340 36 L340 150 M500 36 L500 150" stroke="var(--sig3)" stroke-dasharray="3 3" stroke-width="1.5"/>
+  <text x="100" y="26" fill="currentColor" font-size="13" text-anchor="middle">falling edge</text>
+  <text x="180" y="26" fill="currentColor" font-size="13" text-anchor="middle">tick 8</text>
+  <text x="340" y="26" fill="currentColor" font-size="13" text-anchor="middle">tick 24</text>
+  <text x="500" y="26" fill="currentColor" font-size="13" text-anchor="middle">tick 40</text>
+  <text x="70" y="124" fill="var(--muted)" font-size="13" text-anchor="middle">idle</text>
+  <text x="222" y="124" fill="var(--muted)" font-size="13" text-anchor="middle">start</text>
+  <text x="382" y="124" fill="var(--muted)" font-size="13" text-anchor="middle">D0</text>
+  <text x="542" y="124" fill="var(--muted)" font-size="13" text-anchor="middle">D1</text>
+  <text x="622" y="124" fill="var(--muted)" font-size="13" text-anchor="middle">D2</text>
+  <path d="M100 156 L100 162 L180 162 L180 156 M260 156 L260 162 L420 162 L420 156" fill="none" stroke="currentColor"/>
+  <text x="140" y="182" fill="currentColor" font-size="13" text-anchor="middle">8 ticks</text>
+  <text x="340" y="182" fill="currentColor" font-size="13" text-anchor="middle">16 ticks = 1 bit</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An idle 9600-baud line (bit time 104 µs) picks up a 3 µs spike to 0 V, and one of the ×16 receiver\'s samples happens to catch it. What does the receiver do?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'Drops it when the mid-start-bit check finds the line high',
+                ok: true,
+                why: 'One low sample only makes the receiver suspicious. It looks again 8 ticks later, about 52 µs on, finds the line back at idle, and goes back to waiting without producing a byte.',
+              },
+              {
+                t: 'Receives a byte of 0xFF, since the line stays high afterwards',
+                why: 'That would happen only if the receiver committed to a frame on the first low sample. It checks the middle of the start bit before it starts shifting in data bits.',
+              },
+              {
+                t: 'Reports a framing error at once, for a start bit that is too short',
+                why: 'A framing error is about the stop bit position, which the receiver never reaches here. A single sample also cannot tell it how long a low level lasted.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'predict',
         q: 'A UART configured as 8N1 transmits the byte 0x53 (ASCII "S", binary 0101 0011). Reading the wire left to right in time, starting with the start bit, what sequence of ten levels do you see?',
         choices: [
@@ -460,6 +668,32 @@ Why aim for the middle? Because that's the point furthest from both edges, where
         },
       },
       {
+        t: 'worked',
+        title: 'Decoding an 8E1 frame and checking its parity',
+        problem:
+          'An industrial link uses 8E1: start bit, 8 data bits, even parity, 1 stop bit. A capture of one frame, one level per bit time starting at the falling edge, reads `0 1 1 0 1 0 0 1 0 1 1`. What byte does the receiver read, and should it accept it?',
+        steps: [
+          {
+            ask: 'Which level is which part of the frame?',
+            md: 'An 8E1 frame is 1 + 8 + 1 + 1 = 11 bit times, and the capture has 11 levels. The first (0) is the start bit, the next eight are data, the tenth (1) is the parity bit, and the last (1) is the stop bit, which is correctly high.',
+          },
+          {
+            ask: 'What byte do the eight data levels make?',
+            md: 'In arrival order they are 1 1 0 1 0 0 1 0, which is bit 0 to bit 7. Reversed, most significant first: 0100 1011 = **0x4B** (ASCII "K").',
+          },
+          {
+            ask: 'Does the parity bit agree with the data?',
+            md: 'The data has four 1s. Even parity needs the total of data plus parity to be even, so the parity bit should be 0. It is 1, which makes the total five, an odd number. The receiver flags a **parity error**.',
+          },
+          {
+            ask: 'What should the firmware do with the byte?',
+            md: 'Discard it and let the higher-level protocol ask for the data again. Remember the limit of the check too: parity catches any single flipped bit and misses any two, so a byte that passes is not proven correct.',
+          },
+        ],
+        takeaway:
+          'Strip the frame bits, reverse the data bits before converting, then count the 1s including the parity bit. Parity tells you a byte is damaged; it cannot tell you which bit, so the fix is always to get the data again.',
+      },
+      {
         t: 'widget',
         name: 'logic-analyzer',
         props: { capture: 'uart-9600-hello' },
@@ -493,6 +727,12 @@ Each UART has a transmit output (TX) and a receive input (RX). A link is two ind
         props: { scenario: 'tx-rx-swapped' },
         caption:
           'Here is a link that worked on the bench and is silent after re-wiring. Use the probes to work out why.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Connecting a serial adapter to an unknown header',
+        md: "Before you wire a USB-to-serial adapter to a debug header you haven't used before:\n\n- Check which kind of adapter it is (3.3 V logic, 5 V logic or RS-232) and compare it with the board's logic level. The warning later in this lesson explains why this matters.\n- Measure each header pin against ground with the board powered. The pin at a steady high level is the board's TX.\n- Connect ground first, then only the adapter's RX to the board's TX. Listening cannot drive anything on the board, and it lets you confirm the pin and the baud rate before you add a wire that transmits.\n- Leave the adapter's power pin unconnected when the board has its own supply. Two supplies joined through a header can feed current backwards into one of them.\n- Add the adapter's TX to the board's RX last.",
       },
       `## Flow control: letting the receiver say "stop"
 A UART transmitter sends whenever it likes. What if the receiver's software is busy? Its buffer fills and later bytes are lost. The hardware reports an **overrun error**, and that's all it does about it.
@@ -529,6 +769,30 @@ The first column is what you've been looking at so far: the levels that come str
         props: { scenario: 'level-mismatch' },
         caption:
           'These two devices have the same frame format and baud rate, and they still cannot talk. Measure the idle levels.',
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "An unlabelled serial cable hangs off some old equipment. Its TX line, measured against the equipment's ground while idle, reads −6 V. What does that tell you about connecting it to your 3.3 V board?",
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'RS-232 levels: use a transceiver, not a direct wire',
+                ok: true,
+                why: 'An idle line at a negative voltage is the RS-232 idle level. It needs a transceiver that both shifts the voltage range and undoes the inversion before it reaches a GPIO.',
+              },
+              {
+                t: 'Inverted logic-level UART: a resistor divider will fix it',
+                why: 'A logic-level UART never goes below ground. A divider scales a voltage down but still passes a negative one to the pin, and it does not undo an inversion.',
+              },
+              {
+                t: 'Harmless: a negative level only ever reads as logic 0',
+                why: "A pin's absolute maximum ratings allow only a few tenths of a volt outside its supply rails. A voltage well below ground can damage it, whatever logic level it might be read as.",
+              },
+            ],
+          },
+        ],
       },
       `**RS-485** sends each bit as the *difference* between two wires, A and B, which are driven in opposite directions. Noise that couples into the cable lands on both wires equally. The receiver only looks at the difference, so the noise cancels. That's what lets RS-485 run over long cables in factories.
 
@@ -596,6 +860,38 @@ void link_demo(void)
             md: "`uart_read_bytes` blocks the calling task for up to the timeout. Don't treat a timeout here only as a failure, because it also tells you something. Silence for longer than expected is how higher-level protocols detect the end of a message or a dead peer.",
           },
         ],
+      },
+      {
+        t: 'worked',
+        title: 'Sizing a receive buffer for a busy task',
+        problem:
+          'Your firmware receives an 8N1 stream into a ring buffer, and a task empties that buffer. Sometimes the task is busy for up to 20 ms (writing a log to flash, for example), and while it is busy nothing empties the buffer. The driver above was installed with a 1024-byte receive buffer. Is that enough at 115200 baud, and at 921600 baud?',
+        steps: [
+          {
+            ask: 'How many bytes per second can arrive at 115200 baud, 8N1?',
+            md: 'Each byte costs 10 bit times, so 115 200 / 10 = **11 520 bytes/s**.',
+          },
+          {
+            ask: 'How many of those arrive during 20 ms?',
+            md: '11 520 bytes/s × 0.020 s = 230.4, so up to **231 bytes**. A 1024-byte buffer holds that with plenty to spare.',
+          },
+          {
+            ask: 'And at 921600 baud?',
+            md: '921 600 / 10 = 92 160 bytes/s, and 92 160 × 0.020 s = 1843.2, so up to **1844 bytes**. That overflows a 1024-byte buffer by about 820 bytes, and those bytes are lost.',
+          },
+          {
+            ask: 'What are the safe ways to fix the fast case?',
+            md: "A buffer of at least 2048 bytes works, but only while the busy time never grows past 20 ms. Hardware flow control (RTS/CTS) removes the dependency: the receiver tells the sender to pause when the buffer fills. A higher-level protocol that acknowledges and retries also recovers lost data. Whichever you choose, test it with the busy period deliberately made longer than you expect.",
+          },
+        ],
+        takeaway:
+          'Bytes arriving while nobody reads = (baud / 10) × the longest busy time. Size the buffer above that with margin, or use flow control so that the sender, and not the buffer size, absorbs the delay.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Adding a node to a working RS-485 bus',
+        md: "On RS-485, one node whose driver stays enabled holds the pair at its own level, and nobody else on the bus can be heard. On a bus other equipment depends on, that takes the whole system down, not only the new node.\n\n- Test new firmware on a bench pair with its own termination before you connect it to the live bus.\n- Check that the transceiver's driver-enable pin is held in the disabled state at power-up and during reset, before your firmware runs. The transceiver's datasheet gives the enable polarity.\n- Connect when a short outage would do least harm, watch the bus traffic for the first minutes, and keep a quick way to disconnect the node.",
       },
       `Why UART1 and not UART0? UART0 is normally the console, and it's the port the ROM bootloader uses for flashing, so this example leaves it alone.
 
@@ -692,6 +988,34 @@ Start by counting bits. A 7E1 frame is start + 7 data + parity + stop. An 8N1 fr
 The difference is in the ninth position. The receiver takes the sender's parity bit as data bit 7. Characters with an even number of 1s have a parity bit of 0, so they arrive unchanged. The others arrive with the top bit set, as values above 0x7F.
 
 The result is text you can recognise, sprinkled with odd symbols. When output is *almost* right like that, suspect the frame format before the baud rate, because a baud mismatch scrambles everything.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A device sends 7E1 and your terminal is set to 8N1 at the same baud rate. The device sends "A" (0x41) and then "C" (0x43). Which byte values does the terminal receive?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '0x41, then 0xC3',
+                ok: true,
+                why: '0x41 = 100 0001 has two 1s, so its even-parity bit is 0 and it arrives unchanged. 0x43 = 100 0011 has three, so its parity bit is 1, lands in the receiver\'s bit 7, and turns 0x43 into 0xC3.',
+              },
+              {
+                t: '0x41, then 0x43',
+                why: 'Both would arrive unchanged only if both had an even number of 1s. Count the 1s in each 7-bit code and work out the parity bit the receiver takes as bit 7.',
+              },
+              {
+                t: '0xC1, then 0x43',
+                why: 'This sets the top bit on the wrong character. A parity bit of 1 is needed only when the seven data bits hold an odd number of 1s.',
+              },
+              {
+                t: 'Two framing errors, one per character',
+                why: 'Both formats are ten bits long, so the stop bit lands exactly where the 8N1 receiver expects it. The damage is confined to bit 7.',
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'refs',
         items: [
@@ -896,6 +1220,53 @@ ideal        ^      ^      ^      ^      ^      ^      ^      ^      ^      ^
              0.52   1.56   2.60   3.64   4.68   5.72   6.76   7.80   8.84   9.88   (sender bit times)
                                                                               |
                                               stop bit spans 9.0 to 10.0: still inside, with 0.12 bit to spare`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'How long does a 64-byte message take to send at 9600 baud, 8N1, with no gaps between bytes?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'About 67 ms',
+                ok: true,
+                why: 'Each 8N1 byte takes 10 bit times, so the message is 640 bits. At 9600 baud that is 640 / 9600 s ≈ 66.7 ms.',
+              },
+              {
+                t: 'About 53 ms',
+                why: 'That counts 8 bits per byte. Every frame also carries a start bit and a stop bit, and they take line time too.',
+              },
+              {
+                t: 'About 6.7 ms',
+                why: 'That is ten times too short. One 10-bit frame at 9600 baud already takes about 1.04 ms, so 64 of them take tens of milliseconds.',
+              },
+            ],
+          },
+          {
+            q: 'A UART with ×16 oversampling and an integer divider runs from a 14.7456 MHz crystal. Which divider gives 9600 baud, and with what error?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '96, with no error',
+                ok: true,
+                why: '14 745 600 / (16 × 9600) = 96 exactly. There is no fraction to round away, so the rate is exact.',
+              },
+              {
+                t: '96, with +0.16 % error',
+                why: 'The +0.16 % belongs to the 16 MHz case, where 104.17 had to be rounded. With this crystal the division comes out whole.',
+              },
+              {
+                t: '104, with +0.16 % error',
+                why: 'That is the divider for a 16 MHz clock. A different clock frequency needs a different divider for the same rate.',
+              },
+              {
+                t: '8, with no error',
+                why: 'That is the divider this crystal needs for 115200. 9600 is twelve times slower, so the divider has to be twelve times larger.',
+              },
+            ],
+          },
+        ],
       },
       `### The tolerance budget for 8N1
 We can turn that question into a number in three steps:

@@ -371,7 +371,7 @@ the firmware stopped responding.
       t: 'worked',
       title: 'Reading a 16-bit tick count on an 8-bit CPU',
       problem:
-        "Take the 8-bit model from earlier in this lesson: the counter is split into `volatile` bytes `tick_hi` and `tick_lo`, it holds `0x00FF`, and the timer ISR increments it. This routine is not allowed to mask interrupts, so it uses the read-twice pattern: read the high byte, the low byte, then the high byte again, and retry if the two high bytes differ. The interrupt fires once, right after the first read of `tick_lo`. Trace the routine.",
+        'Take the 8-bit model from earlier in this lesson: the counter is split into `volatile` bytes `tick_hi` and `tick_lo`, it holds `0x00FF`, and the timer ISR increments it. This routine is not allowed to mask interrupts, so it uses the read-twice pattern: read the high byte, the low byte, then the high byte again, and retry if the two high bytes differ. The interrupt fires once, right after the first read of `tick_lo`. Trace the routine.',
       code: C`
 uint16_t read_ticks(void)
 {
@@ -1468,7 +1468,7 @@ int main(void)
             {
               t: 'Reading `uint32_t w` through `(const uint8_t *)&w`',
               ok: true,
-              why: 'Character types may alias any object, so a byte pointer may inspect the bytes of a `uint32_t`. The bytes come out in the CPU\'s own order.',
+              why: "Character types may alias any object, so a byte pointer may inspect the bytes of a `uint32_t`. The bytes come out in the CPU's own order.",
             },
             {
               t: 'Reading `uint8_t b[4]` through `*(uint32_t *)b`',
@@ -1908,7 +1908,7 @@ attribute, so that the requirement is in the code and enforced by the toolchain.
         },
         {
           ask: 'Which fix is correct wherever the buffer lands?',
-          md: 'Read the bytes as bytes: `uint32_t v; memcpy(&v, rx_buf + 4, sizeof v);` when the data is in the CPU\'s own byte order, or shifts when the format defines the order. Keep `_Alignas(4)` only if the hardware needs it, for example a DMA controller whose documentation asks for it.',
+          md: "Read the bytes as bytes: `uint32_t v; memcpy(&v, rx_buf + 4, sizeof v);` when the data is in the CPU's own byte order, or shifts when the format defines the order. Keep `_Alignas(4)` only if the hardware needs it, for example a DMA controller whose documentation asks for it.",
         },
       ],
       takeaway:
@@ -2197,6 +2197,38 @@ int main(void)
       },
     ),
     {
+      t: 'figure',
+      caption:
+        "The lesson's opening example with a 17-character name: strcpy writes 18 bytes into the 16-byte name field, so the 17th character lands in admin_enabled and the terminator one byte beyond it. Illustrative layout; the order of the two fields follows the lesson's description.",
+      svg: `<svg viewBox="0 0 700 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<g fill="currentColor" text-anchor="middle">
+<text x="332" y="40">name[16]</text>
+<text x="621" y="40">admin_enabled</text>
+</g>
+<path d="M62 60 v-8 h538 v8" fill="none" stroke="currentColor"/>
+<g fill="var(--surface)" stroke="currentColor">
+<rect x="60" y="66" width="34" height="36"/><rect x="94" y="66" width="34" height="36"/><rect x="128" y="66" width="34" height="36"/><rect x="162" y="66" width="34" height="36"/>
+<rect x="196" y="66" width="34" height="36"/><rect x="230" y="66" width="34" height="36"/><rect x="264" y="66" width="34" height="36"/><rect x="298" y="66" width="34" height="36"/>
+<rect x="332" y="66" width="34" height="36"/><rect x="366" y="66" width="34" height="36"/><rect x="400" y="66" width="34" height="36"/><rect x="434" y="66" width="34" height="36"/>
+<rect x="468" y="66" width="34" height="36"/><rect x="502" y="66" width="34" height="36"/><rect x="536" y="66" width="34" height="36"/><rect x="570" y="66" width="34" height="36"/>
+</g>
+<rect x="604" y="66" width="34" height="36" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="2"/>
+<rect x="638" y="66" width="34" height="36" fill="none" stroke="var(--muted)" stroke-dasharray="4 3"/>
+<g fill="currentColor" text-anchor="middle">
+<text x="77" y="89">A</text><text x="111" y="89">B</text><text x="145" y="89">C</text><text x="179" y="89">D</text>
+<text x="213" y="89">E</text><text x="247" y="89">F</text><text x="281" y="89">G</text><text x="315" y="89">H</text>
+<text x="349" y="89">I</text><text x="383" y="89">J</text><text x="417" y="89">K</text><text x="451" y="89">L</text>
+<text x="485" y="89">M</text><text x="519" y="89">N</text><text x="553" y="89">O</text><text x="587" y="89">P</text>
+<text x="621" y="89">Q</text><text x="655" y="89">\\0</text>
+</g>
+<g fill="currentColor">
+<text x="60" y="140">17 characters plus the terminator need 18 bytes; the field has 16.</text>
+<text x="60" y="164">Byte 17 (Q) lands in admin_enabled, which now reads as non-zero.</text>
+<text x="60" y="188">The terminator lands one byte further on, on whatever is next.</text>
+</g>
+</svg>`,
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Bounding the copy by the source instead of the destination',
@@ -2206,6 +2238,34 @@ terminator.
 
 The limit must come from the destination: \`sizeof(dst)\` when \`dst\` is an array in scope, or a size parameter passed
 alongside the pointer. And remember that \`sizeof\` of a pointer parameter is the size of the pointer (4 bytes on the 32-bit MCUs this course targets, 8 on a 64-bit PC), not the buffer size.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A handler copies a received key into `uint8_t key[16]` in a settings struct `cfg`. The packet supplies the pointer parameter `rx_key` and the length `rx_key_len`. Which copy is bounded correctly?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Copy `rx_key_len` once it is `<= sizeof(cfg.key)`',
+              ok: true,
+              why: 'The limit comes from the destination, and the copy happens only after the received length is known to fit. The copy length is also never more than the bytes that arrived.',
+            },
+            {
+              t: '`memcpy(cfg.key, rx_key, strlen((const char *)rx_key))`',
+              why: 'This takes its limit from the source. A key is binary data that may contain zeros, or none at all, so the length can be too short or far too long.',
+            },
+            {
+              t: '`memcpy(cfg.key, rx_key, sizeof(rx_key))` with the pointer',
+              why: '`rx_key` is a pointer parameter, so this is the size of a pointer, 4 bytes on a 32-bit MCU, whatever the key length.',
+            },
+            {
+              t: 'Copy 16 every time: `memcpy(cfg.key, rx_key, 16)`',
+              why: 'This never overflows `key`, but when fewer than 16 bytes arrived it reads past the end of the received data.',
+            },
+          ],
+        },
+      ],
     },
     clab({
       title: 'Debug: the name that prints the PIN',
@@ -2325,6 +2385,59 @@ then the buffer is far smaller than the loop that fills it expects. Check \`coun
 
 Finally, keep sizes unsigned (\`size_t\`). A signed length that goes negative converts to a huge unsigned value at the
 first \`memcpy\`.`,
+    {
+      t: 'figure',
+      caption:
+        'The robust check in picture form: once offset is known to be at most capacity, the space left is capacity − offset, and length is compared with that and never added to anything. Proportions are illustrative.',
+      svg: `<svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<defs><marker id="ec7-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<rect x="40" y="56" width="420" height="36" fill="var(--surface)" stroke="currentColor"/>
+<rect x="460" y="56" width="140" height="36" fill="var(--ok-soft)" stroke="var(--ok)"/>
+<text x="250" y="79" text-anchor="middle" fill="var(--muted)">already used</text>
+<path d="M462 48 v-6 h136 v6" fill="none" stroke="currentColor"/>
+<text x="530" y="30" text-anchor="middle" fill="currentColor">capacity − offset</text>
+<g fill="currentColor" text-anchor="middle" font-size="13">
+<text x="40" y="112">0</text>
+<text x="460" y="112">offset</text>
+<text x="600" y="112">capacity</text>
+</g>
+<line x1="460" y1="140" x2="560" y2="140" stroke="var(--ok)" stroke-width="2" marker-end="url(#ec7-arrow)"/>
+<line x1="460" y1="172" x2="660" y2="172" stroke="var(--bad)" stroke-width="2" marker-end="url(#ec7-arrow)"/>
+<line x1="600" y1="96" x2="600" y2="185" stroke="var(--muted)" stroke-dasharray="3 3"/>
+<g fill="currentColor" text-anchor="end">
+<text x="448" y="145">length fits: accept</text>
+<text x="448" y="177">length too long: reject</text>
+</g>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`capacity` is `0x40`, `offset` is `0x30` and `length` is `0xFFFFFFF8`, all `uint32_t`. What do the naive check and the robust check do?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Naive accepts (the sum wraps to 0x28); robust rejects',
+              ok: true,
+              why: '`0x30 + 0xFFFFFFF8` wraps to `0x28`, which is not greater than `0x40`, so the naive test lets the request through. The robust form computes `0x40 − 0x30 = 0x10` and rejects, because the length is far larger.',
+            },
+            {
+              t: 'Both reject, because the length on its own is huge',
+              why: 'The naive test never looks at the length on its own. It looks at the sum, and the sum wrapped to a small number.',
+            },
+            {
+              t: 'Both accept, because the offset is within capacity',
+              why: 'An offset within capacity only passes the first half of the robust test. The second half compares the length with the `0x10` bytes left.',
+            },
+            {
+              t: 'Naive rejects; robust accepts after the subtraction',
+              why: 'Work the sum out in 32 bits: it wraps. The robust subtraction `0x40 − 0x30` cannot wrap, because the offset was checked first.',
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'widget',
       name: 'integer-overflow',
@@ -2479,6 +2592,32 @@ int main(void)
       caption:
         'This is the multiplication version of the same mistake: a count times an element size that wraps round to a small allocation.',
     },
+    {
+      t: 'worked',
+      title: 'An element count that wraps the allocation size',
+      problem:
+        'A log upload command says how many 4-byte records follow, as a `uint32_t count`. The firmware runs on a 32-bit MCU where `size_t` is 32 bits. It reserves `count * sizeof(record_t)` bytes from a buffer pool, then copies `count` records into that area. A malformed packet sends `count = 0x40000001`.',
+      steps: [
+        {
+          ask: 'What size does `count * 4` produce?',
+          md: '`0x40000001` × 4 = `0x100000004`, which needs 33 bits. In 32 bits it wraps to `0x00000004`, so the firmware reserves 4 bytes.',
+        },
+        {
+          ask: 'What happens when the records are copied in?',
+          md: 'The loop still expects `count` records. The first one fills the 4-byte area, the second is written past its end, and every record after that lands on whatever follows it in RAM.',
+        },
+        {
+          ask: 'Which check stops this before the multiplication?',
+          md: 'Divide the limit instead of multiplying the count: `if (count > SIZE_MAX / sizeof(record_t)) reject;`. `SIZE_MAX / 4` is `0x3FFFFFFF`, and `0x40000001` is larger, so the packet is rejected.',
+        },
+        {
+          ask: 'Is that check enough on its own?',
+          md: 'No. It only proves that the multiplication cannot wrap. The size must also fit the pool you really have and the data that really arrived, so check `count` against those as well, as Rule 2 says.',
+        },
+      ],
+      takeaway:
+        'Before multiplying an untrusted count, compare it with `MAX / element_size`; then compare the product with the real capacity. Both tests use only division and comparison, so neither can wrap.',
+    },
     `## Rule 4: look at every return value
 
 The first three rules were about sizes. The fourth is about what happens when a call fails.
@@ -2497,6 +2636,34 @@ report it) and write that decision down as code.
 If a result really is irrelevant, say so with \`(void)\`, so the next reader knows it was a decision and not an
 oversight. GCC's \`warn_unused_result\` attribute lets a function insist that its callers check.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: '`verify_signature(img)` returns 0 when the signature is valid and a negative error code otherwise. The updater does `if (verify_signature(img)) { install(img); }`. What happens to a corrupted image?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'It is installed, and valid images are refused',
+              ok: true,
+              why: 'A negative code is non-zero, so the condition is true for a bad image, and a valid image returns 0, which is false. The test is inverted: it should compare with 0.',
+            },
+            {
+              t: 'It is rejected, since the function reported an error',
+              why: "The function did report the error. What decides the outcome is how the caller's `if` reads that value, and any non-zero value counts as true.",
+            },
+            {
+              t: 'It is rejected, since negative values count as false',
+              why: 'In C only zero is false. Every other value, negative ones included, is true.',
+            },
+            {
+              t: 'The code fails to compile: an `int` is not a condition',
+              why: 'Any integer can be a condition in C, which is why this mistake compiles without a warning.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'security',
       title: 'Fail closed',
@@ -2509,6 +2676,59 @@ unless an error is detected" fails open whenever an error path is forgotten.
 
 To avoid that, initialise result variables to the failure value, and set them to success only at the single point
 where every check has passed. The security section returns to this when it covers fault injection.`,
+    },
+    {
+      t: 'worked',
+      title: 'A failed sensor read in a heater loop',
+      problem:
+        'A control step reads a temperature over I²C and switches a heater. `i2c_read(addr, buf, len)` returns 0 on success and a negative code on failure, and the current code ignores it. Rewrite the step so that a failed or implausible read leaves the heater off, and decide what happens after repeated failures. This is a sketch: `SENSOR`, `T_MIN`, `T_MAX`, `MAX_FAILS`, `setpoint`, `set_heater` and `enter_fault_state` stand for names your project defines.',
+      code: C`
+static uint8_t fails;
+
+void control_step(void)
+{
+    uint8_t buf[2];
+    bool valid = false;                       /* fail closed */
+
+    if (i2c_read(SENSOR, buf, sizeof buf) == 0) {
+        int16_t t = (int16_t)(uint16_t)((buf[0] << 8) | buf[1]);
+        if (t >= T_MIN && t <= T_MAX) {
+            valid = true;
+            fails = 0;
+            set_heater(t < setpoint);
+        }
+    }
+    if (!valid) {
+        set_heater(false);
+        if (fails < MAX_FAILS) {
+            fails++;
+        }
+        if (fails == MAX_FAILS) {
+            enter_fault_state();
+        }
+    }
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'What should the heater do when the read fails?',
+          md: 'Switch off. Without a fresh reading the loop does not know the temperature, and off is the state that cannot overheat anything. So `valid` starts as `false`, and only a successful, plausible read sets it.',
+        },
+        {
+          ask: 'Is a return value of 0 enough to trust the reading?',
+          md: 'No. A loose wire or a wrong register address can return bytes that are not a temperature. Comparing with the range the sensor can really report, `T_MIN` to `T_MAX`, turns that kind of fault into a rejected reading.',
+        },
+        {
+          ask: 'What should happen if reads keep failing?',
+          md: 'One failed read can be noise, so the step keeps the heater off and tries again next time. After `MAX_FAILS` failures in a row it enters a fault state that can be reported, so a disconnected sensor is not mistaken for a cold room.',
+        },
+        {
+          ask: 'Where is the single point at which the heater may switch on?',
+          md: 'Inside the innermost `if`, after both checks have passed. Every other path, including any path added later and forgotten, ends with the heater off.',
+        },
+      ],
+      takeaway:
+        'Start from the safe output, switch to the active one only where every check has passed, and count repeated failures so a lasting fault becomes visible instead of silent.',
     },
     clab({
       title: 'Write: parse a length-prefixed command without trusting the length',
@@ -2641,6 +2861,19 @@ int main(void)
       solution:
         "Reject if `offset > 0x8000 || length > 0x8000 - offset`. Here's why the naive form isn't good enough. With `offset = 0x7000` and `length = 0xFFFFA000`, the sum is `0x100001000`, which truncates to `0x1000` in 32 bits. That passes the test, while the request describes a write of four gigabytes starting inside the region. In a bootloader that means overwriting whatever follows the application area, possibly the bootloader itself. The subtraction form cannot wrap, because by the time it runs `offset` has already been shown to be at most `0x8000`.",
     },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Testing an update routine without bricking the board',
+      md: `The bounds check in a bootloader or update routine guards the code you rely on to recover the device. If the check
+is wrong, a bad request can overwrite the bootloader itself, and the board may then neither start nor accept a new
+image.
+
+- Test the validation on your PC first, with the edge cases: an offset at the end of the region, a length of 0, and sums that wrap.
+- On hardware, use a development board with a debug probe attached, so you can reflash it through the debug port if the update path breaks.
+- Keep a known-good image, and confirm that you can restore it before you test a new update routine.
+- Roll a new update routine out to one device first, and to the rest only after it has worked there.`,
+    },
     `## A harder case: a checklist for any function that takes external data
 
 The four rules turn into a set of questions you can ask of any function. Take any handler that processes a packet, a
@@ -2654,6 +2887,16 @@ security section will ask you to attack it.
 5. **Is every string terminated** after every bounded copy?
 6. **Is every return value handled**, and does every failure path leave the system in a safe state?
 7. **What do the tools say?** Build with \`-Wall -Wextra\` (add \`-Wconversion -Wshadow -Wformat=2\` for new code) and treat warnings as defects. Run your unit tests on a PC with \`-fsanitize=address,undefined\`, which catches most of this lesson's bugs at the moment they happen.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Sending malformed input to a real device',
+      md: `To test these habits you will send oversized lengths and wrapping values to a device. Do that only to a simulation, or
+to a device you own or are authorised to test, never to a production unit or over a shared network.
+
+A malformed packet that gets through can corrupt stored settings as easily as RAM. Before you start, back up the
+device's configuration and keep a known-good image, and stop at the first crash so you can find out what caused it.`,
+    },
     {
       t: 'refs',
       items: [

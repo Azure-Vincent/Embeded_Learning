@@ -1221,11 +1221,11 @@ static bool find_marker(const uint8_t *buf, size_t len, uint8_t value,
       steps: [
         {
           ask: 'The caller wants the result in `const uint8_t *hit`. What does it pass as the last argument, and why that type?',
-          md: 'It passes `&hit`, which has type `const uint8_t **`. To change a caller\'s `T`, a function needs a `T *`, and here `T` is `const uint8_t *`. So the call is `find_marker(rx, 4, 0x55, &hit)`, with `hit` set to `NULL` beforehand.',
+          md: "It passes `&hit`, which has type `const uint8_t **`. To change a caller's `T`, a function needs a `T *`, and here `T` is `const uint8_t *`. So the call is `find_marker(rx, 4, 0x55, &hit)`, with `hit` set to `NULL` beforehand.",
         },
         {
           ask: 'At which index does the loop stop, and what value is stored through `where`?',
-          md: '`buf[0]` is `0x7E`, `buf[1]` is `0x01`, `buf[2]` is `0x55`: a match at `i = 2`. `&buf[2]` is the address of that byte, `0x2000_0102`, and `*where = ...` stores it into `hit` in the caller\'s frame.',
+          md: "`buf[0]` is `0x7E`, `buf[1]` is `0x01`, `buf[2]` is `0x55`: a match at `i = 2`. `&buf[2]` is the address of that byte, `0x2000_0102`, and `*where = ...` stores it into `hit` in the caller's frame.",
         },
         {
           ask: 'What does the caller read through `hit` afterwards?',
@@ -1544,11 +1544,11 @@ be able to name the object it points at and say when that object stops existing.
             },
             {
               t: '`char *fmt(void) { char buf[16]; /* fill */ return buf; }`',
-              why: '`buf` lives in the function\'s stack frame, and that frame ends when the function returns. The caller is left holding a dangling pointer.',
+              why: "`buf` lives in the function's stack frame, and that frame ends when the function returns. The caller is left holding a dangling pointer.",
             },
             {
               t: '`int *last(int v) { return &v; }`',
-              why: 'A parameter is a local copy that lives in the function\'s frame, so its address stops being valid on return like any other local.',
+              why: "A parameter is a local copy that lives in the function's frame, so its address stops being valid on return like any other local.",
             },
             {
               t: '`char *fmt(void) { char *p; /* fill p */ return p; }`',
@@ -3160,7 +3160,7 @@ On a 32-bit MCU the version without casts happens to work for three bytes, and t
     },
     {
       t: 'worked',
-      title: "Sign-extending a 12-bit reading",
+      title: 'Sign-extending a 12-bit reading',
       problem:
         "A temperature sensor returns a 12-bit two's complement value in the low bits of a `uint16_t`, with the upper four bits 0. One reading is `raw = 0xF9C`. Convert it to an `int32_t` without relying on implementation-defined behaviour.",
       steps: [

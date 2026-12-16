@@ -63,6 +63,35 @@ Integration isn't only about the parts count. Four practical differences follow 
           'Click each block. Before you read its explanation, say out loud what would stop working if that block were removed.',
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A candidate part\'s feature list reads: "CPU with MMU and caches; boots from external flash into external DDR; several supply rails with sequencing". Your product must sleep at microamps and react to a pin within a few clock cycles. What does the list tell you?',
+            kind: 'concept',
+            choices: [
+              {
+                t: "It's an MPU, and both requirements point away from it",
+                ok: true,
+                why: 'An MMU, external DDR and booting from external storage are the marks of a microprocessor. DDR cannot be kept alive at microamps, and paging and caches make response times vary, so both requirements favour a part with memory on the die.',
+              },
+              {
+                t: 'It is an MCU, because it has a CPU and boots from flash',
+                why: 'Every class has a CPU and some flash somewhere. What decides the class is where the memory sits, and here both the flash and the RAM are outside the package.',
+              },
+              {
+                t: 'It is a module, because the board supplies the memory',
+                why: 'A module carries its supporting parts itself, under a shield. Here your board has to add them, which is the opposite situation.',
+              },
+              {
+                t: "You can't tell the class without the CPU core's name",
+                why: "The core's name says little about the class. What's integrated around the core decides it, and the list already tells you that.",
+              },
+            ],
+          },
+        ],
+      },
+
       `## The three course platforms, sorted into those classes
 
 Now let's place the three parts you'll use in this course. Each one lands in a different spot.
@@ -95,6 +124,33 @@ board. The 2026 eCTF board is a different, custom board, the MSP-LITO-L2228: it 
 XDS110, and the 2026 rules describe the LaunchPad as "largely interchangeable" with it.`,
 
       {
+        t: 'figure',
+        caption:
+          'The three layers of an ESP32 development board, and what each layer adds to the one inside it (contents as described in this lesson; boxes not to scale).',
+        svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <rect x="10" y="10" width="660" height="280" rx="8" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+  <text x="26" y="36" font-weight="600" fill="currentColor">Development board (DevKitC and similar)</text>
+  <text x="26" y="58" fill="var(--muted)">adds: USB-to-UART bridge, regulator, buttons</text>
+  <rect x="30" y="74" width="620" height="200" rx="6" fill="none" stroke="var(--copper)" stroke-width="1.5"/>
+  <text x="46" y="98" font-weight="600" fill="currentColor">ESP32-WROOM module (under a shield can)</text>
+  <text x="46" y="120" fill="var(--muted)">adds: SPI flash, crystal (typically 40 MHz), RF matching, PCB antenna</text>
+  <rect x="50" y="136" width="240" height="124" rx="4" fill="none" stroke="var(--link)" stroke-width="1.5"/>
+  <text x="66" y="160" font-weight="600" fill="currentColor">ESP32 chip (SoC)</text>
+  <text x="66" y="182" fill="currentColor">2 Xtensa LX6 cores</text>
+  <text x="66" y="202" fill="currentColor">RAM, mask ROM, radio</text>
+  <text x="66" y="222" fill="currentColor">peripherals</text>
+  <text x="66" y="246" fill="var(--bad)">no program flash</text>
+  <rect x="420" y="146" width="210" height="46" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="525" y="174" text-anchor="middle" fill="currentColor">SPI flash (your code)</text>
+  <rect x="420" y="208" width="210" height="46" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="525" y="236" text-anchor="middle" fill="currentColor">crystal, RF parts</text>
+  <line x1="290" y1="169" x2="420" y2="169" stroke="currentColor" stroke-width="1.5"/>
+  <text x="355" y="160" text-anchor="middle" fill="var(--muted)">GPIO6 to 11</text>
+  <line x1="290" y1="231" x2="420" y2="231" stroke="currentColor" stroke-width="1.5"/>
+</svg>`,
+      },
+
+      {
         t: 'widget',
         name: 'mcu-block-diagram',
         props: { platform: 'esp32' },
@@ -109,6 +165,50 @@ XDS110, and the 2026 rules describe the LaunchPad as "largely interchangeable" w
         caption: 'Notice that two different CPU architectures share one bus and one set of peripherals.',
       },
       { t: 'widget', name: 'mcu-block-diagram', props: { platform: 'mspm0l2228' }, title: 'MSPM0L2228' },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "You plug an ESP32 DevKitC into your computer's USB port and no serial port appears. Which layer holds the part you should suspect first?",
+            kind: 'arch',
+            choices: [
+              {
+                t: 'The dev board, which adds the USB-to-UART bridge',
+                ok: true,
+                why: 'The USB-to-UART bridge is one of the parts the development board adds on top of the module. If no serial port appears, that path is the first thing to check.',
+              },
+              {
+                t: 'The module, whose SPI flash provides the port',
+                why: 'The flash inside the module holds code. It plays no part in making a serial port appear on your computer.',
+              },
+              {
+                t: 'The ESP32 chip, whose mask ROM presents itself as USB',
+                why: 'The ROM prints its boot messages on UART0, and a UART is not USB. Something has to translate between the two, and the lesson places that part outside both the chip and the module.',
+              },
+            ],
+          },
+          {
+            q: 'You design your own board around a bare MSPM0L2228, and its flash has already been programmed. What is the least your board must add for that code to run?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Decoupling capacitors on the supply',
+                ok: true,
+                why: 'Flash, SRAM, clock sources and the reset circuit are all on the die, so the chip plus its decoupling capacitors is the minimum system. You would still fit a debug header so you can reprogram it.',
+              },
+              {
+                t: 'An external SPI flash chip and a crystal',
+                why: 'That is what the original ESP32 chip lacks. A single-die MCU with 256 KB of internal flash and its own clock sources needs neither to start.',
+              },
+              {
+                t: 'External DDR RAM and sequenced power rails',
+                why: 'Those are the needs of a microprocessor, which keeps its working memory off the die. This part has 32 KB of SRAM inside.',
+              },
+            ],
+          },
+        ],
+      },
 
       `## Worked example: reading a part's first page
 
@@ -128,6 +228,41 @@ Two things are missing from the header: the maximum CPU frequency and the ADC re
 datasheet's first page (SLASF94A, Features): "frequency up to 32MHz" and a 12-bit, 1.68 Msps ADC. Open the page and
 find both lines yourself. The point to take away is that a header tells you what exists, and the datasheet tells you
 its limits.`,
+
+      {
+        t: 'worked',
+        title: 'Sorting a feature list before the first power-up',
+        problem: `A colleague hands you the first page of a datasheet for an unnamed part. The figures are made up for practice. The lines are:
+
+- Arm Cortex-M0+, up to 48 MHz
+- Supply 1.8 V to 3.6 V
+- 64 KB flash, 8 KB SRAM
+- Internal 24 MHz oscillator; optional 32 kHz crystal pins
+- 2 UART, 1 I2C, 1 SPI, 12-bit ADC
+- SWD debug; ROM bootloader over UART
+
+Your bench supply is still set to 5 V from the last project. Decide the class of the part, what your board must add, and what to do before you apply power.`,
+        steps: [
+          {
+            ask: 'Which of the five bins does each line belong in?',
+            md: `**Core**: Cortex-M0+, 48 MHz. **Memory**: 64 KB flash, 8 KB SRAM. **Clocks and power**: the internal 24 MHz oscillator, the optional 32 kHz crystal pins, and the 1.8 V to 3.6 V supply. **Peripherals**: 2 UART, 1 I2C, 1 SPI, a 12-bit ADC. **Debug and boot**: SWD and a ROM bootloader over UART.`,
+          },
+          {
+            ask: 'Which class is it, and what does that leave for the board?',
+            md: 'Program memory, RAM and a clock source are all in the package, and nothing mentions external memory. That makes it an **MCU**. The board needs decoupling capacitors and an SWD header; the 32 kHz crystal is optional, so you add it only if you need it.',
+          },
+          {
+            ask: 'What does the supply line tell you about your bench supply?',
+            md: 'The part runs from 1.8 V to 3.6 V. Your supply is at 5 V, which is outside that range. Set it to a value inside the range, such as 3.3 V, and set a low current limit, all before the board is connected.',
+          },
+          {
+            ask: 'What do you still need that the first page does not give you?',
+            md: 'The limits for each pin: the absolute maximum ratings and the voltage each pin tolerates. They are in the electrical characteristics section further on. The first page tells you what exists, and only the later sections tell you what you can safely connect to it.',
+          },
+        ],
+        takeaway:
+          'The five bins tell you the class in a minute, and the class tells you what the board must add. Before power-up, the one line you always check is the supply range, and you set the supply to match it before you connect anything.',
+      },
 
       {
         t: 'predict',
@@ -156,6 +291,15 @@ its limits.`,
         kind: 'mistake',
         title: 'Treating a module pin list as the chip pin list',
         md: "A module doesn't bring out every chip pin. And some of the pins it does bring out are already used inside the module (flash, PSRAM, strapping resistors). Always design from the **module** datasheet, then cross-check the chip datasheet for electrical limits.",
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Powering a new board for the first time',
+        md: `Check the part's supply range before anything else (for the MSPM0L2228 it is 1.62 V to 3.6 V). Set your bench supply's voltage and a low current limit with the board disconnected, then connect it, so a wiring fault draws a small current instead of heating a part.
+
+Leave alone the pins a module already uses: on an original ESP32-WROOM, driving GPIO6 to 11 interferes with the flash the chip runs its code from. And if a new board does nothing, look first for the output of the earliest stage that always runs (the ESP32 boot ROM prints on UART0) before you start changing the wiring.`,
       },
 
       {
@@ -388,6 +532,67 @@ You don't need to reason about the pipeline to write firmware. You need it only 
 branches cost more than straight-line code.`,
 
       {
+        t: 'figure',
+        caption:
+          "An interrupt handler that runs count += 10 in the gap between the load and the store of main's count += 1. Main stores its stale copy and the handler's update is lost (illustrative values, starting from 5).",
+        svg: `<svg viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="16" y="52" fill="currentColor" font-weight="600">main</text>
+  <text x="16" y="102" fill="currentColor" font-weight="600">handler</text>
+  <text x="16" y="152" fill="currentColor">r0 (main)</text>
+  <text x="16" y="202" fill="currentColor">count in RAM</text>
+  <rect x="266" y="22" width="272" height="200" fill="var(--mask)" stroke="var(--warn)" stroke-dasharray="4 3"/>
+  <text x="402" y="246" text-anchor="middle" fill="var(--warn)">gap between load and store</text>
+  <rect x="145" y="32" width="110" height="30" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="52" text-anchor="middle" fill="currentColor">load r0</text>
+  <rect x="280" y="32" width="110" height="30" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="335" y="52" text-anchor="middle" fill="currentColor">r0 = r0 + 1</text>
+  <rect x="415" y="82" width="110" height="30" rx="4" fill="var(--surface)" stroke="var(--sig2)"/>
+  <text x="470" y="102" text-anchor="middle" fill="currentColor">count += 10</text>
+  <rect x="550" y="32" width="110" height="30" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="605" y="52" text-anchor="middle" fill="currentColor">store r0</text>
+  <line x1="140" y1="126" x2="670" y2="126" stroke="var(--line)"/>
+  <text x="200" y="152" text-anchor="middle" fill="currentColor">5</text>
+  <text x="335" y="152" text-anchor="middle" fill="currentColor">6</text>
+  <text x="470" y="152" text-anchor="middle" fill="currentColor">6</text>
+  <text x="605" y="152" text-anchor="middle" fill="currentColor">6</text>
+  <line x1="140" y1="176" x2="670" y2="176" stroke="var(--line)"/>
+  <text x="200" y="202" text-anchor="middle" fill="currentColor">5</text>
+  <text x="335" y="202" text-anchor="middle" fill="currentColor">5</text>
+  <text x="470" y="202" text-anchor="middle" fill="var(--sig2)">15</text>
+  <text x="605" y="202" text-anchor="middle" fill="var(--bad)">6, not 16</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'On a Cortex-M4, an instruction at address `0x0800_0200` reads PC as an operand. What value does it get?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '`0x0800_0204`',
+                ok: true,
+                why: 'On Arm, reading PC returns the address of the current instruction plus 4. The pipeline has already fetched ahead, and the value you see reflects that.',
+              },
+              {
+                t: '`0x0800_0200`',
+                why: 'That is the address of the instruction itself. Because the core fetches ahead of what it executes, the value an instruction sees is further on.',
+              },
+              {
+                t: '`0x0800_0202`',
+                why: "That would be the next 16-bit instruction. The rule is a fixed offset from the current instruction, and it doesn't depend on that instruction's size.",
+              },
+              {
+                t: '`0x0800_0208`',
+                why: 'That counts two steps of 4 bytes. The offset is a single step of 4 from the current instruction.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'widget',
         name: 'cpu-stepper',
         props: { program: 'blink' },
@@ -430,6 +635,31 @@ something of this shape. It has one extra instruction at the start, and the note
           {
             lines: '4',
             md: 'This is the store, and it is a bus write. Only now does memory, or a peripheral, change.',
+          },
+        ],
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: '`count` holds 41 before the statement runs. You stop at a breakpoint right after `adds r2, r2, #1` has executed and look at `count` in a memory window. What does the window show?',
+            kind: 'code',
+            choices: [
+              {
+                t: '41',
+                ok: true,
+                why: 'The add changed r2 only. Memory changes at the store, and the store has not executed yet.',
+              },
+              {
+                t: '42',
+                why: 'That value exists, but only in r2. The instruction that copies it to memory comes after the breakpoint.',
+              },
+              {
+                t: 'The address of `count`',
+                why: 'The address is in r3, loaded from the literal pool. A memory window shows what is stored at an address, and that is still the old value.',
+              },
+            ],
           },
         ],
       },
@@ -486,10 +716,77 @@ first pushes LR onto the stack, and at the end it pops that value back into PC. 
       },
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: '`main` calls `g` with `bl`, and `g` calls `f` with `bl`. `f` calls nothing. Of `f` and `g`, which must save LR on the stack before it can return correctly?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Only `g`',
+                ok: true,
+                why: "g's own call to f overwrites LR, so g has to save its return address before that call. f makes no call, so LR still holds its return address when it returns.",
+              },
+              {
+                t: 'Only `f`',
+                why: 'f is the one function where LR survives untouched, because nothing inside it executes a bl. Look at which function runs a bl after it was entered.',
+              },
+              {
+                t: 'Both of them',
+                why: 'A function may push LR even when it does not need to, but f has no instruction that overwrites LR, so its return works either way.',
+              },
+              {
+                t: 'Neither of them',
+                why: 'bl writes LR and nothing else. Nothing saves the old value automatically, so a function that makes a call loses its own return address unless it saves it.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Tracing LR and the stack through two nested calls',
+        problem: `\`main\` calls \`a\` with \`bl\`, and \`a\` calls \`b\` with \`bl\`. \`b\` calls nothing. Name the two return points by label, since the real addresses depend on the build: \`ret_main\` is the instruction after main's \`bl a\`, and \`ret_a\` is the instruction after a's \`bl b\`.
+
+Track LR, the top of the stack and PC from the first call until \`main\` is running again.`,
+        steps: [
+          {
+            ask: "What does main's `bl a` change?",
+            md: 'LR = `ret_main` and PC = `a`. The stack is not touched.',
+          },
+          {
+            ask: 'What must `a` do before it calls `b`, and what does its call change?',
+            md: 'Its `bl b` is about to overwrite LR, so `a` first pushes LR: the top of the stack now holds `ret_main`. Then `bl b` sets LR = `ret_a` and PC = `b`.',
+          },
+          {
+            ask: 'How does `b` get back to `a`?',
+            md: '`b` made no call, so LR still holds `ret_a`. It loads PC from LR, and execution continues in `a` at `ret_a`. The stack still holds `ret_main`.',
+          },
+          {
+            ask: 'LR now holds `ret_a`. How does `a` get back to `main`?',
+            md: 'LR is no use to `a` any more. `a` pops the saved value into PC, so PC = `ret_main`, and the stack is back where it was before the first call.',
+          },
+          {
+            md: 'Notice where `ret_main` spent the time while `b` ran: on the stack, as ordinary data, next to any local variables of `a`. If `a` wrote past the end of a local array, the pop would load whatever was written there. That is the link to the stack-smashing defences in the security section.',
+          },
+        ],
+        takeaway:
+          'A function that makes a call saves LR first and restores it into PC at the end; a function that makes no call can return straight from LR. When a debugger shows a strange return, look at what was on the stack where the saved LR should be.',
+      },
+
+      {
         t: 'callout',
         kind: 'mistake',
         title: 'Believing one C statement is one indivisible step',
         md: 'An operation is **atomic** if nothing can interrupt it partway. On a load/store machine, no C statement that touches memory is atomic unless the hardware gives you a special instruction or you disable interrupts around it. `flags |= 4;` is a load, an OR and a store. Treat every read-modify-write as three separate events.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Single-stepping code that drives hardware',
+        md: 'Stepping is harmless in the simulator. On a real board, a halted CPU stops running its control code, but the pins it last set stay where they were, and peripherals do not necessarily stop with it. If the board drives a motor, a heater or a relay, a breakpoint can leave it switched on for as long as you sit at the prompt. Before you step through code that drives hardware, disconnect the load or use a development board with only LEDs attached, and know how you will release the halt (resume or reset) before you set the breakpoint.',
       },
 
       {
@@ -682,6 +979,31 @@ matter:
 | **W1S / W1T** | Write 1 to set / toggle | plain write of a mask |
 | **Reserved** | Not implemented or for the vendor's use | preserve the read value, or write the documented reset value. Never assume 0 |`,
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A configuration register is marked WO. Later you must change one bit in it and keep every other bit as it was. What does your driver need?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'A shadow copy of the last value it wrote',
+                ok: true,
+                why: 'The register cannot tell you what it holds, so the driver must remember. Change the bit in the shadow copy, then write the whole value.',
+              },
+              {
+                t: 'A read-modify-write with `|=` on the register',
+                why: 'The read half returns 0 or undefined data on this kind of register, so the value written back can lose every other bit you set earlier.',
+              },
+              {
+                t: 'A write of only the one bit, as the zeros are ignored',
+                why: 'Ignoring zeros is how W1C and W1S registers behave. A register written as a plain value takes every bit of what you write, zeros included.',
+              },
+            ],
+          },
+        ],
+      },
+
       `## Reading a register table
 
 Every reference manual describes a peripheral the same way, in three levels. First comes a **base address** for the
@@ -742,6 +1064,46 @@ Find the same three registers in the GPIO register summary of the technical refe
 is the skill you're practising here.`,
 
       {
+        t: 'figure',
+        caption:
+          'The Bench-MCU timer (a simulated teaching target): each register is the base address plus an offset, and TIM_CTRL splits into the bit fields from the table.',
+        svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="20" y="26" font-weight="600" fill="currentColor">base 0x4000_2000 + offset</text>
+  <rect x="20" y="40" width="310" height="40" fill="var(--surface)" stroke="var(--link)" stroke-width="1.5"/>
+  <rect x="20" y="80" width="310" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <rect x="20" y="120" width="310" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <rect x="20" y="160" width="310" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="32" y="65" fill="currentColor">0x4000_2000</text>
+  <text x="150" y="65" fill="currentColor">TIM_CTRL</text>
+  <text x="250" y="65" fill="var(--muted)">RW</text>
+  <text x="32" y="105" fill="currentColor">0x4000_2004</text>
+  <text x="150" y="105" fill="currentColor">TIM_LOAD</text>
+  <text x="250" y="105" fill="var(--muted)">RW</text>
+  <text x="32" y="145" fill="currentColor">0x4000_2008</text>
+  <text x="150" y="145" fill="currentColor">TIM_COUNT</text>
+  <text x="250" y="145" fill="var(--muted)">RO</text>
+  <text x="32" y="185" fill="currentColor">0x4000_200C</text>
+  <text x="150" y="185" fill="currentColor">TIM_STATUS</text>
+  <text x="250" y="185" fill="var(--muted)">RW, W1C</text>
+  <text x="20" y="232" fill="var(--muted)">offsets 0x00, 0x04, 0x08, 0x0C</text>
+  <line x1="330" y1="60" x2="380" y2="90" stroke="var(--link)" stroke-width="1.5"/>
+  <text x="380" y="26" font-weight="600" fill="currentColor">TIM_CTRL bits</text>
+  <rect x="380" y="70" width="150" height="40" fill="var(--mask)" stroke="currentColor"/>
+  <rect x="530" y="70" width="50" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <rect x="580" y="70" width="50" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <rect x="630" y="70" width="50" height="40" fill="var(--surface)" stroke="currentColor"/>
+  <text x="455" y="95" text-anchor="middle" fill="var(--muted)">31 to 3</text>
+  <text x="555" y="95" text-anchor="middle" fill="currentColor">2</text>
+  <text x="605" y="95" text-anchor="middle" fill="currentColor">1</text>
+  <text x="655" y="95" text-anchor="middle" fill="currentColor">0</text>
+  <text x="380" y="140" fill="currentColor">bit 2  IRQ_EN</text>
+  <text x="380" y="162" fill="currentColor">bit 1  AUTO_RELOAD</text>
+  <text x="380" y="184" fill="currentColor">bit 0  ENABLE</text>
+  <text x="380" y="232" fill="var(--ok)">0x3 sets ENABLE and AUTO_RELOAD</text>
+</svg>`,
+      },
+
+      {
         t: 'ascii',
         caption: 'From C expression to bus transaction',
         text: R`  C source                         What the CPU does                 What the peripheral sees
@@ -750,6 +1112,58 @@ is the skill you're practising here.`,
        & 1u                        and  r0 <- r0 & 1                 nothing (register-only)
   REG = 1u;                        store [0x4000200C] <- 1           write strobe, data = 1
                                                                      -> EXPIRED flag cleared`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Using the Bench-MCU timer table, which single access sets the reload value to 1000?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'Store 1000 to `0x4000_2004`',
+                ok: true,
+                why: 'TIM_LOAD is at offset 0x04 and is RW, so a plain store of the value to the base plus 0x04 sets it.',
+              },
+              {
+                t: 'Store 1000 to `0x4000_2008`',
+                why: 'Offset 0x08 is the current count, which is read-only. The store is ignored and the reload value stays as it was.',
+              },
+              {
+                t: 'Store 1000 to `0x4000_2010`',
+                why: 'That is the base plus 0x10, past the last register in the table. It is what you get when an offset of 4 is scaled by the 4-byte size of a uint32_t pointer.',
+              },
+              {
+                t: 'Store 1000 to `0x4000_2000`',
+                why: 'That address is the control register. 1000 is 0x3E8, which has bits 0 to 2 clear, so the store would stop the timer and change no reload value.',
+              },
+            ],
+          },
+          {
+            q: 'On the original ESP32, GPIO5 is already configured as an output and driven high. Which single store drives it low without touching any other pin?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'Store `0x20` to `0x3FF4_400C`',
+                ok: true,
+                why: 'Offset 0x0C is the write-1-to-clear register. Bit 5 clears pin 5 only, and the zeros in the other bits leave the other pins alone.',
+              },
+              {
+                t: 'Store `0x20` to `0x3FF4_4008`',
+                why: 'Offset 0x08 is the write-1-to-set register, so this drives the pin high, which it already is.',
+              },
+              {
+                t: 'Store `0x00` to `0x3FF4_4004`',
+                why: 'A plain store to the output register writes all 32 bits, so every output pin below 32 goes low along with pin 5.',
+              },
+              {
+                t: 'Store `0x05` to `0x3FF4_400C`',
+                why: '0x05 is bits 0 and 2, so it acts on pins 0 and 2. The pin number is a bit position, and pin 5 needs the mask 1 shifted left by 5.',
+              },
+            ],
+          },
+        ],
       },
 
       `## The C idiom, line by line
@@ -840,6 +1254,39 @@ Both savings are wrong for hardware, where the value can change by itself and ev
           '`|=` on a W1C register clears every flag that happened to be set at the moment of the read. Here that includes TX_DONE, so the transmit side then waits forever for an event that has already been erased. The correct form is `STATUS = RX_DONE;`.',
       },
 
+      {
+        t: 'worked',
+        title: "Changing a running timer's period without relying on guesses",
+        problem: `The Bench-MCU timer is running in auto-reload mode with its interrupt enabled, so \`TIM_CTRL\` reads \`0x7\`. You want a new reload value of 500. The register table does not say how a write to \`TIM_LOAD\` interacts with a count that is already running. Plan the accesses so the result does not depend on behaviour the table leaves out.
+
+The code is a sketch that uses the macros from the code block above, plus a \`TIM_LOAD\` macro for offset \`0x04\`.`,
+        lang: 'c',
+        code: `TIM_CTRL &= ~TIM_CTRL_ENABLE;     /* 0x7 -> 0x6: stop, keep the other bits */
+TIM_LOAD = 500u;                  /* 0x4000_2004 */
+TIM_STATUS = TIM_STATUS_EXPIRED;  /* W1C: clear a flag left from the old period */
+TIM_CTRL |= TIM_CTRL_ENABLE;      /* 0x6 -> 0x7: start again */`,
+        steps: [
+          {
+            ask: 'In what order should the four things happen: start, stop, load, acknowledge?',
+            md: 'Stop, load, acknowledge, start. With the counter stopped, the moment at which the new value takes effect no longer matters, and clearing the flag before restarting means the next expiry you see belongs to the new period.',
+          },
+          {
+            ask: 'Which access stops the timer, and why not a plain store of 0?',
+            md: '`TIM_CTRL &= ~TIM_CTRL_ENABLE;` loads `0x7`, ANDs it with `~0x1` to get `0x6`, and stores `0x6` to `0x4000_2000`. A plain store of 0 would also clear `AUTO_RELOAD` and `IRQ_EN`, and you would have to remember to put them back. The read-modify-write changes only the bit you named.',
+          },
+          {
+            ask: 'Which stores load the value and clear the flag?',
+            md: 'Store 500 (`0x1F4`) to `0x4000_2004`, the RW `TIM_LOAD`. Then store `0x1` to `0x4000_200C`. That is a plain assignment because `EXPIRED` is W1C, so writing 1 clears it and writing 0 to the other bits does nothing.',
+          },
+          {
+            ask: 'How do you restart, and how do you confirm the result?',
+            md: '`TIM_CTRL |= TIM_CTRL_ENABLE;` reads `0x6` and stores `0x7`. Read back `TIM_CTRL` (expect `0x7`) and `TIM_LOAD` (expect `0x1F4`) before you trust the new period.',
+          },
+        ],
+        takeaway:
+          'When a table does not say how a change interacts with a running peripheral, stop it, change it, clear its stale status, restart it and read back. The same order works for any peripheral whose configuration you change while it is live.',
+      },
+
       `## Practise the bit operations
 
 You've now seen that the difference between \`=\` and \`|=\` can decide whether a driver works. The good news is
@@ -870,10 +1317,47 @@ field = (reg >> p) & MASK;                           /* read the field       */
       { t: 'widget', name: 'register-bits', props: { challenge: 'field-read' }, title: 'Read a multi-bit field' },
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A register reads `0x75`. A 3-bit field sits at bits 6 to 4, and you run the statement below to write the value 2 into it. What does the register hold afterwards?',
+            kind: 'code',
+            code: 'reg = (reg & ~(0x7u << 4)) | ((2u & 0x7u) << 4);',
+            choices: [
+              {
+                t: '`0x25`',
+                ok: true,
+                why: 'The AND clears bits 6 to 4, so 0x75 becomes 0x05. The OR places 2 in the field as 0x20, giving 0x25. The bits outside the field are untouched.',
+              },
+              {
+                t: '`0x75`',
+                why: 'This is what you get by OR-ing in the new value without clearing the field first: the old 1 bits stay behind. The statement does clear them.',
+              },
+              {
+                t: '`0x20`',
+                why: 'That is the new field on its own. The AND keeps every bit outside the field, so the low bits of 0x75 survive.',
+              },
+              {
+                t: '`0x27`',
+                why: 'That would mean bit 1 changed. Neither half of the statement touches bits below 4.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'callout',
         kind: 'mistake',
         title: 'Assigning a whole register when you meant to change one bit',
         md: "`GPIO_DIR = 1u << 5;` makes pin 5 an output and **every other pin an input**, because a plain assignment writes all 32 bits. Whatever another driver configured is gone. Unless you own the whole register, modify it; don't assign to it.",
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Writing registers on a real board',
+        md: "On real hardware a wrong direction write can do more than break a driver. If you make a pin an output while another part drives the same net, the two outputs fight, and the current that flows between them can damage either part. Before you poke registers by hand on a board, keep the schematic open so you know what each pin is wired to, read and note the register's current value, change one field with a read-modify-write, and read it back. Rehearse the sequence on the simulated Bench-MCU first, and when you make a pin an output, set the output latch before the direction, as the lab below does.",
       },
 
       {
@@ -958,6 +1442,32 @@ int main(void)
           explain:
             'The solution writes `GPIO_OUT` before `GPIO_DIR`. If the direction were switched first, the pin would drive whatever the latch held (low) for a few hundred nanoseconds. For an LED nobody notices; for a reset line or a MOSFET gate, that glitch is a real fault.',
         },
+      },
+
+      {
+        t: 'worked',
+        title: 'Releasing a pin you no longer own',
+        problem: `A debugger shows the Bench-MCU GPIO registers as \`GPIO_DIR = 0x1003\` and \`GPIO_OUT = 0x1001\` (\`GPIO_DIR\` at \`0x4000_0000\`, 1 = output; \`GPIO_OUT\` at \`0x4000_0004\`). The board is being changed so that pin 12 will be driven by the output of another chip. Work out what pin 12 is doing now, the write that makes it an input without touching any other pin, and when to make that write relative to the wiring change.`,
+        steps: [
+          {
+            ask: 'Which pins are outputs at the moment?',
+            md: '`0x1003` is binary `0001 0000 0000 0011`: bits 12, 1 and 0 are set. So pins 0, 1 and 12 are outputs, and every other pin is an input.',
+          },
+          {
+            ask: 'What level is pin 12 driving?',
+            md: '`GPIO_OUT = 0x1001` has bits 12 and 0 set, so pin 12 is driving high. If the other chip drives that net low while this is still true, the two outputs fight.',
+          },
+          {
+            ask: 'Which write releases pin 12 and nothing else?',
+            md: '`GPIO_DIR &= ~(1u << 12);` loads `0x1003`, ANDs it with `~0x1000`, and stores `0x0003` to `0x4000_0000`. Pins 0 and 1 stay outputs, and pin 12 becomes an input.',
+          },
+          {
+            ask: 'Should this happen before or after the other chip is connected?',
+            md: 'Before. Make the write, read `GPIO_DIR` back and confirm `0x0003`, and only then connect the other chip. If you connect first, pin 12 drives high into the other output for as long as it takes you to make the change.',
+          },
+        ],
+        takeaway:
+          'Decode a register value bit by bit before you change it, change only the bit you mean with a read-modify-write, and order the change so that two outputs never drive the same net at once.',
       },
 
       `## Going further: a register with mixed access types
@@ -1199,6 +1709,65 @@ field units died one by one.`,
   erase page         1111 1111   whole page, every byte, one endurance cycle used`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Your firmware keeps a crash record in a no-init SRAM section, and boot code reports it. After a watchdog reset the record is intact. Now the battery is removed and refitted. What should boot code assume about the bytes in that section?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Undefined, so check a marker and CRC first',
+                ok: true,
+                why: 'A power-off leaves SRAM contents undefined at the next power-up. A known marker and a checksum stored with the record let the code tell a real record from leftover noise.',
+              },
+              {
+                t: 'Zeros, so an empty record means there was no crash',
+                why: 'Undefined does not mean zero. Treating whatever is there as "no crash", or as a real record, is unsafe until something has checked it.',
+              },
+              {
+                t: 'The old record, exactly as after a reset',
+                why: 'A reset keeps the cells powered. Removing the battery does not, so the earlier contents are no longer guaranteed.',
+              },
+              {
+                t: '0xFF, the same as erased memory',
+                why: '0xFF is the erased state of flash cells, which work on a different principle from SRAM cells.',
+              },
+            ],
+          },
+          {
+            q: 'A settings block is erased and rewritten every 10 minutes, always in the same flash block, which is rated for 10,000 program/erase cycles. Roughly when does it pass its guaranteed endurance?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'After about 69 days',
+                ok: true,
+                why: 'Six erases an hour is 144 a day, and 10,000 / 144 is about 69 days. Beyond that the cells are no longer guaranteed, even if they keep working for a while.',
+              },
+              {
+                t: 'After about 7 days',
+                why: 'That is the figure for one erase a minute (1,440 a day). Count the erases at one every 10 minutes.',
+              },
+              {
+                t: 'After about 10,000 days',
+                why: 'That counts one cycle per day. Every erase is a cycle, and this block is erased many times a day.',
+              },
+              {
+                t: 'Never, as only a few bytes change each time',
+                why: 'Changing any byte means erasing the whole block, so every update costs a full cycle, however little of the data changed.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Developing code that writes flash',
+        md: "A bug that erases flash in a loop can use up a block's rated endurance quickly: at one erase a second, a 10,000-cycle block is past its rating in under three hours. Develop flash-writing code on a development board, count erases in a debug build (a counter or one log line per erase), and confirm the rate before the code runs unattended. Never erase the block that holds the code you are running or the only good copy of a setting, and keep a known-good firmware image you can program back through the debug port.",
+      },
+
       `### Execute in place, or through a cache
 
 Flash holds your program, so how does the CPU run it? On most MCUs the CPU fetches instructions directly from
@@ -1251,10 +1820,44 @@ disabled.`,
       },
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'On an MSPM0 part, NONMAIN has static write protection enabled, but the SWD mass erase and factory reset commands are neither password-protected nor disabled. Someone with an SWD connection wants to change the boot configuration. What stops them?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'Nothing; those commands override it',
+                ok: true,
+                why: 'The TRM section cited above says an SWD mass erase or factory reset overrides static write protection unless those commands are password-protected or disabled. Here they are neither.',
+              },
+              {
+                t: 'The write protection, which no command overrides',
+                why: 'Protection that nothing can undo is how eFuses behave, because they have no erase. NONMAIN is flash, and the TRM names commands that reach it.',
+              },
+              {
+                t: "NONMAIN is made of eFuses, so it can't change",
+                why: 'NONMAIN is a flash region, not fuses. That difference is exactly why there are commands that can rewrite it.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'callout',
         kind: 'security',
         title: 'Burning the wrong fuse is permanent',
         md: 'Security eFuses and NONMAIN lock bits cannot be undone. A wrong secure-boot key digest, or debug disabled before the firmware works, turns a board into scrap. So rehearse on a simulator or a sacrificial board, read back and verify before any irreversible step, and keep a written record of every fuse you burn.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Staging a permanent setting',
+        md: `Make the reversible form of a change first and live with it for a while. On an MSPM0 part, NONMAIN is flash: before you password-protect or disable the SWD mass erase and factory reset commands, confirm on a development board that you can recover a unit with them, because they are what overrides static write protection.
+
+On an ESP32, burn a security eFuse only after the same firmware and keys have booted on a development unit and you have checked that a firmware update still works afterwards. On a batch, do one unit alone, verify it boots and updates, and only then do the rest.`,
       },
 
       `## Worked example: working out a wear budget
@@ -1274,6 +1877,121 @@ for the example; use your datasheet's).
    with a factor of two to spare.
 
 This append-and-rotate scheme is the core of every flash key-value store, including ESP-IDF's NVS.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Same requirement as the example above (a 16-byte record once a minute for 10 years, 10,000 guaranteed cycles), but your part erases in 1 KB sectors, like the MSPM0L2228. How many sectors must the append-and-rotate scheme spread its erases over?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'At least 9',
+                ok: true,
+                why: 'A 1 KB sector holds 64 records, so 5.26 million records need about 82,125 erases. At 10,000 per sector that is 8.2 sectors, so you need at least 9, and more if you want the factor of two the example kept.',
+              },
+              {
+                t: 'Two, as in the example',
+                why: 'Two was enough with 8 KB pages. A 1 KB sector holds an eighth as many records, so each sector is erased eight times as often.',
+              },
+              {
+                t: 'One, since appending already saves erases',
+                why: 'Appending divides the erases by the records per sector, but with 64 records per sector one sector would still need over 80,000 erases.',
+              },
+              {
+                t: 'At least 83',
+                why: 'That divides the erases by 1,000 instead of the rated 10,000 cycles per sector.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Finding the fastest logging rate a flash budget allows',
+        problem: `A product logs 32-byte records to the external SPI flash of an ESP32 module, which erases in 4 KB sectors. You can give the log 4 sectors, used in rotation with appends. Assume a guaranteed endurance of 100,000 cycles (a made-up figure for the example; use your datasheet's) and a product life of 10 years. How often may the product write a record?`,
+        steps: [
+          {
+            ask: 'How many records does one erase pay for?',
+            md: '4 KB is 4,096 bytes, and 4,096 / 32 = **128 records** per sector fill, so one erase per 128 records.',
+          },
+          {
+            ask: 'How many records can the 4 sectors take before reaching their rating?',
+            md: 'The sectors allow 4 × 100,000 = 400,000 erases in total. At 128 records per erase that is 400,000 × 128 = **51,200,000 records**.',
+          },
+          {
+            ask: 'How many seconds are there in 10 years?',
+            md: '60 × 60 × 24 × 365 × 10 = **315,360,000 s** (ignoring leap days).',
+          },
+          {
+            ask: 'What is the shortest interval between records?',
+            md: '315,360,000 s / 51,200,000 records ≈ **6.2 s** per record. Logging faster than once every 6.2 s uses up the rating before the 10 years are over.',
+          },
+          {
+            ask: 'What interval do you actually choose?',
+            md: "Keep a factor of two in hand, as the lesson's example did: 6.2 s × 2 ≈ 12.3 s, so log no faster than about once every 15 s. If the product really needs faster logging, give the log more sectors or make the records smaller, and redo the sum.",
+          },
+        ],
+        takeaway:
+          'Turn the flash budget into a rate before you write the logging code: records per erase, times the erases you can afford, gives the total records, and the product life divided by that gives the minimum interval.',
+      },
+
+      {
+        t: 'figure',
+        caption:
+          'Moving a record from page A to page B so that a power cut at any moment leaves one complete copy (illustrative; page sizes and contents not to scale).',
+        svg: `<svg viewBox="0 0 700 220" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="120" y="28" text-anchor="middle" font-weight="600" fill="currentColor">1. before</text>
+  <text x="350" y="28" text-anchor="middle" font-weight="600" fill="currentColor">2. write B, verify</text>
+  <text x="580" y="28" text-anchor="middle" font-weight="600" fill="currentColor">3. erase A</text>
+  <rect x="20" y="44" width="200" height="50" rx="4" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.5"/>
+  <text x="120" y="74" text-anchor="middle" fill="currentColor">A: full, newest copy</text>
+  <rect x="20" y="110" width="200" height="50" rx="4" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+  <text x="120" y="140" text-anchor="middle" fill="var(--muted)">B: erased (0xFF)</text>
+  <rect x="250" y="44" width="200" height="50" rx="4" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.5"/>
+  <text x="350" y="74" text-anchor="middle" fill="currentColor">A: unchanged</text>
+  <rect x="250" y="110" width="200" height="50" rx="4" fill="var(--surface)" stroke="var(--sig1)" stroke-width="1.5"/>
+  <text x="350" y="140" text-anchor="middle" fill="currentColor">B: new copy + marker</text>
+  <rect x="480" y="44" width="200" height="50" rx="4" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+  <text x="580" y="74" text-anchor="middle" fill="var(--muted)">A: erased (0xFF)</text>
+  <rect x="480" y="110" width="200" height="50" rx="4" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.5"/>
+  <text x="580" y="140" text-anchor="middle" fill="currentColor">B: newest copy</text>
+  <line x1="224" y1="102" x2="244" y2="102" stroke="currentColor" stroke-width="1.5"/>
+  <polyline points="238,97 244,102 238,107" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <line x1="454" y1="102" x2="474" y2="102" stroke="currentColor" stroke-width="1.5"/>
+  <polyline points="468,97 474,102 468,107" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <text x="120" y="192" text-anchor="middle" fill="var(--ok)">valid copy: A</text>
+  <text x="350" y="192" text-anchor="middle" fill="var(--ok)">cut here: A still valid</text>
+  <text x="580" y="192" text-anchor="middle" fill="var(--ok)">cut here: B valid</text>
+</svg>`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Ordering a two-page update so a power cut loses nothing',
+        problem: `A settings record lives in two 1 KB flash sectors, A and B. A is full and holds the newest copy; B is erased. You need to write a new version of the record and reclaim A. Put the steps in an order where a power cut at any moment leaves at least one complete, valid copy, and say how boot code finds it.`,
+        steps: [
+          {
+            ask: 'Where does the new record go first?',
+            md: 'Into B, which is already erased, so programming it is a plain write of 1s to 0s. Read it back and compare. A mismatch with extra zero bits is the signature of programming over data that was not erased.',
+          },
+          {
+            ask: 'How will boot code know that the copy in B is complete?',
+            md: 'Write a marker and a sequence number with a CRC after the data, as the last thing you program. A copy without a valid marker and CRC is treated as absent, so a write cut off halfway is ignored.',
+          },
+          {
+            ask: 'When is it safe to erase A?',
+            md: "Only after B's copy has been read back and its marker is valid. A cut during the erase leaves A undefined, and that no longer matters because B is complete.",
+          },
+          {
+            ask: 'What does boot code do on every start?',
+            md: 'Check both sectors, keep the valid copy with the higher sequence number, and fall back to safe defaults if neither is valid. Walk through each cut point: during step 1 or 2, A is still valid; during the erase, B is.',
+          },
+        ],
+        takeaway:
+          'Write the new copy into erased space, verify it, mark it complete last, and erase the old copy only after that. Every flash update that must survive a power cut, firmware images included, follows the same pattern.',
+      },
 
       {
         t: 'predict',

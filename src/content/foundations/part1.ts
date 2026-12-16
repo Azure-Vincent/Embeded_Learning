@@ -48,6 +48,31 @@ then reads 3.3 V, they've learned something in one second. Without the expectati
 with nothing to compare it against.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: `You've read a worked solution for sizing an LED resistor, and every step made sense. Which next step tells you whether you could size one yourself?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Read the solution once more, slowly, and check that each step still makes sense to you.',
+              why: `A second reading makes the text feel even more familiar. Familiarity is the feeling this section warns you about, and it says nothing about what you can produce.`,
+            },
+            {
+              t: 'Close the page and solve a version with different numbers.',
+              ok: true,
+              why: `Producing the answer without the page, in a case the page didn't cover, is the test of understanding. Any step you can't do shows you exactly what to study.`,
+            },
+            {
+              t: 'Copy the solution into your notebook word for word, so it is there when you need it later.',
+              why: `A copy is useful as a reference, but writing it out uses the same recognition as reading it. It doesn't test whether you could have produced it.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'why',
       title: 'Why the course hides solutions until you try',
@@ -157,6 +182,65 @@ Table 9. DC characteristics (VDD = 3.3 V, TA = 25 C)
  VOL     Output low voltage      IOL = 8 mA      -          0.4        V`,
     },
 
+    {
+      t: 'figure',
+      caption:
+        "The supply-voltage rows of the fictional excerpt drawn on one axis. You design inside the band marked 'design here'; between 3.6 V and 3.9 V nothing is promised, and above 3.9 V the part may be damaged. Not to scale outside the marked values.",
+      svg: `<svg viewBox="0 0 640 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<g text-anchor="middle">
+<text x="285" y="40">Table 6: recommended</text>
+<text x="495" y="40">Table 5: absolute max</text>
+</g>
+<rect x="40" y="60" width="140" height="44" fill="var(--surface)" stroke="var(--line)"/>
+<rect x="180" y="60" width="210" height="44" fill="var(--ok)" fill-opacity="0.22" stroke="var(--ok)"/>
+<rect x="390" y="60" width="105" height="44" fill="var(--warn)" fill-opacity="0.22" stroke="var(--warn)"/>
+<rect x="495" y="60" width="105" height="44" fill="var(--bad)" fill-opacity="0.22" stroke="var(--bad)"/>
+<g text-anchor="middle" font-size="13">
+<text x="110" y="87">not guaranteed</text>
+<text x="285" y="87">design here</text>
+<text x="442" y="87">no guarantee</text>
+<text x="547" y="87">may damage</text>
+</g>
+<g stroke="currentColor" stroke-width="1.5" fill="none">
+<path d="M40 104h570"/><path d="M604 99l8 5-8 5"/>
+<path d="M180 104v8M285 104v8M390 104v8M495 104v8"/>
+</g>
+<path d="M495 48v12" stroke="var(--bad)" stroke-width="2" fill="none"/>
+<g text-anchor="middle" font-size="13">
+<text x="180" y="130">3.0 V</text>
+<text x="285" y="130">3.3 V (typ)</text>
+<text x="390" y="130">3.6 V</text>
+<text x="495" y="130">3.9 V</text>
+</g>
+<text x="40" y="172" fill="var(--muted)" font-size="13">Supply voltage VDD of the fictional EXAMPLE-MCU, from Tables 5 and 6 above</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `The example part runs at VDD = 3.3 V. A sensor powered from the same 3.3 V rail guarantees its output high level is at least 2.4 V. Using Table 9, will the example part's input always read that level as logic 1?`,
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Yes, because 2.4 V is well above half of the 3.3 V supply.',
+              why: `Half the supply isn't the threshold this datasheet gives. A part promises a 1 only above its own VIH, and that figure is set as a fraction of VDD in Table 9.`,
+            },
+            {
+              t: 'No: VIH is 0.75 × 3.3 V ≈ 2.48 V, above 2.4 V.',
+              ok: true,
+              why: `A worst-case sensor output of 2.4 V sits below the 2.475 V the input needs for a guaranteed 1. Some sensor and MCU pairs will work, and some won't, which is the kind of fault that appears only on some boards.`,
+            },
+            {
+              t: 'Yes, because both parts share one supply, so their logic levels always match.',
+              why: `A shared supply doesn't make two datasheets agree. Each part has its own guaranteed output and input levels, and you compare them row by row.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `### Worked example: may I drive this LED?
 
 Let's use the excerpt to answer a real design question. You want to run an LED at 20 mA, for a bright indicator,
@@ -203,6 +287,43 @@ The part may work for a while and fail later, which is the worst kind of fault t
     },
 
     {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Measure a signal before you connect it to a pin',
+      md: `The 5 V sensor above would have read as a correct logic 1, so nothing on screen would have warned you. Before you wire any module's output to a microcontroller input, power the module on its own, leave its output unconnected, and measure that output's high level against the module's ground with your meter.
+
+If the reading is above the pin's absolute maximum (VDD + 0.3 V for the example part), don't connect it. Note the reading in your notebook, and fit a level shifter or divider first. The measurement takes a minute; a damaged input can take a week to find.`,
+    },
+
+    {
+      t: 'worked',
+      title: "Can one output drive another part's input?",
+      problem: `Two copies of the fictional EXAMPLE-MCU sit on one board, both at VDD = 3.3 V. An output pin of chip A drives an input pin of chip B. The input draws almost no current, so the output pin's load stays well below 8 mA. Using Tables 5, 6 and 9, decide whether chip B is guaranteed to read A's high and low levels correctly, and by how much margin.`,
+      steps: [
+        {
+          ask: 'Which rows describe what chip A promises to send?',
+          md: `The output rows of Table 9: VOH ≥ VDD − 0.4 V and VOL ≤ 0.4 V, both at 8 mA. With VDD = 3.3 V, A's high level is at least 3.3 − 0.4 = **2.9 V** and its low level is at most **0.4 V**. Our load is lighter than 8 mA, so the outputs stay at least this good.`,
+        },
+        {
+          ask: 'Which rows describe what chip B needs to receive?',
+          md: `The input rows: VIH = 0.75 × VDD and VIL = 0.25 × VDD. At 3.3 V that's VIH = 0.75 × 3.3 = **2.475 V** and VIL = 0.25 × 3.3 = **0.825 V**. B is guaranteed to read a 1 above 2.475 V and a 0 below 0.825 V. Between them, it may read either.`,
+        },
+        {
+          ask: 'Compare the worst cases. How much margin is there for the high level?',
+          md: `Worst-case high from A is 2.9 V; B needs 2.475 V. The margin is 2.9 − 2.475 = **0.425 V**. Noise or a voltage drop on the wire would have to take away more than that before B could misread a 1.`,
+        },
+        {
+          ask: 'And for the low level?',
+          md: `Worst-case low from A is 0.4 V; B needs at most 0.825 V. The margin is 0.825 − 0.4 = **0.425 V** again.`,
+        },
+        {
+          md: `Last, check the stress limits. A's output never goes above its own VDD of 3.3 V, and B's VIN maximum is VDD + 0.3 V = 3.6 V. So the connection is inside Table 5 as well. Both chips run from the same rail, inside the 3.0 V to 3.6 V of Table 6, so every number used here is guaranteed.`,
+        },
+      ],
+      takeaway: `The connection works with 0.425 V of margin in each direction. The method carries over to any pair of parts: take the driver's worst-case output levels from its datasheet, the receiver's input thresholds from *its* datasheet, subtract, and then check the receiver's absolute maximum input voltage before you wire anything.`,
+    },
+
+    {
       t: 'exercise',
       prompt: `Still using the fictional excerpt. You want eight LEDs lit at the same time, each from its own output pin, each at the 8 mA for which VOH is specified. What total current do the I/O pins supply, in mA? Then decide whether it respects the *total* limit in Table 5.`,
       hints: [
@@ -229,6 +350,36 @@ There's one caution about what this check proves. Table 5 is still a stress tabl
       kind: 'mistake',
       title: 'Designing to "typical"',
       md: `Datasheet tables have Min, Typ and Max columns. *Typical* describes an average part at room temperature, and it isn't guaranteed. If your circuit only works when a parameter sits at its typical value, some of the parts you buy won't work in it. Design so the circuit works at the guaranteed Min and Max.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Choosing a regulator from its tolerance',
+      problem: `You need a 3.3 V regulator to supply the fictional EXAMPLE-MCU. Two candidates both say "3.3 V" in large type. Their datasheets guarantee the output over all rated load and temperature as follows:
+
+- Regulator P: 3.3 V ± 3%
+- Regulator Q: 3.3 V ± 10%
+
+Which one keeps the part inside Table 6 (3.0 V to 3.6 V), and what does the choice mean for the input thresholds in Table 9?`,
+      steps: [
+        {
+          ask: 'What is the full output range of regulator P?',
+          md: `3% of 3.3 V is 0.099 V. So P's output lies between 3.3 × 0.97 = **3.201 V** and 3.3 × 1.03 = **3.399 V**.`,
+        },
+        {
+          ask: 'Does that range fit inside Table 6?',
+          md: `Yes. 3.201 V is above the 3.0 V minimum and 3.399 V is below the 3.6 V maximum, at every guaranteed extreme of the regulator.`,
+        },
+        {
+          ask: 'Now regulator Q. What is its range, and where does it land?',
+          md: `3.3 × 0.90 = **2.97 V** and 3.3 × 1.10 = **3.63 V**. Both ends fall outside 3.0 V to 3.6 V. The high end is still below the 3.9 V absolute maximum, so the part probably survives, but some regulators will hold it where nothing in its datasheet is promised. Q is rejected, whatever its *typical* output is.`,
+        },
+        {
+          ask: 'With regulator P, does the supply tolerance change anything else you calculated?',
+          md: `It can. VIH and VIL are written as fractions of VDD, so if they scale with the supply, at the high end VIH = 0.75 × 3.399 ≈ **2.55 V** and at the low end 0.75 × 3.201 ≈ **2.40 V**. But Table 9's header fixes VDD = 3.3 V, so the table only promises those fractions there. Look in the real datasheet for a statement that covers the whole supply range. Until you find one, make sure any signal you feed in clears the higher figure, 2.55 V, with room to spare.`,
+        },
+      ],
+      takeaway: `Regulator P is the safe choice. Convert every "±" into a minimum and a maximum, check both ends against the recommended range (not the absolute maximum), and then recheck any threshold that depends on the supply at its worst-case end, under the conditions its table actually states.`,
     },
 
     `## Finding these numbers in a real datasheet
@@ -258,6 +409,40 @@ The resistor arithmetic behind the readout is the subject of the Electronics sec
       props: { vsupply: 3.3, vf: 2.0 },
       caption:
         "This is a model and not a measurement: the LED is treated as a fixed voltage drop and the pin as an ideal source. The 8 mA figure belongs to this lesson's fictional part. It isn't any real chip's limit.",
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Leave the resistor out only in the model',
+      md: `Ticking **Leave the resistor out** costs nothing here. On a real board, the same experiment can push a pin past its absolute maximum current in the first second, and the damage may not show until later.
+
+When you build the LED circuit for real, work it out first, put the resistor in before you apply power, and start with a larger value than you calculated. Then measure the voltage across the resistor, work out the current, and only step down to a smaller resistor if the reading says the pin is still inside its limit.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Table 9's header reads "VDD = 3.3 V, TA = 25 C". Your product will run at VDD = 3.0 V inside a warm enclosure at 70 C. What does Table 9 promise about VOH in your product?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: 'The same VDD − 0.4 V at 8 mA, because 3.0 V and 70 C are both inside Table 6.',
+              why: `Being inside Table 6 means the part is in its operating range. It doesn't move Table 9's own stated conditions, and the header limits what that table guarantees.`,
+            },
+            {
+              t: 'Nothing directly; its stated conditions differ from yours.',
+              ok: true,
+              why: `The header is part of every number in the table. You need data at your conditions (another table, a footnote or a graph) or a design with enough margin to cover the gap.`,
+            },
+            {
+              t: 'A better VOH than at 25 C, because a lower supply makes the output transistor draw less current.',
+              why: `The table doesn't say how VOH changes with supply or temperature, so this is a guess about behaviour the datasheet hasn't promised.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Now try it on a real datasheet
@@ -468,6 +653,31 @@ your eyes: band colours are easy to misread under warm light (red, orange and br
         "Set the bands to match a resistor from your kit and compare the value with your meter reading. Expect the reading to fall within the tolerance band. It won't be exactly equal.",
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Under your desk lamp you read a resistor's bands as yellow, violet, brown: 47 × 10 = 470 Ω. With the resistor out of circuit, your meter reads 4.68 kΩ. What do you conclude?`,
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'The resistor has drifted out of tolerance and belongs in the bin.',
+              why: `A drift by a factor of ten isn't tolerance or ageing. A factor of exactly ten points at the multiplier band, which is where a colour misreading changes the value tenfold.`,
+            },
+            {
+              t: 'The meter is on the wrong range, so the reading is ten times too high.',
+              why: `A meter's range changes the resolution and where the decimal point sits on the display. It doesn't multiply a correct reading by ten, and an auto-ranging meter picks the range itself.`,
+            },
+            {
+              t: 'The third band is red, not brown: it is 4.7 kΩ.',
+              ok: true,
+              why: `Yellow, violet, red is 47 × 100 = 4700 Ω, and 4.68 kΩ is well inside a normal tolerance of that. Brown and red are among the colours that are easy to confuse under warm light, so the meter settles it.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Tier 2: intermediate
 
 Add these when you start the Protocols, RTOS and Debugging sections. Each one answers a question the multimeter
@@ -482,6 +692,68 @@ can't.
 | Hobby servo or small DC motor | Loads that draw real current and inject electrical noise | A motor needs a driver (transistor or driver IC) and usually its own supply |
 | External power supply | "Is my problem the supply?" Power that does not come from a USB port | A bench supply with an adjustable **current limit** is the most useful kind: set the limit low and a wiring mistake becomes a reading instead of smoke. A regulated plug-in supply of the right voltage is the minimum |
 | Additional ESP32 boards | Two-device experiments: one sends, one receives; one attacks, one defends | Any second board. A different chip variant (for example one Xtensa, one RISC-V) lets you compare |`,
+
+    `The bench supply's current limit is worth a picture, because it changes what a wiring mistake does. Below its limit the supply holds the voltage you set. At the limit it holds the current instead, and lets the voltage fall.`,
+
+    {
+      t: 'figure',
+      caption:
+        'Output voltage against load current for a bench supply with a current limit. Illustrative shape only, with no real values: a normal load sits on the flat part; a short is held at the limit with the voltage collapsed.',
+      svg: `<svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<g stroke="currentColor" stroke-width="1.5" fill="none">
+<path d="M130 190V36"/><path d="M125 44l5-10 5 10"/>
+<path d="M130 190h470"/><path d="M592 185l10 5-10 5"/>
+</g>
+<path d="M130 70h290V190" stroke="var(--sig1)" stroke-width="3" fill="none"/>
+<path d="M420 70v-8M420 190v8" stroke="var(--line)" stroke-width="1.5" fill="none"/>
+<circle cx="250" cy="70" r="7" fill="var(--ok)"/>
+<circle cx="420" cy="178" r="7" fill="var(--bad)"/>
+<text x="138" y="26">Output voltage</text>
+<text x="120" y="75" text-anchor="end">set voltage</text>
+<text x="250" y="100" text-anchor="middle">normal load: voltage held</text>
+<g font-size="13">
+<text x="432" y="130">short or wrong wiring:</text>
+<text x="432" y="148">current held at the limit,</text>
+<text x="432" y="166">voltage falls</text>
+</g>
+<text x="420" y="216" text-anchor="middle">current limit</text>
+<text x="600" y="232" text-anchor="end">Load current</text>
+</svg>`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Powering a new circuit from a bench supply for the first time',
+      md: `A current limit only protects you if it's set before the circuit is connected. With the output switched off and nothing attached, set the voltage and check it on the supply's display or with your meter. Then set the limit a little above the current you expect the circuit to draw, not at the supply's maximum.
+
+Connect the circuit, switch the output on, and watch the current reading for the first few seconds. If the supply goes into current limit, switch off and look for the fault. Turning the limit up to "give it more" removes the only thing standing between a wiring mistake and a hot part.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You set a bench supply to 3.3 V with a 100 mA limit for a breadboard circuit you expect to draw about 30 mA. At switch-on the display shows 100 mA and 0.6 V. What should you do?`,
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Raise the limit to 500 mA so the circuit can draw what it needs to start up.',
+              why: `Your circuit should need about 30 mA, so a demand that pins the supply at its limit is the symptom of a fault. Raising the limit lets that fault draw five times more current and heat whatever is wrong.`,
+            },
+            {
+              t: 'Switch off and look for a short or a reversed part.',
+              ok: true,
+              why: `The supply is in current limit with the voltage collapsed, which is the short-circuit corner of its curve. The limit has turned a wiring fault into a reading, so find it before applying power again.`,
+            },
+            {
+              t: 'Leave it on for a minute so the capacitors charge and the voltage recovers.',
+              why: `Capacitors charge in a tiny fraction of a second at these currents. A voltage still held down after the first moment means current is going somewhere it shouldn't, and every second adds heat.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `## Tier 3: advanced
 
@@ -571,6 +843,31 @@ For dev-board work, sensible habits are enough:
 - Avoid working on carpet in synthetic clothing in dry weather.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: `Your dev board has its 5V and 3V3 header pins side by side. You're about to power a new 3.3 V sensor module from the board. Which step comes first?`,
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Connect the module and check that its power LED lights before you add the signal wires.',
+              why: `A lit LED tells you the module has some supply, and it would light on 5 V too. By the time you see it, a 3.3 V part on the wrong pin has already been stressed.`,
+            },
+            {
+              t: 'Measure the pin you plan to use against GND, with nothing connected.',
+              ok: true,
+              why: `With nothing attached, a wrong rail costs you nothing but a reading. Confirming 3.3 V before the module is in place is the check the safety rules ask for.`,
+            },
+            {
+              t: 'Connect the module and touch its chip after a few seconds to make sure it is not overheating.',
+              why: `Heat is a sign that damage is already under way. Waiting for it means using the part as the test instrument.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'predict',
       q: `You plug a new ESP32 board into your Ubuntu machine with a cable that came with a power bank. The board's red power LED lights. You run \`lsusb\` before and after plugging in. What do you expect to see, and what does each outcome tell you?`,
       reveal: `If the cable is charge-only, \`lsusb\` shows **exactly the same list** before and after. The power LED only proves that the two power wires are intact.
@@ -605,6 +902,40 @@ You have two options. You can slow the bus down while you debug (most SPI device
 The same 24 MS/s analyser is more than enough for UART at 115200 baud (about 208 samples per bit) and for I2C at 100 kHz or 400 kHz.
 
 Remember too that a logic analyser only records whether each sample was above or below its threshold. If the *shape* of the edge is the problem, you need the oscilloscope.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Setting up one capture for three buses',
+      problem: `One board runs three buses at once, all at 3.3 V logic: a UART console at 115200 baud, an I2C sensor at 400 kHz and an SPI display with a 2 MHz clock. You want all three on one capture from an eight-channel analyser that samples at up to 24 MS/s and accepts 3.3 V and 5 V logic. Choose a sample rate, and plan how to connect the analyser without risking the board.`,
+      steps: [
+        {
+          ask: 'Which of the three signals sets the minimum sample rate?',
+          md: `All channels share one sample rate, so the fastest signal decides it. The SPI clock at 2 MHz is the fastest. Four samples per bit gives 4 × 2 MHz = **8 MS/s** as the minimum.`,
+        },
+        {
+          ask: 'How many samples per bit does 24 MS/s give each bus?',
+          md: `SPI: 24 MS/s ÷ 2 MHz = **12** samples per bit. I2C: 24 MS/s ÷ 400 kHz = **60**. UART: 24 MS/s ÷ 115200 baud ≈ **208**. All three are well above four.`,
+        },
+        {
+          ask: 'Why not always use the highest rate?',
+          md: `Each second of capture at 24 MS/s is 24 million samples per channel, three times as many as at 8 MS/s. If the fault you want takes minutes to appear, a lower rate that still keeps a margin (here 12 or 16 MS/s if your analyser offers them, giving 6 or 8 samples per SPI bit) lets you record for longer. For short captures, 24 MS/s is the comfortable choice.`,
+        },
+        {
+          ask: 'What do you check before clipping the probes on?',
+          md: `Three things. The analyser's input range covers 3.3 V logic, which this one does. The board is unplugged while you attach the clips, so a clip that slips between two pins can't short them. And the analyser's ground lead goes to the board's ground before any signal lead, because without a common ground the analyser can't measure anything correctly.`,
+        },
+      ],
+      takeaway: `Sample at 24 MS/s for short captures, or no lower than 8 MS/s for long ones. The rule carries over to any mixed capture: the fastest signal sets the rate for every channel, and the connection is made with the board off and the ground first.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Connecting an analyser or a USB-to-UART adapter to a board',
+      md: `Both instruments connect your laptop's ground to the board's ground, and both put their own signal lines on the board's pins. So treat a new connection like a wiring change: power the board off, connect ground first, then the signals.
+
+Check the logic level of the adapter or analyser before you connect it, as the Tier 2 table says: a 5 V-only adapter driving its TX line into a 3.3 V pin can overstress it. And connect an adapter's TX to the board's RX, never TX to TX, where two outputs would drive the same wire.`,
     },
 
     `## Putting it to work: plan a purchase
@@ -810,6 +1141,33 @@ Two shell behaviours cause most of the confusion for beginners:
   and throws the child's environment away when it finishes. The second runs the lines in your current shell, so the
   changes stay. Tool environment scripts such as ESP-IDF's \`export.sh\` must be run the second way.`,
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You want to add one alias line to the end of your existing \`~/.bashrc\`, and you run the command below. What happens to the file?`,
+          kind: 'code',
+          code: `echo "alias ll='ls -l'" > ~/.bashrc`,
+          lang: 'bash',
+          choices: [
+            {
+              t: 'The alias line is added after the existing contents, ready for the next terminal.',
+              why: `Adding to the end is what \`>>\` does. A single \`>\` opens the file for writing from the start, and the shell does that before \`echo\` even runs.`,
+            },
+            {
+              t: 'Its old contents are gone; only the alias line is left.',
+              ok: true,
+              why: `\`>\` empties the file and writes the new output, and there is no undo. Use \`>>\`, and make a copy (\`cp ~/.bashrc ~/.bashrc.bak\`) before editing a file your shell depends on.`,
+            },
+            {
+              t: 'The shell refuses, because a file that already exists cannot be the target of a redirection.',
+              why: `Bash only refuses to overwrite when the \`noclobber\` option has been turned on, and it is off by default. Without it, the redirection goes ahead silently.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## How a board becomes a file
 
 Your computer speaks USB. The microcontroller's serial pins speak a simpler two-wire protocol called UART. On most
@@ -909,6 +1267,31 @@ crw-rw---- 1 root dialout 188, 0 Nov 13 10:02 /dev/ttyUSB0`,
       ],
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You plug in a board. \`lsusb\` shows a new line with its vendor and product IDs, but \`dmesg\` shows no "attached to tty…" line, and there is no new \`/dev/ttyUSB*\` or \`/dev/ttyACM*\`. Which link in the chain has failed?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: 'The cable: it carries power but has no data wires.',
+              why: `A device without data wires never reports its IDs. Seeing them in \`lsusb\` means enumeration worked, so the cable is carrying data.`,
+            },
+            {
+              t: 'Driver binding: no driver claimed the device.',
+              ok: true,
+              why: `Enumeration succeeded, and the step that creates a serial port is a driver binding to the device. With no driver, udev has no port to make a node for.`,
+            },
+            {
+              t: 'Permissions: your user is not yet in the dialout group.',
+              why: `Group membership decides who may open a node that exists. Here no node was created, so there is nothing to be refused access to.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Permissions: the dialout group
 
 Line 11 above explains the "Permission denied" error from the start of this lesson. A device node is a file, and
@@ -976,6 +1359,66 @@ Both of these treat the symptom. Group membership fixes the cause, and you only 
 The reliable fix is to log out of the desktop and back in, and a reboot always works. For a quick test, \`newgrp dialout\` starts a sub-shell with the new group, but only that one shell is affected.`,
     },
 
+    {
+      t: 'figure',
+      caption:
+        'How Linux reads the permission string of the device node from the dmesg example. Which group of three letters applies to you depends on whether your session is in the group dialout.',
+      svg: `<svg viewBox="0 0 640 220" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<text x="60" y="30" fill="var(--muted)" font-family="monospace">ls -l /dev/ttyUSB0</text>
+<g fill="var(--surface)" stroke="var(--line)" stroke-width="1.5">
+<rect x="60" y="44" width="50" height="44" rx="4"/>
+<rect x="130" y="44" width="120" height="44" rx="4"/>
+<rect x="270" y="44" width="120" height="44" rx="4" stroke="var(--ok)"/>
+<rect x="410" y="44" width="120" height="44" rx="4" stroke="var(--bad)"/>
+</g>
+<g text-anchor="middle" font-family="monospace" font-size="20">
+<text x="85" y="73">c</text><text x="190" y="73">rw-</text><text x="330" y="73">rw-</text><text x="470" y="73">---</text>
+</g>
+<g text-anchor="middle">
+<text x="85" y="114">type</text><text x="190" y="114">owner</text><text x="330" y="114">group</text><text x="470" y="114">others</text>
+</g>
+<g text-anchor="middle" fill="var(--muted)" font-size="13">
+<text x="85" y="132">device</text><text x="190" y="132">root</text><text x="330" y="132">dialout</text><text x="470" y="132">everyone else</text>
+</g>
+<text x="60" y="176"><tspan fill="var(--ok)">In dialout:</tspan> the group letters apply, and open() succeeds.</text>
+<text x="60" y="202"><tspan fill="var(--bad)">Not in dialout:</tspan> the others letters apply: Permission denied.</text>
+</svg>`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Tracing a "Permission denied" to its cause',
+      problem: `On a fresh Ubuntu install, \`idf.py -p /dev/ttyUSB0 flash\` fails with \`[Errno 13] Permission denied: '/dev/ttyUSB0'\`. You don't remember whether you already ran \`usermod\` last week. Work out the cause and fix it without \`sudo\` on the flashing command.`,
+      steps: [
+        {
+          ask: 'What do you check first, and what do you expect to see?',
+          md: `Whether the node exists and who may open it: \`ls -l /dev/ttyUSB0\`. It prints \`crw-rw---- 1 root dialout ...\`. The node exists, so the USB side is fine. Read and write access is limited to the owner \`root\` and the group \`dialout\`.`,
+        },
+        {
+          ask: 'Which class of the permission string does your process fall into?',
+          md: `Run \`id -nG\` in the same terminal. Say it prints \`you adm sudo plugdev\`. There's no \`dialout\`, so this session is in the "others" class, whose letters are \`---\`. That explains the error exactly.`,
+        },
+        {
+          ask: 'Was the group never added, or has the session not caught up?',
+          md: `Ask the account database instead of the session: \`getent group dialout\`. If it prints \`dialout:x:20:you\`, you were added last week and this session started before that, so you only need a new login. If your name isn't on that line, run \`sudo usermod -aG dialout "$USER"\` now, with the \`-a\`.`,
+        },
+        {
+          ask: 'How do you confirm the fix?',
+          md: `Log out of the desktop and back in, open a terminal, and run \`id -nG\` again: \`dialout\` must now appear. Then run the flash command as your normal user. If it still fails, the error message will have changed, and the new one points at the next link in the chain.`,
+        },
+      ],
+      takeaway: `Each command answered one question: does the node exist, which class am I in, is the database or the session out of date. The same order works for any device node, including the probe nodes you'll meet in the Debugging section: read the permission string, then compare it with your session's groups.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Check your groups before you log out',
+      md: `A \`usermod\` mistake doesn't show until your next login, and by then it may have taken away \`sudo\`, the tool you'd need to repair it. So after any \`usermod\`, and before you log out or reboot, ask the account database what your next session will get: \`id -nG "$USER"\` (with your user name, it reads the database, not the current session).
+
+The list must still contain \`sudo\` and your other groups, plus the new one. If anything is missing, don't log out yet: fix it from the session you're in while it still has the old list, or ask whoever administers the machine.`,
+    },
+
     `## udev rules: stable names and special cases
 
 You met \`udev\` a moment ago as the service that creates device nodes. It also sets each node's owner and mode,
@@ -1009,6 +1452,60 @@ Two identical boards share the same IDs. To tell them apart, add a match on \`AT
       code: `sudo udevadm control --reload-rules
 sudo udevadm trigger
 ls -l /dev/bench_esp32`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You save the rule file above while the board is already plugged in, and run nothing else. \`ls -l /dev/bench_esp32\` says "No such file or directory". What is the most likely reason?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Symbolic links in /dev are visible only to root, so ls needs sudo to show it.',
+              why: `The link would be an ordinary entry in \`/dev\`, readable by anyone. What it points to has permissions; the name itself isn't hidden.`,
+            },
+            {
+              t: 'udev reads rule files only once, at boot, so the rule cannot apply until you restart the machine.',
+              why: `A reboot would work, but it isn't required. udev can be told to reload its rules while it runs, which is what the two \`udevadm\` commands are for.`,
+            },
+            {
+              t: 'The rule was never applied to a device that was already present.',
+              ok: true,
+              why: `udev applies rules when a device event happens. Reloading the rules and triggering (or replugging the board) gives it an event to apply the new rule to.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'A stable name for a second board',
+      problem: `Your bench now has two boards plugged in: the CP210x board from the rule above, and a second board whose bridge is a CH340. \`lsusb\` shows its line as \`ID 1a86:7523\`. You want it to appear as \`/dev/bench_ch340\` whichever order you plug the boards in, and you want ModemManager to leave it alone. Write the rule, apply it, and check it.`,
+      steps: [
+        {
+          ask: 'Which two numbers from lsusb does the rule match on?',
+          md: `In \`ID 1a86:7523\`, the part before the colon is the vendor ID and the part after it is the product ID. So the matches are \`ATTRS{idVendor}=="1a86"\` and \`ATTRS{idProduct}=="7523"\`, both with \`==\` because they are comparisons.`,
+        },
+        {
+          ask: 'What does the rule assign?',
+          md: `A link name with \`SYMLINK+="bench_ch340"\`, the same group and mode as before, and the ModemManager opt-out described later in this lesson, \`ENV{ID_MM_DEVICE_IGNORE}="1"\`. As one line, added to the same rules file:
+
+\`\`\`text
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="bench_ch340", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
+\`\`\``,
+        },
+        {
+          ask: 'How do you make it take effect without a reboot?',
+          md: `Reload and trigger, as before: \`sudo udevadm control --reload-rules\`, then \`sudo udevadm trigger\`, then unplug and replug the CH340 board so it produces a fresh event.`,
+        },
+        {
+          ask: 'How do you check that each name points at the right board?',
+          md: `\`ls -l /dev/bench_esp32 /dev/bench_ch340\`. Each is a link, and the arrow shows its target, for example \`bench_ch340 -> ttyUSB1\`. Now unplug both, plug them in the opposite order, and run it again. The \`ttyUSB\` numbers swap, and the two names still point at the right boards. That swap test is the evidence that the rule works.`,
+        },
+      ],
+      takeaway: `Read the IDs from \`lsusb\`, match with \`==\`, assign with \`=\` or \`+=\`, reload and replug, then prove it by changing the plug-in order. If you ever have two boards with the same bridge chip, the IDs are no longer enough, and you add a match on the serial number as described above.`,
     },
 
     `**Debug probes.** JTAG/SWD probes (the adapters a debugger uses to control a chip) aren't serial ports. Tools such
@@ -1053,6 +1550,15 @@ To see what has a port open right now:
 \`\`\`bash
 sudo fuser -v /dev/ttyUSB0
 \`\`\``,
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Removing a service changes the whole machine',
+      md: `\`apt remove brltty\` and \`systemctl disable --now ModemManager\` fix your serial port, and they also take those services away from everyone else who uses the computer. On a shared or work machine, someone may rely on a Braille display or a mobile-broadband modem, so ask before you remove either.
+
+Prefer the narrowest fix that works: a udev rule that tells ModemManager to ignore your board's IDs touches only your board. Whatever you change, write it in your notebook with the command that undoes it (\`sudo apt install brltty\`, \`sudo systemctl enable --now ModemManager\`), so the machine can be put back the way you found it.`,
+    },
 
     {
       t: 'callout',

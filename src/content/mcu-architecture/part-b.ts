@@ -164,6 +164,63 @@ Three more settings shape how the pin behaves electrically:
 - **Open-drain mode**: only the low-side transistor is used. This is required for shared lines such as I2C.`,
 
       {
+        t: 'figure',
+        caption:
+          'The missed step pulse from the start of the lesson, side by side with the fix. Time runs downward; the values are the ones from the instruction trace above.',
+        svg: `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <g fill="var(--surface)" stroke="currentColor" stroke-width="1.5">
+    <rect x="20" y="44" width="210" height="32" rx="4"/>
+    <rect x="20" y="96" width="210" height="32" rx="4"/>
+    <rect x="20" y="148" width="210" height="32" rx="4"/>
+    <rect x="360" y="44" width="210" height="32" rx="4"/>
+    <rect x="360" y="96" width="210" height="32" rx="4"/>
+  </g>
+  <path d="M125 76 V96 M125 128 V148 M465 76 V96" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <path d="M345 36 V226" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+  <text x="20" y="24">Read-modify-write (|= and ^=)</text>
+  <text x="360" y="24">Set and toggle registers</text>
+  <text x="30" y="65">main: load 0x00, XOR 0x08</text>
+  <text x="30" y="117">ISR: load, OR 0x80, store</text>
+  <text x="30" y="169">main: store 0x08</text>
+  <text x="240" y="65" fill="var(--muted)">latch 0x00</text>
+  <text x="240" y="117" fill="var(--muted)">latch 0x80</text>
+  <text x="240" y="169" fill="var(--bad)">latch 0x08</text>
+  <text x="20" y="212" fill="var(--bad)">pin 7 pulse erased by a stale copy</text>
+  <text x="370" y="65">main: TOGGLE = 0x08</text>
+  <text x="370" y="117">ISR: SET = 0x80</text>
+  <text x="580" y="65" fill="var(--muted)">latch 0x08</text>
+  <text x="580" y="117" fill="var(--ok)">latch 0x88</text>
+  <text x="360" y="169" fill="var(--muted)">either order ends at 0x88</text>
+  <text x="360" y="212" fill="var(--ok)">no copy, so nothing goes stale</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'On Bench-MCU, `GPIO_OUT` holds `0x0113`. Firmware writes `0x0011` to `GPIO_CLR`. What does `GPIO_OUT` hold afterwards?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`0x0102`',
+                ok: true,
+                why: 'Bits written as 1 are cleared and bits written as 0 are left alone. The mask covers pins 0 and 4, so the latch loses those two bits and pins 1 and 8 stay high.',
+              },
+              {
+                t: '`0x0011`',
+                why: 'That would happen if the mask were written into the latch itself. A clear register applies the mask to the latch; it never replaces the latch.',
+              },
+              {
+                t: '`0x0000`',
+                why: 'This treats the write as clearing the whole port. Bits written as 0 leave their pins untouched, so pins outside the mask keep their state.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'predict',
         q: 'Pin 4 is configured as an output and firmware writes 1 to its output latch. The pin is accidentally shorted to ground on the PCB. What do the output register and the input register read?',
         choices: [
@@ -187,6 +244,13 @@ Three more settings shape how the pin behaves electrically:
 
       {
         t: 'callout',
+        kind: 'safe',
+        title: 'Before you make a pin an output',
+        md: "An output that fights a short or another driver sources its short-circuit current for as long as the conflict lasts. Before you set a direction bit on a board you did not design, check the schematic for anything else that drives that net. Load the latch with the level you want, turn the driver on, then read the pin back through the input register: a mismatch means you stop and find the conflict before going further. For the first power-up of a new or modified board, use a current-limited bench supply, so a wiring fault shows up as the supply hitting its limit instead of a hot part.",
+      },
+
+      {
+        t: 'callout',
         kind: 'mistake',
         title: 'Configuring the peripheral but not the pin',
         md: 'The UART is enabled, the baud rate is right, the transmit register accepts bytes, and the scope shows a flat line. What happened? The peripheral is working, but its TX signal was never routed to the pin. On every chip, "bring up a peripheral" has three separate steps: enable its clock (and power, on MSPM0), select the pin function, then configure the peripheral.',
@@ -197,6 +261,54 @@ Three more settings shape how the pin behaves electrically:
         kind: 'decision',
         title: 'Internal pull-up or external resistor?',
         md: 'Use the internal pull for buttons and for defining unused inputs, because it costs nothing. Use an external resistor when the value matters: for I2C rise time, or for a defined level *before* firmware runs, for example on a MOSFET gate or a strapping pin. The reason is that internal pulls are off at reset on most chips, and their value is loosely specified.',
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A push button connects pin 2 to ground when pressed, and nothing else is on that net. Which setup reads a defined level both pressed and released, without putting the pin at risk?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Input with the internal pull-up on',
+                ok: true,
+                why: 'Released, the weak pull-up holds the pin high. Pressed, the button pulls it low and only a small current flows through the pull resistor. Both levels are defined and nothing fights.',
+              },
+              {
+                t: 'Input with no pull enabled',
+                why: 'With the button released, nothing defines the voltage on the pin, so it floats and can read either level.',
+              },
+              {
+                t: 'Output driven high, read back through GPIO_IN',
+                why: 'Pressing the button would short a driven-high output to ground. That is the short-circuit case that damages pins.',
+              },
+              {
+                t: 'Input with the internal pull-down on',
+                why: 'The pull-down and the button both pull towards ground, so the pin reads low whether or not the button is pressed.',
+              },
+            ],
+          },
+          {
+            q: 'Two chips share one line, and either may pull it low at any time. Why must both use open-drain mode instead of push-pull?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'So no pin drives high while another drives low',
+                ok: true,
+                why: 'With only low-side transistors, the worst case is two pins pulling low together, which is harmless. A pull-up resistor provides the high level.',
+              },
+              {
+                t: 'Because open-drain outputs switch faster than push-pull',
+                why: 'An open-drain rising edge depends on the pull-up resistor and the line capacitance, so it is usually slower. Speed is not what this mode buys.',
+              },
+              {
+                t: 'Because push-pull mode cannot produce a low level',
+                why: 'A push-pull output drives both levels. The trouble starts when two such outputs drive opposite levels at the same time.',
+              },
+            ],
+          },
+        ],
       },
 
       {
@@ -432,6 +544,34 @@ int main(void)
         },
       },
 
+      {
+        t: 'worked',
+        title: 'Turning a pin into an output without a glitch',
+        problem: `Pin 6 of Bench-MCU drives the gate of a MOSFET that switches a heater. An external pull-down resistor holds the gate low while the pin is an input, so the heater is off from reset until firmware runs. You need pin 6 to become an output that drives **low**.
+
+Earlier boot code may have left bit 6 of \`GPIO_OUT\` at 1. You have \`GPIO_DIR\` (1 = output), the \`GPIO_OUT\` latch, \`GPIO_SET\` (offset \`0x0C\`), \`GPIO_CLR\` (offset \`0x10\`) and \`GPIO_IN\`. Interrupts are not enabled yet. In what order do you write the registers?`,
+        steps: [
+          {
+            ask: 'What does the pin drive at the instant its direction bit becomes 1?',
+            md: 'The output driver turns on and drives whatever the latch holds. The latch and the direction bit are separate flip-flops (look at the signal-chain figure), so setting the direction does not change the latch. If bit 6 of the latch is 1, the gate goes high and the heater switches on, even if your very next line clears it.',
+          },
+          {
+            ask: 'So which write has to come first?',
+            md: 'Put the level you want into the latch before the driver turns on: `GPIO_CLR = (1u << 6);`, a mask of `0x40`. While the pin is still an input, this changes nothing on the pin. The external pull-down keeps holding it low.',
+          },
+          {
+            ask: 'How do you then turn the driver on without disturbing other pins?',
+            md: '`GPIO_DIR |= (1u << 6);` This is a read-modify-write. It is acceptable here only because interrupts are not enabled yet, so nothing else can change `GPIO_DIR` between the load and the store. Once interrupts are running, the same line needs a short critical section around it.',
+          },
+          {
+            ask: 'How do you confirm the pin really is low?',
+            md: 'Read bit 6 of `GPIO_IN`. It should be 0, matching the latch. A 1 would mean something else is driving the net high. The safe response is to make the pin an input again and find out what.',
+          },
+        ],
+        takeaway:
+          'Latch first, then direction, then read back. The same order applies to any output where the wrong level for even a moment switches something: a gate, an enable line, a reset line.',
+      },
+
       `## Going further: a pin with two jobs
 
 A board uses an ESP32 pin as a **strapping pin**, meaning the chip samples it at reset to choose the boot mode.
@@ -442,6 +582,13 @@ ROM before your code runs, (c) after your GPIO setup. Then check your reasoning 
 the ESP32 datasheet.
 
 The general lesson is that a pin has a life before \`main()\`, and external parts see all of it.`,
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Pins the chip reads at reset',
+        md: "A strapping pin is sampled at reset to choose the boot mode, so anything you connect to it can change how the chip starts. Before you add a load, a pull resistor or a driven signal to one, look it up in the datasheet's strapping-pin table and check the level it needs at reset. Make the change on one unit first, and confirm that it still boots into every mode you rely on, including the one you use to load new firmware. Otherwise you can remove your own way of reflashing the board.",
+      },
     ],
     quiz: [
       {
@@ -637,6 +784,35 @@ three stages:
   low-power RC ─────────────────────► watchdog, wake-up timer`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Suppose a PLL that follows f_out = f_ref × N / M is fed from a 40 MHz crystal. Which setting gives a 240 MHz CPU clock?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'N = 6, M = 1',
+                ok: true,
+                why: 'Put the numbers in the formula: 40 MHz × 6 / 1 = 240 MHz.',
+              },
+              {
+                t: 'N = 1, M = 6',
+                why: 'This divides the reference instead of multiplying it: 40 MHz × 1 / 6 is about 6.7 MHz.',
+              },
+              {
+                t: 'N = 240, M = 1',
+                why: 'N is a ratio, not the target frequency in megahertz. With this value the formula asks for 9,600 MHz.',
+              },
+              {
+                t: 'N = 6, M = 40',
+                why: 'The 40 MHz is already in the formula as f_ref. Dividing by 40 again gives 40 × 6 / 40 = 6 MHz.',
+              },
+            ],
+          },
+        ],
+      },
+
       `### A peripheral with its clock off ignores you
 
 Remember from the MMIO lesson that registers are flip-flops, and a flip-flop only changes on a clock edge. So what
@@ -675,6 +851,58 @@ Two error sources spend that budget, and you have to add them:
 This is why odd frequencies such as 7.3728 MHz exist: 7,372,800 / 115,200 = 64 exactly, so the divisor needs no
 rounding.`,
 
+      {
+        t: 'figure',
+        caption:
+          'Why a clock mismatch breaks a UART frame: each sample lands further from the middle of its bit. Illustrative, with the receiver 5 % slow, the total mismatch at which the stop-bit sample reaches the edge of its bit.',
+        svg: `<svg viewBox="0 0 700 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <g fill="none" stroke="currentColor" stroke-width="1.5">
+    <rect x="50" y="58" width="60" height="40"/><rect x="110" y="58" width="60" height="40"/>
+    <rect x="170" y="58" width="60" height="40"/><rect x="230" y="58" width="60" height="40"/>
+    <rect x="290" y="58" width="60" height="40"/><rect x="350" y="58" width="60" height="40"/>
+    <rect x="410" y="58" width="60" height="40"/><rect x="470" y="58" width="60" height="40"/>
+    <rect x="530" y="58" width="60" height="40"/><rect x="590" y="58" width="60" height="40"/>
+  </g>
+  <path d="M80 36 V58 M140 36 V58 M200 36 V58 M260 36 V58 M320 36 V58 M380 36 V58 M440 36 V58 M500 36 V58 M560 36 V58 M620 36 V58" fill="none" stroke="var(--ok)" stroke-width="2.5"/>
+  <path d="M81.5 98 V122 M144.5 98 V122 M207.5 98 V122 M270.5 98 V122 M333.5 98 V122 M396.5 98 V122 M459.5 98 V122 M522.5 98 V122 M585.5 98 V122 M648.5 98 V122" fill="none" stroke="var(--warn)" stroke-width="2.5"/>
+  <g font-size="13" text-anchor="middle">
+    <text x="80" y="83">start</text><text x="140" y="83">D0</text><text x="200" y="83">D1</text>
+    <text x="260" y="83">D2</text><text x="320" y="83">D3</text><text x="380" y="83">D4</text>
+    <text x="440" y="83">D5</text><text x="500" y="83">D6</text><text x="560" y="83">D7</text>
+    <text x="620" y="83">stop</text>
+  </g>
+  <text x="50" y="26" fill="var(--ok)">Ideal sample points: the middle of each bit (clocks matched)</text>
+  <text x="50" y="144" fill="var(--warn)">Receiver clock 5 % slow: each sample lands later than the one before</text>
+  <text x="50" y="172">By the stop bit the sample has drifted half a bit, to the edge of the cell.</text>
+  <text x="50" y="198" fill="var(--muted)">Any further error reads the stop bit wrongly.</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A UART that oversamples by 16 runs from a 16 MHz clock, so baud = 16,000,000 / (16 × divisor). You need 9600 baud. Which divisor do you program, and what is the error?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '104, about +0.16 %, well inside the budget',
+                ok: true,
+                why: '16,000,000 / (16 × 9600) = 104.17, which rounds to 104. That gives 9615 baud, +0.16 %, and leaves nearly all of the ±2 % for the oscillator.',
+              },
+              {
+                t: '1667, close enough to be under 0.01 %',
+                why: '1667 is 16 MHz / 9600 with the oversampling factor left out. In this UART the divisor is applied after the factor of 16, so this setting would give 600 baud.',
+              },
+              {
+                t: '104, about 4 % error, so a crystal is needed',
+                why: 'The 0.17 left over after rounding is a fraction of one divisor step, not a percentage. As a share of 104.17 it is about 0.16 %.',
+              },
+            ],
+          },
+        ],
+      },
+
       `## The clock systems of the three course platforms
 
 Each of the three chips has the same parts you saw in the generic tree, arranged its own way.
@@ -699,6 +927,32 @@ Peripheral clocks are enabled and held in reset through system-level registers, 
 you. There is one trap to know about. When the CPU clock is switched below 80 MHz to save power, the APB clock
 follows the CPU clock. Every baud rate and timer period derived from the APB clock changes with it, so the driver
 must be told.`,
+
+      {
+        t: 'worked',
+        title: 'Picking a UART clock the divisor can hit',
+        problem: `A UART oversamples by 16, so baud = f_clk / (16 × divisor), with an integer divisor. You need 115,200 baud. You could clock it from a 32 MHz source or from a 7.3728 MHz oscillator such as the MAX78000's IBRO. Which source keeps the divisor error inside the ±2 % per-side budget?`,
+        steps: [
+          {
+            ask: 'What divisor does the 32 MHz source need?',
+            md: '32,000,000 / (16 × 115,200) = 17.36. The register takes whole numbers, so the candidates are 17 and 18.',
+          },
+          {
+            ask: 'What baud rate and error does each candidate give?',
+            md: '17 gives 32,000,000 / (16 × 17) = 117,647 baud, an error of +2.12 %. 18 gives 32,000,000 / (16 × 18) = 111,111 baud, −3.55 %. The nearer one, 17, is already over the ±2 % budget before the oscillator has added anything.',
+          },
+          {
+            ask: 'And the 7.3728 MHz source?',
+            md: '7,372,800 / (16 × 115,200) = 4 exactly. The divisor is 4 and the divisor error is 0 %, so the whole budget is left for the oscillator tolerance.',
+          },
+          {
+            ask: 'What would you do if 32 MHz were the only clock you had?',
+            md: 'Use a fractional divider if the UART has one (the worked example below gets 32 MHz under 0.1 % that way), or choose a lower baud rate whose divisor comes out close to a whole number. Either way, work out the error before you connect the link, rather than discovering it as corrupted bytes.',
+          },
+        ],
+        takeaway:
+          'Compute the divisor error first, because it can use the whole budget by itself. Baud-rate-friendly frequencies such as 7.3728 MHz exist so that the divisor comes out whole.',
+      },
 
       {
         t: 'predict',
@@ -742,10 +996,76 @@ out: fit a crystal, lower the baud rate tolerance requirement with a protocol th
 calibrate the RC oscillator against a known reference.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'An MCU on its internal RC oscillator talks to a crystal-clocked PC adapter at 115,200 baud. The RC is ±1 % at room temperature and drifts up to a further 2 % when the enclosure is hot. The divisor error is 0.1 %. Is the link safe across temperature?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'No: hot, the MCU side can be off by 3.1 %',
+                ok: true,
+                why: 'Add the errors on the MCU side: 1 % + 2 % + 0.1 % = 3.1 %. That is over the ±2 % per-side budget, so the link can fail in the heat although it works on the bench.',
+              },
+              {
+                t: 'Yes: 1.1 % is under the ±2 % budget',
+                why: 'That is the room-temperature figure. The budget has to hold at the worst operating condition, and the drift with heat adds to it.',
+              },
+              {
+                t: "Yes: the adapter's crystal corrects the MCU's error",
+                why: 'Neither end corrects the other. Each counts its own clock, and the receiver only resynchronises on the start bit of each frame.',
+              },
+              {
+                t: 'No: no RC oscillator can manage 115,200 baud',
+                why: 'The worked example above passed an RC-clocked link at 1.3 %. What decides it is the total error at the worst condition.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'callout',
         kind: 'mistake',
         title: 'Changing the system clock and forgetting everything derived from it',
         md: 'Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. If you switch the clock source without recomputing them, every one of them breaks at once. Keep one function that owns the clock configuration, and derive everything else from a single `system_clock_hz` value.',
+      },
+
+      {
+        t: 'worked',
+        title: 'Switching to a crystal and PLL without losing the board',
+        problem: `A board boots on a 16 MHz internal RC oscillator, with a UART divisor of 139 for 115,200 baud (baud = f_clk / divisor). You want to run from an 8 MHz crystal through a PLL set to multiply by 6, giving 48 MHz. Plan the switch so that the chip never runs from a clock that isn't ready, and everything derived from the clock still works afterwards. Register names differ per chip, so this is the order of the steps, not a driver.`,
+        steps: [
+          {
+            ask: 'What must be true before the multiplexer selects the PLL output?',
+            md: 'The crystal has to be oscillating steadily (start-up takes milliseconds), and the PLL has to be locked onto it. Start the crystal, wait for its ready indication, configure the PLL for × 6, and wait for lock. Give each wait a timeout: if the crystal never starts, stay on the RC oscillator and report the fault instead of looping forever.',
+          },
+          {
+            ask: 'What has to change before the CPU runs three times faster?',
+            md: 'Anything whose safe setting depends on frequency must be in place before the faster clock arrives. Flash wait states are the usual one: raise them to the value the datasheet gives for 48 MHz first, then switch. The other order runs the CPU faster than its flash can deliver instructions, if only for a moment.',
+          },
+          {
+            ask: 'You switch the multiplexer. What happens to the UART if you stop there?',
+            md: 'The divisor is still 139, so the UART runs at 48,000,000 / 139 = 345,324 baud, about three times too fast, and every byte is garbage.',
+          },
+          {
+            ask: 'What is the new divisor, and its error?',
+            md: '48,000,000 / 115,200 = 416.67, so 417. That gives 115,108 baud, an error of −0.08 %. Recompute the timer prescalers and the SysTick reload from the same 48 MHz value at this point.',
+          },
+          {
+            ask: 'How do you know it worked?',
+            md: 'Check something outside the chip that depends on the clock: send a known string over the UART, or toggle a pin from a timer and measure its period. A result that is off by a clean factor (here, 3) points at a value still computed for the old clock.',
+          },
+        ],
+        takeaway:
+          'Ready, then locked, then wait states, then switch, then recompute. Every wait has a timeout and a fallback, so a missing crystal costs you accuracy instead of a working board.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Changing clocks on real hardware',
+        md: "A clock setting that is wrong early in boot can leave a board that hangs, resets or runs too fast to talk to before you get a chance to attach a debugger. Try a new clock configuration on a development board first, keep a known-good image you can flash back, and give yourself a recovery window, for example a short delay or a button checked at reset before the new configuration is applied. Change one setting at a time and measure the result before you stack the next change on top. When you measure, prefer a clock you have routed to a pin through a timer: a scope probe on a crystal pin adds capacitance that can pull its frequency or stop it.",
       },
 
       {
@@ -932,6 +1252,31 @@ hardware to signal the event, and for the CPU to respond to it without the main 
 then carry on where it left off. You need it whenever events arrive faster than the main loop comes round to check
 for them.`,
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'The UART now runs at 9600 baud (10 bits per byte), and its receive register still holds one byte. What is the longest main-loop pass that polling can survive without losing bytes?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'About 1 ms',
+                ok: true,
+                why: '9600 baud at 10 bits per byte is 960 bytes per second, one every 1.04 ms. A longer pass lets a second byte arrive before the first has been read.',
+              },
+              {
+                t: 'About 87 µs',
+                why: 'That is the byte time at 115,200 baud. At a lower baud rate each byte takes longer to arrive, so the loop has more time.',
+              },
+              {
+                t: 'About 4 ms',
+                why: 'In 4 ms nearly four bytes arrive at this rate, and the register can only hold one of them.',
+              },
+            ],
+          },
+        ],
+      },
+
       `## How an interrupt works
 
 Think of an **interrupt** as a function call that hardware starts instead of your code. Here is the sequence:
@@ -1031,6 +1376,85 @@ Compare how little the hardware does:
 \`\`\`
 
 Both architectures get this same treatment, in more detail, in their own lessons at the end of this section.`,
+
+      {
+        t: 'figure',
+        caption:
+          'The enable chain from the table above, drawn as the path a request must travel. The labels are generic; each chip names these bits its own way.',
+        svg: `<svg viewBox="0 0 700 232" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <g fill="var(--surface)" stroke="currentColor" stroke-width="1.5">
+    <rect x="10" y="44" width="120" height="80" rx="4"/>
+    <rect x="150" y="44" width="120" height="80" rx="4"/>
+    <rect x="290" y="44" width="120" height="80" rx="4"/>
+    <rect x="430" y="44" width="120" height="80" rx="4"/>
+    <rect x="570" y="44" width="120" height="80" rx="4"/>
+  </g>
+  <path d="M130 84 H144 M270 84 H284 M410 84 H424 M550 84 H564" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <path d="M150 84 L143 80 L143 88 Z M290 84 L283 80 L283 88 Z M430 84 L423 80 L423 88 Z M570 84 L563 80 L563 88 Z" stroke="none"/>
+  <path d="M10 140 H270 M290 140 H550 M570 140 H690" fill="none" stroke="var(--line)" stroke-width="2"/>
+  <text x="10" y="26">A request reaches its handler only when every link is open</text>
+  <g text-anchor="middle">
+    <text x="70" y="80">flag set</text><text x="70" y="99">(status reg)</text>
+    <text x="210" y="80">local enable</text><text x="210" y="99">(IE register)</text>
+    <text x="350" y="70">controller</text><text x="350" y="89">enable and</text><text x="350" y="108">pending</text>
+    <text x="490" y="80">priority above</text><text x="490" y="99">running code</text>
+    <text x="630" y="80">global mask</text><text x="630" y="99">clear</text>
+    <text x="140" y="162" fill="var(--muted)">peripheral</text>
+    <text x="420" y="162" fill="var(--muted)">interrupt controller (NVIC)</text>
+    <text x="630" y="162" fill="var(--muted)">CPU</text>
+  </g>
+  <text x="10" y="196">All open: the CPU saves state, reads the vector and runs the handler.</text>
+  <text x="10" y="220" fill="var(--muted)">Handler never runs: check the links from left to right with a debugger.</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Using the same layout (VTOR = `0x0000_6000`), peripheral interrupt number 5 becomes pending. From which address does the core read the handler address?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '`0x0000_6054`',
+                ok: true,
+                why: 'The exception number is 16 + 5 = 21, and each entry is 4 bytes: 0x6000 + 4 × 21 = 0x6000 + 84 = 0x6054.',
+              },
+              {
+                t: '`0x0000_6014`',
+                why: 'This indexes the table by the peripheral interrupt number alone. Peripheral interrupts come after the 16 system exceptions, so their entries start further down.',
+              },
+              {
+                t: '`0x0000_6015`',
+                why: 'This adds the exception number without scaling it. Each entry is a 4-byte word, so the offset is four times the exception number.',
+              },
+              {
+                t: '`0x0000_6021`',
+                why: 'This reads the decimal 21 as if it were hex, and leaves out the 4 bytes per entry.',
+              },
+            ],
+          },
+          {
+            q: 'Main code is running when a priority-3 handler starts. It is preempted by a priority-1 request, which is preempted in turn by a priority-0 request. How much stack has hardware stacking used when the third handler starts?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '96 bytes',
+                ok: true,
+                why: 'Each entry stacks an eight-word frame of the code it interrupts: main, then the priority-3 handler, then the priority-1 handler. That is 3 × 32 bytes.',
+              },
+              {
+                t: '32 bytes',
+                why: 'A frame is not reused while the code it belongs to is still waiting to resume. Each preemption adds a new one on top.',
+              },
+              {
+                t: '64 bytes',
+                why: 'This counts the two preemptions but not the first entry, which interrupted main code and also stacked a frame.',
+              },
+            ],
+          },
+        ],
+      },
 
       {
         t: 'widget',
@@ -1141,6 +1565,31 @@ bool uart_get(uint8_t *out)
       },
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A critical section in main code masks all interrupts for up to 200 µs. The UART receives at 115,200 baud into a one-byte register, and the handler above copies each byte to the ring buffer. What can happen during the masked stretch?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'A byte is overwritten before the handler reads it',
+                ok: true,
+                why: 'A byte arrives every 87 µs, so about 2.3 byte times pass while interrupts are masked. The first byte waits in the register, and the next arrives on top of it before the handler is allowed to run.',
+              },
+              {
+                t: 'Nothing: the request stays pending and is served later',
+                why: 'The request does stay pending, but a pending bit records that data arrived, not how many bytes did. The register itself holds only one.',
+              },
+              {
+                t: 'The ring buffer fills up, so the handler drops bytes',
+                why: 'The ring buffer has 64 slots, and the handler cannot run at all while interrupts are masked. Bytes are lost before they reach it.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'predict',
         q: "A timer handler does its work but does not clear the timer's EXPIRED flag. The timer is in auto-reload mode with a 1 s period. What does the system do after the first expiry?",
         choices: [
@@ -1170,6 +1619,39 @@ bool uart_get(uint8_t *out)
       },
 
       {
+        t: 'worked',
+        title: 'Enabling a timer interrupt so it cannot storm',
+        problem: `You are moving the Bench-MCU timer from polling to an interrupt. The timer has \`TIM_LOAD\`, \`TIM_CTRL\` (bit 0 ENABLE, bit 1 AUTO_RELOAD, bit 2 IRQ_EN) and \`TIM_STATUS\` (bit 0 EXPIRED, write 1 to clear). The old polling code may have left EXPIRED set. Put the bring-up steps in an order where no step can cause an interrupt the program is not ready for.`,
+        steps: [
+          {
+            ask: 'What must exist before any request can reach the CPU?',
+            md: 'The handler, and its entry in the vector table. The handler clears the cause with `TIM_STATUS = TIM_EXPIRED;`. Without that it is re-entered forever, as the prediction above showed.',
+          },
+          {
+            ask: 'Why clear EXPIRED before enabling anything?',
+            md: 'If the flag is still set from the polling code, the request line asserts the moment the local enable is set, and the handler runs straight away, before the timer is configured. Write `TIM_STATUS = TIM_EXPIRED;` first, so the first interrupt is a real expiry.',
+          },
+          {
+            ask: 'In what order do you open the chain?',
+            md: 'Set the period in `TIM_LOAD`. Set the priority and enable the line in the interrupt controller. Then write `TIM_CTRL = TIM_ENABLE | TIM_AUTO_RELOAD | TIM_IRQ_EN;`, and finally make sure the global mask is clear. Each link opens only once everything behind it is ready.',
+          },
+          {
+            ask: 'How do you check it before building on it?',
+            md: 'Count handler entries in a variable and compare the count with the elapsed time after a few seconds. A count far above the expected rate means the flag is not being cleared. A count of zero means a link is still closed, and walking the chain finds which one.',
+          },
+        ],
+        takeaway:
+          'Handler ready, stale flag cleared, peripheral configured, then open the chain. Measure the interrupt rate before you trust it.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Testing new handlers on a board that drives something',
+        md: "A new handler is where storms and hangs first show up, and a storming or hung CPU stops servicing everything else, including the code that would switch a load off. While you bring up interrupts on a board that drives a motor, heater or relay, disconnect the load or run it from a current-limited supply, and enable one interrupt source at a time. Take care with breakpoints too: halting the core stops your code, but timer and PWM hardware may keep driving its outputs, depending on the chip's debug-freeze settings. Find out what your outputs do while halted before you debug with the load connected.",
+      },
+
+      {
         t: 'callout',
         kind: 'decision',
         title: 'Interrupt or polling?',
@@ -1188,6 +1670,32 @@ bool uart_get(uint8_t *out)
         solution: `Go through what can hold B off. B waits for the masked section (up to 50 µs), and for A if A becomes pending in the same window (20 µs). C doesn't delay B, because B preempts it. So the worst case is 50 + 20 = **70 µs**.
 
 Priority is what keeps C out of that sum. If the priorities were all equal, B could also wait for all of C: 470 µs.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Sizing the stack for nested interrupts',
+        problem: `A bare-metal Cortex-M program uses one stack for main code and handlers. Main code's deepest call chain needs 400 bytes. Once they start, the three handlers need their own stack space (locals plus their compiled prologue): C needs 64 bytes, B 48 bytes and A 24 bytes. A has the highest priority and C the lowest. How much stack must you allow for, and how does that change if all three share one priority level?`,
+        steps: [
+          {
+            ask: "What does each interrupt cost before the handler's first instruction?",
+            md: 'The hardware frame: eight words of four bytes, 32 bytes, pushed onto the current stack.',
+          },
+          {
+            ask: 'What is the worst moment?',
+            md: 'Main is at its deepest when C arrives, C is preempted by B, and B is preempted by A. Each preemption pushes a frame for the code it interrupts. Total: 400 + 3 × 32 + 64 + 48 + 24 = 632 bytes.',
+          },
+          {
+            ask: 'And with one shared priority?',
+            md: 'Equal priority never preempts, so only one handler can be active on top of main, and the largest is C: 400 + 32 + 64 = 496 bytes.',
+          },
+          {
+            ask: 'What do you do with the number?',
+            md: 'Reserve more than the worst case, then check it on the running system. Fill the stack area with a known pattern at start-up, run a long test that exercises every interrupt, and see how much of the pattern was overwritten. A stack that grows past its reservation silently overwrites whatever lies next to it.',
+          },
+        ],
+        takeaway:
+          'Worst-case stack = deepest main code, plus one hardware frame and one handler frame for each priority level that can nest. Grouping priorities is a stack-size decision as well as a latency one.',
       },
 
       `## Going further: reading a 64-bit counter on a 32-bit CPU
@@ -1397,6 +1905,75 @@ Xtensa core's own cycle-count timers. On the S3, C3 and C6 it is a peripheral ca
 options in the FreeRTOS component's Kconfig).`,
 
       {
+        t: 'figure',
+        caption:
+          'PWM from one compare channel: the counter ramps from 0 to ARR and restarts, and the pin is high from each reload until the count passes CCR. Illustrative proportions, with CCR at 30 % of the period.',
+        svg: `<svg viewBox="0 0 680 262" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <path d="M80 60 H650 M80 130 H650" fill="none" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <path d="M80 160 H650" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+  <path d="M80 160 L270 60 L270 160 L460 60 L460 160 L650 60 L650 160" fill="none" stroke="var(--sig1)" stroke-width="2"/>
+  <path d="M80 230 V190 H137 V230 H270 V190 H327 V230 H460 V190 H517 V230 H650" fill="none" stroke="var(--sig2)" stroke-width="2"/>
+  <path d="M137 130 V190 M327 130 V190 M517 130 V190" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>
+  <path d="M270 40 H460 M270 34 V46 M460 34 V46" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <g text-anchor="end">
+    <text x="70" y="65">ARR</text><text x="70" y="135">CCR</text><text x="70" y="165">0</text>
+    <text x="70" y="215" fill="var(--sig2)">pin</text>
+  </g>
+  <text x="10" y="24" fill="var(--sig1)">counter</text>
+  <text x="365" y="26" text-anchor="middle">one period: ARR + 1 counts</text>
+  <text x="80" y="254">Pin high from reload until the count passes CCR: duty = CCR / (ARR + 1)</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A PWM channel runs with ARR = 3999 (the 4000-step, 20 kHz case above). Which compare value gives 25 % duty?',
+            kind: 'code',
+            choices: [
+              {
+                t: '1000',
+                ok: true,
+                why: 'Duty = CCR / (ARR + 1), so CCR = 0.25 × 4000 = 1000. The pin is high for 1000 of every 4000 counts.',
+              },
+              {
+                t: '999',
+                why: 'The −1 belongs to the reload register, because the counter includes 0. The compare value counts high ticks directly and needs no correction.',
+              },
+              {
+                t: '3000',
+                why: 'That is the number of counts the pin spends low. With the pin set high at reload and low on match, the compare value sets the high time.',
+              },
+              {
+                t: '250',
+                why: 'This scales 25 % by 1000 instead of by the number of steps in the period. Duty is a fraction of ARR + 1.',
+              },
+            ],
+          },
+          {
+            q: 'A 16-bit timer counts at 32 MHz with PSC = 0. What is the longest update period it can give at that prescaler setting?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'About 2.05 ms',
+                ok: true,
+                why: 'The largest ARR is 65,535, so a period is at most 65,536 counts × 31.25 ns = 2.048 ms. Anything slower needs a prescaler.',
+              },
+              {
+                t: 'About 65.5 ms',
+                why: 'This uses 1 µs per count, as if the counter ran at 1 MHz. At 32 MHz each count lasts 31.25 ns.',
+              },
+              {
+                t: 'About 0.5 s',
+                why: 'That is the blink period from the worked example below, which needs a prescaler of 499. With no prescaler the counter wraps much sooner.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'widget',
         name: 'timer-lab',
         props: { mode: 'timer' },
@@ -1422,6 +1999,39 @@ prescaler. PSC = 499 gives a 64 kHz counter, and ARR = 31,999 then gives 0.5 s.
 
 Always check the +1s and the register widths against the reference manual. They're the usual source of periods that
 are off by one count or one factor of two.`,
+
+      {
+        t: 'worked',
+        title: 'A servo signal from the 32 MHz clock',
+        problem: `A hobby servo expects a pulse every 20 ms (50 Hz), 1 ms wide for one end of its travel and 2 ms wide for the other. A pulse outside that range can drive it against its mechanical stop. The timer is 16 bits wide and clocked at 32 MHz, and the pin is high from each reload until compare match. Choose PSC, ARR and the range of CCR values.`,
+        steps: [
+          {
+            ask: 'Can the period fit in 16 bits with no prescaler?',
+            md: '32,000,000 / 50 = 640,000 counts per period. The longest 16-bit period is 65,536 counts, so no: you need a prescaler.',
+          },
+          {
+            ask: 'Which prescaler makes the numbers easy?',
+            md: 'PSC = 31 divides by 32, giving a 1 MHz counter: one count per microsecond. The period is then 1,000,000 / 50 = 20,000 counts, so ARR = 19,999, which fits in 16 bits.',
+          },
+          {
+            ask: 'What CCR values give 1 ms and 2 ms?',
+            md: 'At 1 µs per count, CCR = 1000 for 1 ms and CCR = 2000 for 2 ms. That gives 1000 steps across the servo\'s travel, one microsecond each.',
+          },
+          {
+            ask: 'How do you keep a bad value from reaching the servo?',
+            md: 'Clamp every requested pulse width to 1000 to 2000 in the one function that writes CCR, and write CCR before you enable the output, so the very first pulse is in range. A bug elsewhere in the code can then produce a wrong position, but never a pulse outside the servo\'s range.',
+          },
+        ],
+        takeaway:
+          'Pick the prescaler that makes one count a round unit of time; then ARR is the counts per period minus 1, and CCR is the counts of high time. Range checks belong where the register is written.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Before PWM drives a power stage',
+        md: "A PWM output that switches a motor driver or a heater can do damage in the time it takes you to notice a wrong setting. Bring up a new PWM configuration with the load disconnected and the pin on a scope or logic analyser, and check the frequency and duty against your calculation. Then connect the load from a current-limited supply. Make sure the pin's level is defined before the timer starts (an external pull resistor, as in the GPIO lesson), and find out what the output does while you are halted in the debugger.",
+      },
 
       {
         t: 'widget',
@@ -1582,6 +2192,31 @@ lock behaviour differ per chip, so read the watchdog chapter of the reference ma
           'A feed has to be evidence that the thing you care about is making progress. A timer interrupt proves only that the timer works. This is the classic watchdog anti-pattern.',
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A windowed watchdog resets the chip if a feed comes sooner than 50 ms or later than 100 ms after the previous one. The main loop feeds once per pass. A pass normally takes 70 ms, but takes 30 ms when there is no new data. What happens?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'The first short pass causes a reset',
+                ok: true,
+                why: 'A 30 ms pass feeds while the window is still closed, and an early feed resets the chip just as a late one does. The window has to fit the shortest legitimate pass as well as the longest.',
+              },
+              {
+                t: 'Nothing: 30 ms and 70 ms are both under 100 ms',
+                why: 'That would be true of a simple watchdog. A windowed one also treats a feed that comes too soon as a fault.',
+              },
+              {
+                t: 'The watchdog ignores the early feed and waits',
+                why: 'An early feed counts as a fault, because runaway code that feeds in a tight loop looks exactly like it.',
+              },
+            ],
+          },
+        ],
+      },
+
       `### Feeding strategy
 
 So where should the feed go? The rule from that prediction is that a feed must prove real work got done. These five
@@ -1595,6 +2230,64 @@ practices follow from it:
 - Do not feed inside long blocking loops "to keep it happy". Give those loops their own timeout and error path.
 - On every boot, read the reset cause, and count the watchdog resets. A product that silently reboots daily has a
   bug.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Three tasks each set their own bit in an "alive" word when they complete a cycle. A supervisor feeds the watchdog only when all three bits are set, then clears them. For longer than the watchdog timeout, the supervisor finds the word at `0b101`. What happens?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'A reset: the task owning bit 1 is stuck',
+                ok: true,
+                why: 'Bit 1 is the one never set, so the supervisor never feeds and the watchdog expires. That is the scheme working: the reset cause records it, and the stuck task is the one to investigate.',
+              },
+              {
+                t: 'Nothing: two of three tasks are alive, so it feeds',
+                why: 'Feeding on a partial set would let one task hang for ever while the others keep the watchdog satisfied, which is the failure this scheme exists to catch.',
+              },
+              {
+                t: 'A reset: the tasks owning bits 0 and 2 are stuck',
+                why: 'Those bits are set, so those tasks completed their cycles. Read the word bit by bit and look for the 0.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Choosing a watchdog timeout from an inaccurate clock',
+        problem: `A watchdog counts ticks of a low-power RC oscillator with a nominal frequency of 32 kHz. Low-power RCs are only accurate to several percent; for this example assume ±10 % over temperature and voltage (use your datasheet's figure). Assume too that the watchdog offers timeouts of 2048, 4096 or 8192 ticks. The main loop's longest legitimate pass is 60 ms, and a hang must be caught within 200 ms. Which setting do you choose?`,
+        steps: [
+          {
+            ask: 'What range can the oscillator frequency take?',
+            md: '32 kHz ± 10 % is 28.8 kHz to 35.2 kHz. A fast oscillator makes the timeout shorter and a slow one makes it longer, so each setting gives a range of timeouts.',
+          },
+          {
+            ask: 'What range does each setting give?',
+            md: '2048 ticks: 2048 / 35,200 = 58.2 ms up to 2048 / 28,800 = 71.1 ms. 4096 ticks: 116.4 ms to 142.2 ms. 8192 ticks: 232.7 ms to 284.4 ms.',
+          },
+          {
+            ask: 'Which settings break which requirement?',
+            md: '2048 can expire after 58.2 ms, shorter than the 60 ms pass, so a unit with a fast oscillator resets during normal operation. 8192 can take 284.4 ms, beyond the 200 ms limit. 4096 stays between 116.4 and 142.2 ms: about twice the longest pass, and well inside 200 ms.',
+          },
+          {
+            ask: 'How do you confirm it on hardware?',
+            md: 'On a development board, stop feeding on purpose and time the reset, for example with a pin toggled at start-up. Then run the longest legitimate pass (with whatever makes it long, such as a flash erase) many times and check that the watchdog-reset count stays at zero.',
+          },
+        ],
+        takeaway:
+          'Check both ends of the oscillator tolerance against both ends of the requirement. A setting that only works at the nominal frequency resets some units in the field and not others.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Enabling a watchdog you cannot turn off',
+        md: 'Some watchdogs can be locked until the next reset. A timeout too short for your start-up code then gives a reset loop that may not leave enough time to attach a debugger or start a firmware update. Try new watchdog settings on a development board first, with a generous timeout. Before you enable the lock, confirm that you can still reflash the board while the watchdog is running (the debug-freeze option helps while you are halted), and keep a known-good image to fall back to.',
+      },
 
       {
         t: 'callout',

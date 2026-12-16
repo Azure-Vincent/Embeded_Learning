@@ -61,6 +61,35 @@ export default [
       So here's the rule to carry forward: **every input must be driven to a defined level at all times**, by a device
       output or by a resistor.`,
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Take the same pin as above (5 pF, 10 nA of stray current) but fit a 100 kΩ pull-up instead of 10 kΩ. How far does the stray current now move the pin away from the rail?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'About 1 mV',
+                ok: true,
+                why: `The resistor gives the stray current a path, so the shift is I × R = 10 nA × 100 kΩ = 1 mV. That is still far too small to cross a logic threshold.`,
+              },
+              {
+                t: 'About 0.1 mV, the same as with 10 kΩ',
+                why: `The shift is the stray current times the resistance, so ten times the resistance gives ten times the shift.`,
+              },
+              {
+                t: 'About 2 V every millisecond',
+                why: `That drift rate applies only while nothing sets the voltage. Once a resistor connects the pin to the rail, the pin settles at a fixed offset instead of drifting.`,
+              },
+              {
+                t: 'It floats again, since 100 kΩ is too weak',
+                why: `A weak resistor is still a defined path to the rail. It only becomes a problem when the stray current times the resistance approaches a threshold, which needs far more than 10 nA here.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## Pull-up and pull-down
 
       The two resistors differ only in where they connect. A **pull-up** is a resistor from the signal to the positive
@@ -107,6 +136,31 @@ export default [
       | MOSFET gate default | 10 kΩ to 100 kΩ | Only has to beat leakage |
       | Reset or enable pin | Value from the chip's datasheet or reference design | Often part of a required RC |`,
 
+      {
+        t: 'worked',
+        title: 'Choosing a pull-up between two limits',
+        problem: `A button input on a 3.3 V board must draw no more than 0.1 mA while the button is held. The pin and its wiring can leak up to 100 nA, and you want that leakage to shift the released level by no more than 10 mV. The button wire adds about 50 pF. These are illustrative numbers; for a real design take the leakage from the chip's datasheet. Choose a standard resistor value.`,
+        steps: [
+          {
+            ask: 'Which limit does the press current set: a smallest or a largest resistance?',
+            md: `While the button is held, the full 3.3 V is across the resistor, and a smaller resistor passes more current. So the current limit sets the **smallest** value: R min = 3.3 V / 0.1 mA = **33 kΩ**.`,
+          },
+          {
+            ask: 'Which limit does the leakage set?',
+            md: `The leakage flows through the resistor and shifts the released level by I × R, which grows with R. So it sets the **largest** value: R max = 10 mV / 100 nA = **100 kΩ**.`,
+          },
+          {
+            ask: 'Pick a standard value in the window and check both conditions.',
+            md: `47 kΩ sits inside 33 kΩ to 100 kΩ. Press current: 3.3 V / 47 kΩ = **70 µA**, under 0.1 mA. Leakage shift: 100 nA × 47 kΩ = **4.7 mV**, under 10 mV.`,
+          },
+          {
+            ask: 'Is the edge fast enough for a button?',
+            md: `The time constant with the wire is 47 kΩ × 50 pF = **2.35 µs**. A human press lasts tens of milliseconds, so this is thousands of times faster than needed.`,
+          },
+        ],
+        takeaway: `47 kΩ meets both limits. The method carries over to any pull-up: one condition (current) sets a floor, another (leakage, noise or speed) sets a ceiling, and you choose a standard value between them and recheck both.`,
+      },
+
       `## Internal or external?
 
       You don't always have to fit a resistor yourself. Most microcontrollers can connect an internal pull-up or
@@ -123,6 +177,42 @@ export default [
       Some pins come with a further constraint. **Strapping pins** are pins the chip samples at reset to select its boot
       mode. An external pull-up or pull-down on a strapping pin can stop the chip booting. On the original ESP32 these are
       GPIO0, GPIO2, GPIO5, GPIO12 and GPIO15. Other chips differ, so check the datasheet for yours.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You are adding a button input to an original ESP32 board. Which plan avoids both pin problems described above?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'GPIO34, with the internal pull-up enabled',
+                why: `GPIO34 to GPIO39 have no internal pull resistors, so enabling one in software leaves the pin floating.`,
+              },
+              {
+                t: 'GPIO12, with an external 10 kΩ pull-up',
+                why: `GPIO12 is sampled at reset to select the boot mode, so a resistor on it can change how the chip starts.`,
+              },
+              {
+                t: 'A pin on neither list, with a 10 kΩ pull-up',
+                ok: true,
+                why: `A pin that is not a strapping pin can carry a resistor without affecting boot, and an external resistor sets the level from power-on.`,
+              },
+              {
+                t: 'GPIO0, with an external 10 kΩ pull-down',
+                why: `GPIO0 is one of the strapping pins, so holding it low at reset can stop the chip booting normally.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: adding a resistor to a pin',
+        md: `Before you fit a pull-up or pull-down, look the pin up in two places: the strapping-pin list (a resistor there can stop the board booting) and your firmware (is the pin ever set as an output?). Always use a resistor, never a plain wire to the rail "as a pull-up": if the firmware later drives that pin low, a wire is a short from supply to ground through the output transistor, while a 10 kΩ resistor limits it to 0.33 mA at 3.3 V. Make the change with the board unpowered, then power it and confirm it still boots before you test the input.`,
+      },
 
       {
         t: 'widget',
@@ -194,6 +284,35 @@ export default [
         caption: 'An open-drain bus. The pull-up is the only thing that ever makes the line high.',
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Two sensors share an open-drain interrupt line with one pull-up. The microcontroller reads the line as low. What can it conclude?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Both sensors are pulling the line low',
+                why: `In wired-AND, one device pulling low is already enough to make the line low, so a low line does not tell you the other one joined in.`,
+              },
+              {
+                t: 'At least one sensor is pulling it low',
+                ok: true,
+                why: `The line is high only when every device lets go. A low means one or more devices are holding it, so the firmware must ask each sensor which one it was.`,
+              },
+              {
+                t: 'One sensor drives high and the other wins',
+                why: `Open-drain outputs never drive high. Only the pull-up produces a high level, so there is no contest between outputs.`,
+              },
+              {
+                t: 'The pull-up resistor must have failed open',
+                why: `A missing pull-up would leave the released line floating, not reliably low. A steady low is the normal sign that a device is signalling.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## Worked example: sizing I2C pull-ups
 
       The same "too small, too large" compromise applies to the pull-up on an open-drain bus, and here we can calculate
@@ -218,6 +337,13 @@ export default [
       add capacitance and push R max down.`,
 
       {
+        t: 'figure',
+        caption:
+          'The window of usable I2C pull-up values for the fast-mode example above (3.3 V, 100 pF), drawn to a linear scale. Too small and a device cannot pull the line low enough; too large and the edge rises too slowly.',
+        svg: `<svg viewBox="0 0 640 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Pull-up resistance window from 970 ohms to 3.5 kilohms"><text x="40" y="28" fill="currentColor">I2C pull-up at 3.3 V, fast mode, 100 pF bus</text><text x="94" y="68" fill="var(--bad)" text-anchor="middle">too small</text><text x="290" y="68" fill="var(--ok)" text-anchor="middle">works</text><text x="516" y="68" fill="var(--bad)" text-anchor="middle">too slow</text><rect x="40" y="80" width="109" height="40" fill="var(--bad)" fill-opacity="0.2" stroke="var(--bad)"/><rect x="149" y="80" width="283" height="40" fill="var(--ok)" fill-opacity="0.2" stroke="var(--ok)"/><rect x="432" y="80" width="168" height="40" fill="var(--bad)" fill-opacity="0.2" stroke="var(--bad)"/><path d="M286 74V126" stroke="currentColor" stroke-width="3" fill="none"/><text x="40" y="142" fill="currentColor" text-anchor="middle">0</text><text x="149" y="142" fill="currentColor" text-anchor="middle">970 Ω</text><text x="286" y="142" fill="currentColor" text-anchor="middle">2.2 kΩ</text><text x="432" y="142" fill="currentColor" text-anchor="middle">3.5 kΩ</text><text x="600" y="142" fill="currentColor" text-anchor="middle">5 kΩ</text><text x="40" y="178" fill="var(--muted)">sink 3 mA, stay below 0.4 V</text><text x="600" y="178" fill="var(--muted)" text-anchor="end">rise 30 % to 70 % within 300 ns</text></svg>`,
+      },
+
+      {
         t: 'exercise',
         prompt: `An I2C bus runs in standard mode (rise time limit 1000 ns) on a breadboard with long wires, giving about 200 pF of bus capacitance. What is the largest pull-up resistance that still meets the rise time, in ohms?`,
         hints: [
@@ -233,6 +359,31 @@ export default [
         t: 'callout',
         kind: 'mistake',
         md: `**Stacking pull-ups without noticing.** Most I2C breakout boards carry their own pull-ups. Put three boards with 4.7 kΩ each on one bus and the resistors are in parallel: about 1.6 kΩ. Five boards give under 1 kΩ, which is below the minimum, and a weak device can no longer pull the line to a valid low. So count the pull-ups on a bus and work out the parallel value.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Checking an assembled I2C bus before you trust it',
+        problem: `You connect three breakout boards to a 3.3 V I2C bus. Each carries a 10 kΩ pull-up on SDA, and your own board adds a 4.7 kΩ pull-up. You plan to run fast mode (300 ns rise-time limit), and you estimate the bus capacitance at 150 pF. Is the combined pull-up inside the usable window?`,
+        steps: [
+          {
+            ask: 'All four resistors go from SDA to 3.3 V. How do they combine?',
+            md: `They are in parallel: 1 / R = 3 / 10 kΩ + 1 / 4.7 kΩ = 0.300 mS + 0.213 mS = 0.513 mS, so R ≈ **1.95 kΩ**.`,
+          },
+          {
+            ask: 'What is the lower limit, and does 1.95 kΩ clear it?',
+            md: `R min = (3.3 − 0.4) V / 3 mA ≈ **970 Ω**, as in the lesson. 1.95 kΩ is above it. A device pulling low sinks 2.9 V / 1.95 kΩ ≈ **1.49 mA**, well under the 3 mA it is required to handle.`,
+          },
+          {
+            ask: 'What is the upper limit at 150 pF?',
+            md: `R max = 300 ns / (0.8473 × 150 pF) ≈ **2.36 kΩ**. The extra 50 pF compared with the lesson's example has pulled the ceiling down from 3.5 kΩ.`,
+          },
+          {
+            ask: 'Verdict, and what would you do on the bench?',
+            md: `1.95 kΩ lies between 970 Ω and 2.36 kΩ, so the bus is inside the window, though with less room at the top than you might expect. Before powering anything, you can confirm the combined value with a meter between SDA and the 3.3 V rail with the whole bus unpowered.`,
+          },
+        ],
+        takeaway: `Add up every pull-up on the bus before choosing your own, and recompute R max for the capacitance you actually have. A meter reading on the unpowered bus is a quick, harmless check of the parallel value.`,
       },
 
       {
@@ -455,6 +606,35 @@ export default [
           'The driver guarantees that its output stays within the outer bands. The receiver guarantees how it interprets the inner bands. The gap between them is the noise margin.',
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A driver guarantees VOH = 2.6 V and VOL = 0.5 V. The receiver needs VIH = 2.3 V and VIL = 0.6 V. Which statement is right?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Valid: 0.3 V margin high, 0.1 V low',
+                ok: true,
+                why: `Both conditions hold: 2.6 V ≥ 2.3 V and 0.5 V ≤ 0.6 V. The margins are the gaps, 0.3 V at the high level and only 0.1 V at the low level.`,
+              },
+              {
+                t: 'Invalid: the low level has no margin',
+                why: `For the low level the driver must stay at or below the receiver's VIL. 0.5 V is below 0.6 V, so there is a margin, just a small one.`,
+              },
+              {
+                t: 'Valid: 0.3 V of margin on both levels',
+                why: `Each level has its own margin, worked out from its own pair of numbers. The low-level pair here is 0.5 V against 0.6 V.`,
+              },
+              {
+                t: 'Invalid: VOL must be under VIL by 0.3 V',
+                why: `The condition is only that VOL is at or below VIL. How much margin you want is a design judgement; the link is valid with any non-negative margin.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## Typical thresholds for common logic families
 
       Where do the actual numbers come from? It depends on the kind of input.
@@ -523,6 +703,67 @@ export default [
         caption: `Something on this board is connected to the wrong supply. Use the meter to find which node is at a voltage it shouldn't be.`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A new module will drive a GPIO on your 3.3 V board, and its datasheet is vague about the output level. Which step is safe to do first?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Connect it and confirm the pin reads a 1',
+                why: `A pin that is being over-driven still reads 1, as the prediction above showed. The reading tells you nothing about current flowing into the clamp diode.`,
+              },
+              {
+                t: 'Meter its output high with the wire unconnected',
+                ok: true,
+                why: `Measuring the module on its own shows the voltage it would apply, with nothing at risk. You compare that with the GPIO's maximum before you make the connection.`,
+              },
+              {
+                t: 'Connect it, then meter the voltage at the GPIO',
+                why: `Once connected, the clamp diode holds the pin near the rail plus a diode drop, so the meter shows the clamped level and the damage mechanism is already active.`,
+              },
+              {
+                t: 'Power the module from 3.3 V and wire it directly',
+                why: `That can be the right design once the chip's datasheet confirms it runs at 3.3 V. Done without that check, it replaces one guess with another.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Checking a two-way link before you wire it',
+        problem: `An original ESP32 (3.3 V) talks to a 5 V sensor over two one-way wires: a trigger line from the ESP32 to the sensor, and a data line back. From the ESP32 datasheet (v5.3, Table 5-3): VIH ≥ 0.75 × VDD, VIL ≤ 0.25 × VDD, input maximum VDD + 0.3 V. For this exercise, take these illustrative figures for the rest: the ESP32 output gives VOH ≥ 2.64 V and VOL ≤ 0.33 V; the sensor has TTL-compatible inputs (VIH = 2.0 V, VIL = 0.8 V); its output gives VOH ≥ 4.4 V and VOL ≤ 0.4 V.`,
+        steps: [
+          {
+            ask: 'Trigger line, ESP32 to sensor: will it be understood?',
+            md: `High: 2.64 V ≥ 2.0 V, margin **0.64 V**. Low: 0.33 V ≤ 0.8 V, margin **0.47 V**. Both hold.`,
+          },
+          {
+            ask: 'Can the trigger line damage the sensor?',
+            md: `No. The ESP32 never produces more than 3.3 V, which is below the sensor's 5 V supply. This line can be wired directly.`,
+          },
+          {
+            ask: 'Data line, sensor to ESP32: work out the ESP32 thresholds and maximum.',
+            md: `VIH = 0.75 × 3.3 = **2.475 V**, VIL = 0.25 × 3.3 = **0.825 V**, input maximum = 3.3 + 0.3 = **3.6 V**.`,
+          },
+          {
+            ask: 'Is the data line understood, and is it safe?',
+            md: `Understood: 4.4 V ≥ 2.475 V and 0.4 V ≤ 0.825 V. Safe: no. The sensor's high is at least 4.4 V, which is above the 3.6 V maximum, so the clamp diode would conduct.`,
+          },
+        ],
+        takeaway: `Only the data line needs a level shifter (a divider or a 74LVC buffer, since it is one-way). Ask both questions for each direction separately: a link can pass one and fail the other, and the two directions of one interface can have different answers.`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: joining two supply domains',
+        md: `Before the first connection between a 5 V part and a 3.3 V part, read both datasheets' absolute maximum and DC tables, then measure the driver's real output high with a meter while the signal wire is still disconnected. Fit the shifter before you join the wire, not after "seeing if it works". Power both sides from the same switch, so that neither chip is ever powered while the other is off and feeding it through a signal pin. If you are unsure, try the connection on a spare or development board first, never on the only one you have.`,
+      },
+
       `## Three ways to connect 5 V to 3.3 V
 
       When the datasheets say a direct connection won't do, you need a **level shifter**: a circuit that converts a
@@ -581,6 +822,35 @@ export default [
       fast push-pull signals, because the high level is produced only by the pull-ups.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A 3.3 V microcontroller sends an 8 MHz SPI clock to a 5 V device whose input needs VIH = 3.5 V. Which connection fits?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'A resistor divider in the clock line',
+                why: `A divider can only reduce a voltage. Here the problem is that the high level is too low for the receiver.`,
+              },
+              {
+                t: 'A MOSFET bidirectional shifter',
+                why: `Its high level is produced by a pull-up charging the line, which is far too slow for a clock of several megahertz.`,
+              },
+              {
+                t: 'A 74AHCT buffer powered from 5 V',
+                ok: true,
+                why: `Its TTL-compatible input accepts 3.3 V as a high, and it drives a full 5 V push-pull output with fast edges in the one direction the clock travels.`,
+              },
+              {
+                t: 'A direct wire, since 3.3 V cannot damage it',
+                why: `Safety is only one of the two questions. 3.3 V is below the 3.5 V the input needs, so the high level is not guaranteed to be read.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'widget',
         name: 'voltage-divider',
         props: { challenge: 'level-shift-5v-3v3' },
@@ -601,6 +871,31 @@ export default [
       },
 
       {
+        t: 'worked',
+        title: 'A divider that passes at both corners of tolerance',
+        problem: `You want a divider from a 5 V output into an ESP32 input (3.3 V supply) that is safe and readable even in the worst case. You have 5 % resistors: R1 = 2.2 kΩ on top and R2 = 3.3 kΩ below. The 5 V rail may sit anywhere from 4.75 V to 5.25 V. The ESP32 limits from this lesson are VIH = 0.75 × VDD = 2.475 V and an input maximum of VDD + 0.3 V = 3.6 V.`,
+        steps: [
+          {
+            ask: 'What does the divider give at nominal values?',
+            md: `Vout = 5 × 3.3 / (2.2 + 3.3) = 5 × 3.3 / 5.5 = **3.00 V**.`,
+          },
+          {
+            ask: 'Which combination gives the highest output, and what is it?',
+            md: `Highest supply, smallest R1 and largest R2: 5.25 × (3.3 × 1.05) / (2.2 × 0.95 + 3.3 × 1.05) = 5.25 × 3.465 / 5.555 ≈ **3.27 V**. That is below both the 3.3 V rail and the 3.6 V maximum.`,
+          },
+          {
+            ask: 'Which combination gives the lowest high level, and is it still read as a 1?',
+            md: `Lowest supply, largest R1 and smallest R2: 4.75 × (3.3 × 0.95) / (2.2 × 1.05 + 3.3 × 0.95) = 4.75 × 3.135 / 5.445 ≈ **2.73 V**. That is above 2.475 V, so the 1 is still guaranteed, with about 0.26 V of margin.`,
+          },
+          {
+            ask: 'How does its output resistance compare with the 10 kΩ / 20 kΩ pair?',
+            md: `R1 ∥ R2 = 2.2 × 3.3 / 5.5 = **1.32 kΩ**, against 6.7 kΩ for the textbook pair. The same pin capacitance now gives edges about five times faster, at the cost of 5 V / 5.5 kΩ ≈ 0.91 mA while the output is high.`,
+          },
+        ],
+        takeaway: `Check a divider at both corners: highest supply with the tolerances pushing the output up must stay under the input maximum, and lowest supply with the tolerances pushing it down must stay above VIH. A nominal result alone tells you neither.`,
+      },
+
+      {
         t: 'callout',
         kind: 'mistake',
         md: `**Using a resistor divider on a bidirectional or open-drain line such as I2C SDA.** A divider only scales a signal travelling from its top to its tap. When the 3.3 V device tries to drive the tap, it's fighting the divider, and the 5 V device sees a level set by the resistors instead of a valid logic level. Bidirectional lines need the MOSFET circuit or a translator IC.`,
@@ -611,6 +906,13 @@ export default [
         kind: 'decision',
         title: 'Design choice: avoid the problem',
         md: `The best level shifter is none at all, so check whether you need one before you add it. Many "5 V" modules contain a 3.3 V chip and a regulator, and will run from 3.3 V directly. Check the chip's datasheet for that, not the module listing. Many sensors exist in 3.3 V versions. And an I2C bus whose pull-ups go only to 3.3 V is at 3.3 V levels even if a device on it is powered from 5 V, provided that device accepts 3.3 V as a high (check its VIH). Shift levels only when the datasheets say you must.`,
+      },
+
+      {
+        t: 'figure',
+        caption:
+          'The two questions of this lesson as a decision flow for one direction of one wire. Ask it again for the other direction, and use the MOSFET shifter or a translator IC for bidirectional open-drain lines.',
+        svg: `<svg viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Decision flow for connecting a driver to a receiver"><g stroke="currentColor" stroke-width="2"><rect x="20" y="20" width="320" height="50" rx="4" fill="var(--surface)"/><rect x="20" y="110" width="320" height="50" rx="4" fill="var(--surface)"/><rect x="400" y="20" width="260" height="50" rx="4" fill="var(--surface)" stroke="var(--warn)"/><rect x="400" y="110" width="260" height="50" rx="4" fill="var(--surface)" stroke="var(--ok)"/><rect x="20" y="200" width="320" height="44" rx="4" fill="var(--surface)" stroke="var(--warn)"/><path d="M340 45H392M180 70V102M340 135H392M180 160V192" fill="none"/></g><g fill="currentColor"><path d="M400 45L391 40V50z"/><path d="M180 110L175 101H185z"/><path d="M400 135L391 130V140z"/><path d="M180 200L175 191H185z"/></g><g fill="currentColor" text-anchor="middle"><text x="180" y="41">Can the driver's high exceed the</text><text x="180" y="59">receiver's absolute maximum?</text><text x="180" y="131">Worst case: is VOH ≥ VIH</text><text x="180" y="149">and VOL ≤ VIL?</text><text x="530" y="41">Shift down: divider (one way),</text><text x="530" y="59">74LVC buffer or MOSFET shifter</text><text x="530" y="140">Connect directly</text><text x="180" y="227">Shift up: 74AHCT or 74HCT at 5 V</text></g><g fill="var(--muted)"><text x="350" y="36">yes</text><text x="190" y="94">no</text><text x="350" y="126">yes</text><text x="190" y="184">no</text></g></svg>`,
       },
 
       `## A harder case: driving 5 V addressable LEDs from 3.3 V
@@ -827,6 +1129,35 @@ export default [
       4096. Whether that report is *right* depends on the reference, the linearity of the converter and the noise, which
       the rest of this lesson covers.`,
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A 12-bit ADC with Vref = 3.3 V measures a steady 1.000 V. Which code does it return, ignoring errors?',
+            kind: 'concept',
+            choices: [
+              {
+                t: '1241',
+                ok: true,
+                why: `1.000 / 3.3 × 4096 = 1241.2, and the converter rounds down to the whole number of LSBs that fit: 1241.`,
+              },
+              {
+                t: '310',
+                why: `That is the count of steps for a 10-bit converter, which has 1024 codes. This one has 2^12 = 4096.`,
+              },
+              {
+                t: '1000',
+                why: `The code is not the voltage in millivolts. It counts how many LSBs of about 0.806 mV fit into the input.`,
+              },
+              {
+                t: '4095',
+                why: `The top code is reached only near the full reference. 1.000 V is under a third of 3.3 V, so the code is under a third of the range.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## The reference is half of every reading
 
       Remember that the converter measures a ratio: the input as a fraction of Vref. To turn the code back into volts you
@@ -887,6 +1218,13 @@ export default [
       },
 
       {
+        t: 'figure',
+        caption:
+          'The prediction above, drawn to scale: each 1 ms sample lands slightly earlier in the 900 Hz cycle, so the dots trace a 100 Hz wave that is not in the signal.',
+        svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="A 900 hertz sine sampled at 1000 samples per second traces a 100 hertz wave"><path d="M40 120H640" stroke="var(--line)" fill="none"/><path d="M40 50L42 51L43 53L45 58L47 63L48 71L50 79L52 88L53 98L55 109L57 120L58 131L60 142L62 152L63 161L65 169L67 177L68 182L70 187L72 189L73 190L75 189L77 187L78 182L80 177L82 169L83 161L85 152L87 142L88 131L90 120L92 109L93 98L95 88L97 79L98 71L100 63L102 58L103 53L105 51L107 50L108 51L110 53L112 58L113 63L115 71L117 79L118 88L120 98L122 109L123 120L125 131L127 142L128 152L130 161L132 169L133 177L135 182L137 187L138 189L140 190L142 189L143 187L145 182L147 177L148 169L150 161L152 152L153 142L155 131L157 120L158 109L160 98L162 88L163 79L165 71L167 63L168 58L170 53L172 51L173 50L175 51L177 53L178 58L180 63L182 71L183 79L185 88L187 98L188 109L190 120L192 131L193 142L195 152L197 161L198 169L200 177L202 182L203 187L205 189L207 190L208 189L210 187L212 182L213 177L215 169L217 161L218 152L220 142L222 131L223 120L225 109L227 98L228 88L230 79L232 71L233 63L235 58L237 53L238 51L240 50L242 51L243 53L245 58L247 63L248 71L250 79L252 88L253 98L255 109L257 120L258 131L260 142L262 152L263 161L265 169L267 177L268 182L270 187L272 189L273 190L275 189L277 187L278 182L280 177L282 169L283 161L285 152L287 142L288 131L290 120L292 109L293 98L295 88L297 79L298 71L300 63L302 58L303 53L305 51L307 50L308 51L310 53L312 58L313 63L315 71L317 79L318 88L320 98L322 109L323 120L325 131L327 142L328 152L330 161L332 169L333 177L335 182L337 187L338 189L340 190L342 189L343 187L345 182L347 177L348 169L350 161L352 152L353 142L355 131L357 120L358 109L360 98L362 88L363 79L365 71L367 63L368 58L370 53L372 51L373 50L375 51L377 53L378 58L380 63L382 71L383 79L385 88L387 98L388 109L390 120L392 131L393 142L395 152L397 161L398 169L400 177L402 182L403 187L405 189L407 190L408 189L410 187L412 182L413 177L415 169L417 161L418 152L420 142L422 131L423 120L425 109L427 98L428 88L430 79L432 71L433 63L435 58L437 53L438 51L440 50L442 51L443 53L445 58L447 63L448 71L450 79L452 88L453 98L455 109L457 120L458 131L460 142L462 152L463 161L465 169L467 177L468 182L470 187L472 189L473 190L475 189L477 187L478 182L480 177L482 169L483 161L485 152L487 142L488 131L490 120L492 109L493 98L495 88L497 79L498 71L500 63L502 58L503 53L505 51L507 50L508 51L510 53L512 58L513 63L515 71L517 79L518 88L520 98L522 109L523 120L525 131L527 142L528 152L530 161L532 169L533 177L535 182L537 187L538 189L540 190L542 189L543 187L545 182L547 177L548 169L550 161L552 152L553 142L555 131L557 120L558 109L560 98L562 88L563 79L565 71L567 63L568 58L570 53L572 51L573 50L575 51L577 53L578 58L580 63L582 71L583 79L585 88L587 98L588 109L590 120L592 131L593 142L595 152L597 161L598 169L600 177L602 182L603 187L605 189L607 190L608 189L610 187L612 182L613 177L615 169L617 161L618 152L620 142L622 131L623 120L625 109L627 98L628 88L630 79L632 71L633 63L635 58L637 53L638 51L640 50" stroke="var(--muted)" stroke-width="1.5" fill="none"/><path d="M40 50L46 50L52 51L58 51L64 52L70 53L76 55L82 57L88 59L94 61L100 63L106 66L112 69L118 72L124 75L130 79L136 82L142 86L148 90L154 94L160 98L166 103L172 107L178 111L184 116L190 120L196 124L202 129L208 133L214 137L220 142L226 146L232 150L238 154L244 158L250 161L256 165L262 168L268 171L274 174L280 177L286 179L292 181L298 183L304 185L310 187L316 188L322 189L328 189L334 190L340 190L346 190L352 189L358 189L364 188L370 187L376 185L382 183L388 181L394 179L400 177L406 174L412 171L418 168L424 165L430 161L436 158L442 154L448 150L454 146L460 142L466 137L472 133L478 129L484 124L490 120L496 116L502 111L508 107L514 103L520 98L526 94L532 90L538 86L544 82L550 79L556 75L562 72L568 69L574 66L580 63L586 61L592 59L598 57L604 55L610 53L616 52L622 51L628 51L634 50L640 50" stroke="var(--sig1)" stroke-width="3" stroke-dasharray="8 6" fill="none"/><circle cx="40" cy="50" r="5" fill="var(--sig2)"/><circle cx="100" cy="63" r="5" fill="var(--sig2)"/><circle cx="160" cy="98" r="5" fill="var(--sig2)"/><circle cx="220" cy="142" r="5" fill="var(--sig2)"/><circle cx="280" cy="177" r="5" fill="var(--sig2)"/><circle cx="340" cy="190" r="5" fill="var(--sig2)"/><circle cx="400" cy="177" r="5" fill="var(--sig2)"/><circle cx="460" cy="142" r="5" fill="var(--sig2)"/><circle cx="520" cy="98" r="5" fill="var(--sig2)"/><circle cx="580" cy="63" r="5" fill="var(--sig2)"/><circle cx="640" cy="50" r="5" fill="var(--sig2)"/><text x="40" y="24" fill="currentColor">900 Hz input (thin) sampled every 1 ms (dots)</text><text x="40" y="225" fill="var(--sig1)">what the samples show: 100 Hz (dashed)</text><text x="640" y="225" fill="var(--muted)" text-anchor="end">10 ms</text></svg>`,
+      },
+
+      {
         t: 'widget',
         name: 'adc-lab',
         props: { bits: 4, vref: 3.3 },
@@ -921,6 +1259,60 @@ export default [
       Why does that help? The added capacitor is thousands of times larger than the sampling capacitor, so it supplies
       the charge almost without changing voltage, and the divider only needs to top it up between samples. It also
       filters noise. The cost is response time: 100 kΩ with 100 nF has τ = 10 ms.`,
+
+      {
+        t: 'worked',
+        title: 'Will the sampling capacitor settle?',
+        problem: `This is a sketch with illustrative numbers; your chip's datasheet gives the real sampling capacitance and acquisition time. A 12-bit ADC has a 10 pF sampling capacitor and a 1 µs acquisition time. It reads a 100 kΩ / 100 kΩ divider (50 kΩ source resistance). For the reading to be trusted, the capacitor must settle to within half an LSB, which takes about ln(2^13) ≈ 9.0 time constants for 12 bits.`,
+        steps: [
+          {
+            ask: 'What time constant does the divider give with the sampling capacitor?',
+            md: `τ = 50 kΩ × 10 pF = **0.5 µs**.`,
+          },
+          {
+            ask: 'How long does settling to half an LSB take, and is there time?',
+            md: `9.0 × 0.5 µs ≈ **4.5 µs**. The window is only 1 µs, so the capacitor is cut off part way and the reading comes out low.`,
+          },
+          {
+            ask: 'What is the largest source resistance this ADC could sample directly?',
+            md: `R max = 1 µs / (9.0 × 10 pF) ≈ **11 kΩ**. The divider is more than four times too high.`,
+          },
+          {
+            ask: 'With 100 nF added at the pin, how much does one sample disturb the voltage?',
+            md: `The sampling capacitor now takes its charge from the 100 nF reservoir. In the worst case it starts 3.3 V away, and sharing charge moves the pin by about 3.3 V × 10 pF / 100 nF = **0.33 mV**. That is under half of one 0.806 mV LSB, and the divider tops the reservoir up between samples with τ = 50 kΩ × 100 nF = 5 ms.`,
+          },
+        ],
+        takeaway: `Compare the settling time (about 9 τ for 12 bits) with the acquisition window before trusting a high-impedance reading. If it does not fit, a reservoir capacitor at the pin fixes the sampling error and slows the response, so leave several reservoir time constants between a change and the reading you act on.`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'With the 100 nF reservoir from the example above (50 kΩ source, τ = 5 ms), the battery voltage steps. Roughly how long until the pin is within 1 % of the new value?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'About 5 ms',
+                why: `One time constant gets the pin only about 63 % of the way to the new value.`,
+              },
+              {
+                t: 'About 23 ms',
+                ok: true,
+                why: `Reaching within 1 % needs ln(100) ≈ 4.6 time constants, and 4.6 × 5 ms ≈ 23 ms.`,
+              },
+              {
+                t: 'About 10 ms',
+                why: `This uses one 100 kΩ resistor instead of the 50 kΩ the pin sees, and it still counts only one time constant.`,
+              },
+              {
+                t: 'About 4.5 µs',
+                why: `That was the settling time of the small sampling capacitor alone. The 100 nF reservoir is ten thousand times larger and sets the response now.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## On real hardware: why ESP32 ADC readings disappoint
 
@@ -970,6 +1362,13 @@ export default [
         about 40 mV at 4.2 V. A one-point calibration against a multimeter removes most of it.`,
 
       {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: putting a battery on an ADC pin',
+        md: `A divider protects the pin only while both resistors are in place. If the lower resistor is missing, not yet wired, or switched off, the pin sees the full cell voltage, which is above the input maximum of a 3.3 V part. So wire and check the divider before it touches the pin: build it, connect the battery, and confirm with a meter that the tap reads about half the cell voltage at a full charge. If you switch the divider to save current, check that no state of the switch can leave the pin connected to the cell through the upper resistor alone. And remember that a battery stays connected while the microcontroller may be unpowered, so the divider's resistance is also what limits current into an unpowered pin.`,
+      },
+
+      {
         t: 'widget',
         name: 'voltage-divider',
         props: { challenge: 'adc-battery' },
@@ -995,6 +1394,35 @@ export default [
       },
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A battery reading varies by only 1 mV between samples, but it is a steady 80 mV below what a multimeter shows. Which change targets the cause?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Average 64 samples instead of 16',
+                why: `The samples already agree to within 1 mV, so there is little noise left to average away. Averaging leaves a steady offset exactly where it was.`,
+              },
+              {
+                t: 'Switch to a 16-bit converter',
+                why: `More bits give finer steps on the same wrong value. The error is many LSBs wide and comes from somewhere other than quantisation.`,
+              },
+              {
+                t: 'Check the source impedance and calibration',
+                ok: true,
+                why: `A stable but wrong reading points to a systematic cause, such as an input that does not settle or a reference value that is off. Those are what you check.`,
+              },
+              {
+                t: 'Sample faster to catch the true value',
+                why: `A faster rate shortens the time each sample has to settle, which can make an under-charged sampling capacitor worse.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: how many bits do you need?',
@@ -1015,6 +1443,31 @@ export default [
       Not every microcontroller has a DAC. The original ESP32 has two 8-bit DAC channels, and several later ESP32-family
       chips have none, so check the peripheral list for your chip. Where there's no DAC, or 8 bits is too coarse, the
       usual substitutes are PWM followed by a low-pass filter (next lesson) or an external DAC on I2C or SPI.`,
+
+      {
+        t: 'worked',
+        title: 'Setting a bias voltage with an 8-bit DAC',
+        problem: `You need about 1.2 V as a bias voltage for a high-impedance input, from an 8-bit DAC with a 3.3 V reference. Which code do you write, what voltage do you actually get, and how close could you get at all?`,
+        steps: [
+          {
+            ask: 'What is one LSB of this DAC?',
+            md: `LSB = 3.3 V / 2^8 = 3.3 / 256 = **12.9 mV**.`,
+          },
+          {
+            ask: 'Which code is nearest to 1.2 V?',
+            md: `code = 1.2 / 3.3 × 256 = 93.09, so the nearest whole code is **93**.`,
+          },
+          {
+            ask: 'What voltage does code 93 produce?',
+            md: `Vout = 93 / 256 × 3.3 = **1.199 V**. Code 94 would give 1.212 V, so with 8 bits you can only land within half a step (about 6.4 mV) of any target.`,
+          },
+          {
+            ask: 'What do you check before relying on it?',
+            md: `The figure assumes the reference is exactly 3.3 V and the output is unloaded. Measure the output with a meter on the actual input it feeds; if that input draws current, add a buffer as described above.`,
+          },
+        ],
+        takeaway: `Code = target / Vref × 2^N, rounded to the nearest whole number, and the result is only as good as the reference and the load. The same arithmetic, run backwards, is the ADC conversion from earlier in the lesson.`,
+      },
 
       `## A harder case: interference above the Nyquist frequency`,
 
@@ -1213,6 +1666,35 @@ export default [
       | Heater | Thermal mass | A few Hz is enough |
       | Analog voltage | An RC low-pass filter you add | Far above the filter cutoff |`,
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A 12 V heater is driven with PWM at 2 Hz and 40 % duty. What is the average voltage, and how long is the heater on in each cycle?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '4.8 V, on for 0.2 s',
+                ok: true,
+                why: `The average is 0.4 × 12 V = 4.8 V. The period is 1 / 2 Hz = 0.5 s, and 40 % of that is 0.2 s.`,
+              },
+              {
+                t: '4.8 V, on for 0.4 s',
+                why: `The duty is a fraction of the period, and at 2 Hz the period is half a second, not one second.`,
+              },
+              {
+                t: '7.2 V, on for 0.2 s',
+                why: `7.2 V is the average for the time the output is off. The average uses the fraction of time spent high.`,
+              },
+              {
+                t: '4.8 V, on for 0.8 s',
+                why: `The on-time can never be longer than the period, and one period at 2 Hz lasts 0.5 s.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## On real hardware: a counter and a comparator
 
       So how does the chip produce this waveform? A PWM peripheral is a timer. It has two parts:
@@ -1234,6 +1716,67 @@ export default [
 
       The ESP32 LEDC peripheral works this way. You choose a frequency and a duty resolution in bits, and the driver
       reports an error if the clock can't provide the combination.`,
+
+      {
+        t: 'figure',
+        caption:
+          'Illustrative timing of a PWM timer: the counter ramps from 0 to its maximum once per period (which sets the frequency), and the output is high while the counter is below the compare value (which sets the duty, about 40 % here).',
+        svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Counter sawtooth, compare level and the resulting PWM output"><path d="M110 140H620" stroke="var(--line)" fill="none"/><path d="M110 140L280 40V140L450 40V140L620 40V140" stroke="var(--sig1)" stroke-width="2" fill="none"/><path d="M110 100H620" stroke="var(--sig2)" stroke-width="2" stroke-dasharray="6 5" fill="none"/><path d="M110 210V170H178V210H280V170H348V210H450V170H518V210H620" stroke="currentColor" stroke-width="2.5" fill="none"/><path d="M178 100V210M348 100V210M518 100V210" stroke="var(--line)" stroke-dasharray="3 4" fill="none"/><text x="100" y="66" fill="var(--sig1)" text-anchor="end">counter</text><text x="100" y="105" fill="var(--sig2)" text-anchor="end">compare</text><text x="100" y="195" fill="currentColor" text-anchor="end">output</text><text x="626" y="45" fill="var(--muted)">max</text><text x="626" y="145" fill="var(--muted)">0</text><text x="195" y="26" fill="var(--muted)" text-anchor="middle">one period</text><text x="110" y="240" fill="var(--muted)">high while counter is below compare</text></svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A timer counts 0 to 1999 in each period, and the output is high while the counter is below the compare value. Which compare value gives 25 % duty?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '1500',
+                why: `With 1500 the counter is below the threshold for three quarters of the period, so the output is high for 75 %.`,
+              },
+              {
+                t: '500',
+                ok: true,
+                why: `The period has 2000 counts, and the output is high for the counts 0 to 499, which is 500 / 2000 = 25 %.`,
+              },
+              {
+                t: '250',
+                why: `This takes a quarter of a 1000-count period. The duty is the compare value as a fraction of the counts in this period.`,
+              },
+              {
+                t: '25',
+                why: `The compare register holds a count, not a percentage, so it has to be scaled by the counts in a period.`,
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Frequency and resolution for a quiet motor drive',
+        problem: `You want to drive a small DC motor at 20 kHz, so the switching is above the audible band, from an 80 MHz timer clock. The driver lets you choose the duty resolution in whole bits. Which resolution can you have, and which compare value gives 60 % duty?`,
+        steps: [
+          {
+            ask: 'How many counts fit in one period?',
+            md: `steps = 80 000 000 / 20 000 = **4000** counts per period.`,
+          },
+          {
+            ask: 'How many whole bits does that allow?',
+            md: `log2(4000) ≈ 11.97. 12 bits would need 4096 counts, which is more than 4000, so the most you can ask for is **11 bits** (2048 steps).`,
+          },
+          {
+            ask: 'Which compare value gives 60 % duty at 11 bits?',
+            md: `0.60 × 2048 = 1228.8, so write **1229**. The actual duty is 1229 / 2048 ≈ 60.01 %, and each step changes the duty by 1 / 2048 ≈ 0.05 %.`,
+          },
+          {
+            ask: 'Is 0.05 % per step fine enough for a motor?',
+            md: `Yes. A motor's speed responds to the average, and its inertia hides steps far coarser than this. Fine steps matter more for LED fades at low brightness and for servos.`,
+          },
+        ],
+        takeaway: `Divide the timer clock by the PWM frequency, then round the bits down, never up: asking for more bits than the period holds is the combination the driver rejects. Then compare = duty × 2^bits, rounded.`,
+      },
 
       {
         t: 'widget',
@@ -1353,9 +1896,70 @@ export default [
 
       {
         t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: the first power-up of a PWM-driven load',
+        md: `Start with the load's supply current-limited (a bench supply, set just above the expected running current) so that a stall or a wiring mistake makes the supply limit instead of something burning. Set the duty to 0 before the timer output is connected to the pin, so the first thing the load sees is "off", and keep the external gate pull-down for the time before that. Raise the duty in small steps while you watch the current. For a servo, start at the centre pulse, never at a nominal end value: the end stops differ between servos, and one driven into its stop stalls and draws its full stall current.`,
+      },
+
+      {
+        t: 'worked',
+        title: "Finding a servo's end stops without stalling it",
+        problem: `You use the 50 Hz, 14-bit timer from the exercise above (16 384 counts per 20 ms) to find where an unknown servo's travel really ends. You plan to move it in steps of about 50 µs, starting from the centre, with its supply current-limited and a meter on the current.`,
+        steps: [
+          {
+            ask: 'How long is one count?',
+            md: `20 ms / 16 384 = **1.22 µs** per count.`,
+          },
+          {
+            ask: 'How many counts make a 50 µs step?',
+            md: `50 µs / 1.22 µs ≈ 40.96, so use **41** counts per step.`,
+          },
+          {
+            ask: 'Where do you start, and what do the first few steps look like?',
+            md: `At the centre: 1.5 ms is compare value **1229**. Five steps up gives 1229 + 5 × 41 = **1434**, which is 1434 × 1.22 µs ≈ 1.75 ms. You stay well inside the nominal 1.0 ms to 2.0 ms range at first, and only then keep stepping.`,
+          },
+          {
+            ask: 'How do you recognise the stop, and what do you record?',
+            md: `At the stop the horn stops moving while the current climbs and stays high instead of falling back after the move. Step back one step at once, and record that compare value, less one more step for margin, as the limit in firmware. Repeat downwards from 1229 for the other end.`,
+          },
+        ],
+        takeaway: `Convert the step you want into counts, move outward from a safe position, and use the current as the sign that you have reached a limit. The recorded limits then live in firmware as clamps, so no later command can drive the servo into its stop.`,
+      },
+
+      {
+        t: 'callout',
         kind: 'decision',
         title: 'Design choice: picking a PWM frequency',
         md: `If the frequency is too low, you get visible flicker, audible whine from motors and inductors (the audible band runs to about 20 kHz), and large ripple after a filter. If it's too high, you get fewer resolution bits from the timer, more energy lost in each switching transition, and the gate-drive current from the GPIO becomes significant. Typical choices are 1 to 5 kHz for LEDs with 10 to 13 bits, about 20 kHz for motors, 50 Hz with the highest resolution available for servos, and as high as the timer allows for PWM-as-DAC.`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A fan motor driven with PWM at 2 kHz whines audibly. Which change removes the whine, and what does it cost?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Lower to 200 Hz; the motor runs rougher',
+                why: `200 Hz is still well inside the audible band, so the motor and its wiring still sing, only at a lower pitch.`,
+              },
+              {
+                t: 'Raise the duty to 100 %; you lose speed control',
+                why: `This does stop the switching, but it gives up the very thing PWM was there to provide.`,
+              },
+              {
+                t: 'Go to about 20 kHz; fewer resolution bits',
+                ok: true,
+                why: `Above about 20 kHz the switching is inaudible. With the same timer clock, a period ten times shorter holds a tenth of the counts.`,
+              },
+              {
+                t: 'Add an RC filter on the pin; it gets slower',
+                why: `An RC filter on a logic pin cannot carry motor current, and the motor needs the switching for the transistor to stay efficient.`,
+              },
+            ],
+          },
+        ],
       },
 
       `## Modulation in general
@@ -1583,6 +2187,35 @@ export default [
           'The symbols used in this course. Styles vary a little between drawing standards, but these are recognisable everywhere.',
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A wire labelled SDA leaves the microcontroller, and another wire labelled SDA reaches a sensor, with no line between them. A resistor marked 4k7 runs from the sensor\'s SDA wire to a 3V3 symbol. What do you build?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Both SDA pins joined, 4.7 kΩ to 3.3 V',
+                ok: true,
+                why: `Wires with the same net label are one net, so the two pins are joined. 4k7 reads as 4.7 kΩ, and the 3V3 symbol is the 3.3 V supply net.`,
+              },
+              {
+                t: 'Both SDA pins joined, 47 kΩ to 3.3 V',
+                why: `The letter in 4k7 stands where the decimal point goes, so the value is four point seven kilohms.`,
+              },
+              {
+                t: 'Only the sensor pin gets the 4.7 kΩ',
+                why: `The two SDA wires look separate on the page, but a shared net label joins them as surely as a drawn line would.`,
+              },
+              {
+                t: 'Two separate SDA nets, one resistor each',
+                why: `A net label connects every wire that carries the same name. There is one SDA net, and the schematic shows one resistor on it.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## How to read a schematic
 
       With the conventions in hand, here's an order of work that suits almost any schematic:
@@ -1595,6 +2228,31 @@ export default [
       5. **Ask what each part is for.** A resistor from a signal to 3V3 is a pull-up. A 100 nF capacitor from a supply pin
          to ground is decoupling. A resistor in series with an LED limits current. If you can't say why a part is there,
          you don't yet understand the circuit.`,
+
+      {
+        t: 'worked',
+        title: 'Reading a small reset circuit',
+        problem: `A board's schematic shows these connections. A 3V3 symbol goes to R2 (10k), whose other end is a net labelled EN. EN also goes to C1 (100n), whose other end is a ground symbol. A push-button SW1 goes from EN to another ground symbol, and EN goes to the microcontroller's enable pin. Apply the five-step order to it.`,
+        steps: [
+          {
+            ask: 'Steps 1 and 2: where are power and ground?',
+            md: `Power arrives at R2 through the 3V3 symbol, so R2 connects 3.3 V to EN. The two ground symbols are the same net, which C1 and SW1 both reach.`,
+          },
+          {
+            ask: 'Step 3: which familiar blocks can you see?',
+            md: `R2 from EN to 3.3 V is a **pull-up** on EN. R2 together with C1 from EN to ground is an **RC**. SW1 from EN to ground is a button that overrides the pull-up, as in the pull-up lesson.`,
+          },
+          {
+            ask: 'Step 4: trace EN. How many terminals are on that net?',
+            md: `Four: R2's lower end, C1's upper end, one side of SW1, and the enable pin. On a breadboard all four must share one strip, or strips joined by jumpers.`,
+          },
+          {
+            ask: 'Step 5: what is the RC for, and how long is it?',
+            md: `At power-on C1 starts at 0 V and charges through R2, so EN rises slowly and the chip stays disabled until the supply has settled. The time constant is 10 kΩ × 100 nF = **1 ms**. Pressing SW1 discharges C1 and holds EN low, which resets the chip.`,
+          },
+        ],
+        takeaway: `Naming each block (pull-up, RC, button) turns a set of symbols into an explanation. When a part's purpose is a delay, compute its time constant; when it is on a reset or enable pin, keep the values from the chip's datasheet or reference design.`,
+      },
 
       `## What's connected inside a breadboard
 
@@ -1631,6 +2289,35 @@ export default [
         md: `**Tactile push-buttons.** The common four-legged button has its legs joined in pairs internally, and each pair is one side of the switch. Placed one way round on a breadboard, it works. Rotated a quarter turn, the two strips you're using are permanently joined and it reads as always pressed. If you use legs that are diagonally opposite, the orientation no longer matters.`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You check a new full-length breadboard with a meter on the continuity range. Which result tells you its power rails are split?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'A beep along each half, silence across the middle',
+                ok: true,
+                why: `Each half of the rail is one conductor, so it beeps, and the break in the middle shows up as an open circuit between the halves.`,
+              },
+              {
+                t: 'Silence between the two rails on one side',
+                why: `The two rails on one side are always separate from each other. That result is expected on every board and says nothing about a break along a rail.`,
+              },
+              {
+                t: 'Silence across the centre gap of a column',
+                why: `The centre gap is meant to isolate the two halves of every column. That test checks the terminal strips, not the rails.`,
+              },
+              {
+                t: 'A beep between holes a and e of one column',
+                why: `The five holes of a column are one strip, so this beep is normal and is unrelated to the power rails.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## From schematic to breadboard: a method
 
       Now we can put the two halves together. Work in this order:
@@ -1660,6 +2347,13 @@ export default [
       columns 14 and 15. No part has both leads in the same column.`,
 
       {
+        t: 'figure',
+        caption:
+          'The LED example above, net by net: each coloured net on the schematic becomes one breadboard column (or a column joined to a rail by a jumper). Column numbers are the ones in the table; the drawing is not to scale.',
+        svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="LED circuit schematic and its breadboard layout"><g fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M70 100H100" stroke="var(--sig1)"/><path d="M100 100l5 -8l10 16l10 -16l10 16l10 -16l10 16l5 -8" stroke="currentColor"/><path d="M160 100H210" stroke="var(--sig2)"/><path d="M210 90V110L228 100Z M228 90V110" stroke="currentColor"/><path d="M228 100H270V130" stroke="var(--sig3)"/><path d="M258 130H282M262 136H278M266 142H274" stroke="var(--sig3)"/><rect x="412" y="60" width="16" height="100" rx="3" stroke="var(--sig1)"/><rect x="512" y="60" width="16" height="100" rx="3" stroke="var(--sig2)"/><rect x="552" y="60" width="16" height="100" rx="3" stroke="var(--sig3)"/><path d="M384 75H420" stroke="var(--sig1)"/><path d="M420 95H440l5 -8l10 16l10 -16l10 16l10 -16l10 16l5 -8H520" stroke="currentColor"/><path d="M520 130H530M530 122V138L546 130Z M546 122V138M546 130H560" stroke="currentColor"/><path d="M560 150V225" stroke="var(--sig3)"/><path d="M400 225H660" stroke="var(--sig3)" stroke-width="4"/></g><text x="20" y="28" fill="currentColor" font-weight="600">Schematic</text><text x="380" y="28" fill="currentColor" font-weight="600">Breadboard</text><text x="20" y="105" fill="var(--sig1)">GPIO</text><text x="130" y="80" fill="currentColor" text-anchor="middle">R1 330 Ω</text><text x="185" y="125" fill="var(--sig2)" text-anchor="middle">N1</text><text x="219" y="80" fill="currentColor" text-anchor="middle">LED</text><text x="292" y="140" fill="var(--sig3)">GND</text><text x="380" y="80" fill="var(--sig1)" text-anchor="end">MCU pin</text><text x="420" y="52" fill="currentColor" text-anchor="middle">10</text><text x="520" y="52" fill="currentColor" text-anchor="middle">14</text><text x="560" y="52" fill="currentColor" text-anchor="middle">15</text><text x="470" y="80" fill="currentColor" text-anchor="middle">R1</text><text x="576" y="135" fill="currentColor">LED</text><text x="660" y="215" fill="var(--sig3)" text-anchor="end">blue rail (GND)</text></svg>`,
+      },
+
+      {
         t: 'predict',
         q: `On a breadboard, a resistor is inserted with both of its leads in the same five-hole column, in holes a and c. An LED is in series with it, correctly placed. What happens when power is applied?`,
         reveal: `Both resistor leads sit on the same strip, so the strip shorts the resistor out. Current takes the metal clip and bypasses the resistor. The LED is effectively connected with no current limit and will be overdriven. The board looks right at a glance, because all the parts are present. To catch this before you apply power, check each part against the rule "two leads, two different strips". Afterwards, measure the voltage across the resistor: 0 V across a resistor that should be carrying current means it's bypassed or no current is flowing.`,
@@ -1686,6 +2380,38 @@ export default [
         md: `**Assuming the rail is powered along its whole length.** The symptom is that a circuit works at one end of the board and an identical one at the other end is dead. The cause is that the rail is split in the middle. Measure the rail voltage *at the part that isn't working*, not at the point where the supply enters.`,
       },
 
+      {
+        t: 'worked',
+        title: 'From schematic to breadboard: a button with a pull-up',
+        problem: `Build this schematic: a 3V3 symbol to R1 (10k); R1's other end to a net labelled BTN; BTN to a microcontroller input pin and to one side of a four-legged push-button SW1; SW1's other side to a ground symbol. The microcontroller board supplies 3.3 V and GND. Plan it, check it unpowered, then check it powered.`,
+        steps: [
+          {
+            ask: 'How many nets are there, and what is on each?',
+            md: `Three. **3V3**: R1 end A and the board's 3.3 V pin. **BTN**: R1 end B, one side of SW1, the input pin. **GND**: the other side of SW1 and the board's GND pin.`,
+          },
+          {
+            ask: 'Where does each net go on the board?',
+            md: `3V3 and GND on the red and blue rails. R1 from the red rail into one column, say column 20. A jumper from column 20 to the input pin. SW1 across the centre gap, using two diagonally opposite legs, one in column 20 and one in another column, which a jumper takes to the blue rail.`,
+          },
+          {
+            ask: 'What do you check before applying power?',
+            md: `With the board unplugged and the jumper to the input pin not yet fitted (so the microcontroller's own circuitry does not confuse the meter), continuity between the red and blue rails must be silent (no short). Column 20 to the blue rail must be silent with SW1 released and beep with SW1 pressed. If it beeps with the button released, the button is a quarter turn out.`,
+          },
+          {
+            ask: 'What do you measure once it is powered?',
+            md: `Fit the jumper to the input pin, then power the board. Column 20 to ground should read about **3.3 V** released and about **0 V** pressed. Pressed, 3.3 V / 10 kΩ = **0.33 mA** flows through R1, a harmless current.`,
+          },
+        ],
+        takeaway: `List the nets, place one net per strip, check for shorts unpowered, then measure each net powered against what the schematic says it should be. Each check is cheap, and each one catches a fault before it can damage anything.`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: changing a breadboard circuit',
+        md: `Unplug the supply (or the USB cable) before you move a part or a jumper. A jumper end that brushes the 5 V rail onto a 3.3 V pin on its way to another hole can do damage in an instant, and a wire dropped across the rails shorts the supply. After every change, repeat the unpowered checks: rail-to-rail continuity must be silent, and every part's two leads must sit in two different strips. For the first power-up of a new circuit, use a current-limited bench supply if you have one, set a little above the current you expect.`,
+      },
+
       `## Where a breadboard stops being trustworthy
 
       A breadboard is for low-speed, low-current prototypes. You should know where its limits are, because past them the
@@ -1699,6 +2425,35 @@ export default [
         the board is touched. This is the most common breadboard fault of all.
       - **No decoupling by default.** You still need the 100 nF at each IC, placed across its supply pins with short
         leads.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An SPI display works at 1 MHz on the breadboard but shows corrupted pixels at 20 MHz. The same wiring carries only a few milliamps. Which limit is the likely cause?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Contact resistance in the spring clips',
+                why: `At a few milliamps, a fraction of an ohm drops well under a millivolt. Contact resistance matters at currents near an amp.`,
+              },
+              {
+                t: 'Strip capacitance and jumper inductance',
+                ok: true,
+                why: `These distort edges once signals reach several megahertz, and the failure depends on clock speed, which is the pattern described.`,
+              },
+              {
+                t: 'Missing 100 nF decoupling on the display',
+                why: `Missing decoupling is worth fixing, but it does not explain a fault that appears only when the clock is raised with everything else unchanged.`,
+              },
+              {
+                t: 'A split power rail on a long board',
+                why: `A split rail leaves a part with no supply at all, at any clock speed. This display works at 1 MHz, so it is powered.`,
+              },
+            ],
+          },
+        ],
+      },
 
       {
         t: 'callout',

@@ -115,6 +115,31 @@ Which USB-UART chip does your board have, which pin drives its LED, and which bu
       caption: `Click through the blocks of an ESP32. Look for the program flash: it sits outside the chip, behind a cache.`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You have a new ESP32 dev board and want to blink its on-board LED. Where do you find out which GPIO drives that LED?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'In the board schematic or user guide',
+              ok: true,
+              why: `The LED is placed by whoever designed the board, so only that board's own documents say which pin it hangs on.`,
+            },
+            {
+              t: 'In the pin table of the ESP32 chip datasheet',
+              why: `The chip datasheet describes the silicon. It can't know what a particular vendor later soldered to each pin.`,
+            },
+            {
+              t: 'In the datasheet of the WROOM module on the board',
+              why: `The module datasheet covers what sits under the shield (flash, crystal, antenna). Parts on the larger PCB around it are outside its scope.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## How the family members differ
 
 Espressif reuses the name ESP32 for chips with different CPUs. These are the differences that matter when you choose one:
@@ -141,6 +166,37 @@ Here's what the table means in practice:
       caption: `Compare the ESP32 with the two eCTF microcontrollers you'll use later in the course.`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You flash and monitor an ESP32-S3 board through its built-in USB Serial/JTAG port. Your new firmware configures GPIO19 and GPIO20 as LED outputs. What do you expect once it runs?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'The USB console and USB flashing stop working',
+              ok: true,
+              why: `GPIO20/19 are the S3's fixed USB D+/D- pins. Using them as GPIO disconnects the USB Serial/JTAG block, so the port you were working through disappears.`,
+            },
+            {
+              t: 'Both work, because the pins are shared through the GPIO matrix',
+              why: `The USB Serial/JTAG pins are fixed, and a pad can do only one job at a time. Taking it for an LED takes it away from USB.`,
+            },
+            {
+              t: 'The build fails, because those pins are reserved',
+              why: `The compiler doesn't know how your board uses its pins. A pin conflict like this only shows up on the hardware, at run time.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Know your way back in before you take over the USB pins.** If firmware repurposes the USB Serial/JTAG pins, the port you flash through goes away as soon as it runs. Before you flash such code, check in the board's user guide how to force download mode by hand with the BOOT and EN buttons, and try it once while the board still works. Then a mistake costs you a manual reflash, not a board you can't reach.`,
+    },
+
     `## Which pins are restricted on the original ESP32
 
 These rules are for the ESP32 (for example in an ESP32-WROOM-32E module). Other family members have different lists.
@@ -160,6 +216,58 @@ The first row needs explaining. A **strapping pin** is a pin the chip reads once
 Two of them matter most. GPIO0 held low at reset puts the chip in download mode, where it waits for a flashing tool instead of running your program. GPIO12 (MTDI) selects the flash supply voltage: on a module with 3.3 V flash, pulling it high at reset selects 1.8 V, the flash can't be read, and boot fails. The full strapping table is in the datasheet's "Strapping pins" section.
 
 Now we can explain both faults in the example at the start of this lesson. The 10 kΩ pull-up on GPIO12 held it high at reset, so the chip chose the wrong flash voltage and never booted. And GPIO35 has no internal pull-up to enable, so the sensor input floated.`,
+
+    {
+      t: 'figure',
+      caption: `Why the GPIO12 fault can't be fixed in code: the strapping level is read as the chip leaves reset, long before app_main can touch the pin. The time axis is illustrative, not to scale.`,
+      svg: `<svg viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <rect x="250" y="30" width="50" height="115" fill="var(--warn)" opacity="0.25"/>
+  <text x="275" y="22" text-anchor="middle" fill="currentColor">straps sampled</text>
+  <text x="10" y="64" fill="currentColor">EN</text>
+  <path d="M120 75 H250 V45 H660" fill="none" stroke="currentColor" stroke-width="2"/>
+  <text x="10" y="130" fill="currentColor">GPIO12</text>
+  <path d="M120 125 H660" fill="none" stroke="var(--sig2)" stroke-width="2"/>
+  <text x="500" y="113" text-anchor="middle" fill="var(--muted)">held high by the 10 kΩ pull-up</text>
+  <line x1="420" y1="30" x2="420" y2="170" stroke="var(--muted)" stroke-dasharray="5 4"/>
+  <text x="185" y="192" text-anchor="middle" fill="currentColor">in reset</text>
+  <text x="335" y="192" text-anchor="middle" fill="currentColor">ROM, bootloader</text>
+  <text x="540" y="192" text-anchor="middle" fill="currentColor">app_main runs</text>
+  <text x="340" y="235" text-anchor="middle" fill="var(--muted)">Code in app_main can change the pin, but the boot choice is already made.</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A classic ESP32 board with 3.3 V flash boots fine on its own but not with an add-on board plugged in. The add-on drives GPIO12 high from the moment power is applied. Which change fixes it and keeps the add-on?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Move that add-on signal to a non-strapping GPIO',
+              ok: true,
+              why: `The problem is the level on GPIO12 at reset. Moving the signal to a pin that isn't sampled at reset removes it, and the add-on keeps working on the new pin.`,
+            },
+            {
+              t: 'Enable the internal pull-down on GPIO12 in app_main',
+              why: `app_main runs after the strapping pins have been read, and with the wrong flash voltage the application never starts anyway. Code can't reach back to the moment of reset.`,
+            },
+            {
+              t: 'Add a delay at the start of app_main before using GPIO12',
+              why: `A delay in the application changes nothing about the level the ROM saw at reset, and the application isn't reached when the flash can't be read.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Check each new connection against the restriction table before you power it.** A wrong level on a strapping pin usually only stops the board from booting. If a board stops booting right after you add a circuit, disconnect the new parts and try again before you suspect the chip.
+
+Voltage is a different kind of risk. The ESP32 datasheet makes no 5 V tolerance statement and limits an input to VDD + 0.3 V, which is 3.6 V on a 3.3 V supply. So before you connect a signal from another board, measure its high level with a multimeter, and divide it down or level-shift it if it is above that limit.`,
+    },
 
     {
       t: 'callout',
@@ -192,6 +300,31 @@ One thing in this table is easy to miss: code in IROM is not in RAM. The CPU fet
       name: 'memory-map',
       props: { platform: 'esp32' },
       caption: `Explore the ESP32 address space, then try the "where does this address live?" questions.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Placing three crash-dump addresses on the memory map',
+      problem: `A classic ESP32 crashes. The dump gives three addresses: the program counter \`PC = 0x40081F20\`, the stack pointer \`SP = 0x3FFB4E10\`, and the address the code was trying to write to, \`0x3F4012A8\`. Use the memory map table to place each one, and say what the three together suggest.`,
+      steps: [
+        {
+          ask: 'Which region holds the PC, 0x40081F20?',
+          md: `IRAM runs from \`0x40080000\` to \`0x400AA000\`, and \`0x40081F20\` is between them. So the CPU was executing code that had been copied into RAM, the kind used for interrupt handlers and flash drivers. It isn't ordinary application code (that would start with \`0x400D\` or higher).`,
+        },
+        {
+          ask: 'Is the stack pointer, 0x3FFB4E10, somewhere a stack can be?',
+          md: `DRAM runs from \`0x3FFAE000\` to \`0x40000000\`, and \`0x3FFB4E10\` is inside it. Task stacks live in DRAM, so the stack pointer looks healthy. A stack pointer outside DRAM would point to a corrupted stack instead.`,
+        },
+        {
+          ask: 'Which region does the write address, 0x3F4012A8, fall in?',
+          md: `DROM runs from \`0x3F400000\` to \`0x3F800000\`, so \`0x3F4012A8\` is read-only data in flash, seen through the cache. A write there can't succeed.`,
+        },
+        {
+          ask: 'What do the three answers tell you together?',
+          md: `Code running from IRAM, with a sane stack, tried to write into constant data that lives in flash. That points you at a pointer to read-only data (for example a string constant) being used as if it were a writable buffer.`,
+        },
+      ],
+      takeaway: `Each address narrows the search by naming a region: IRAM code, a DRAM stack, a DROM write. Learn the leading hex digits of each range (\`0x3F4\`, \`0x3FF\`, \`0x4008\`, \`0x400D\`) and you can place most crash addresses without looking them up.`,
     },
 
     {
@@ -509,6 +642,31 @@ Which port do you pass with \`-p\`? On Linux it's typically \`/dev/ttyUSB0\` for
 Several of those commands mention \`sdkconfig\`. That file is the complete configuration of one build: the target chip, flash size, log level, FreeRTOS tick rate, which drivers are enabled, and hundreds of other options. Your C code sees it as \`CONFIG_...\` macros in a generated \`sdkconfig.h\`.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'You plug in an unfamiliar dev board, and the only new device that appears on your Linux PC is `/dev/ttyACM0`. What does that suggest about the board?',
+          kind: 'arch',
+          choices: [
+            {
+              t: "It uses the chip's built-in USB Serial/JTAG",
+              ok: true,
+              why: `On Linux the built-in USB Serial/JTAG typically shows up as \`/dev/ttyACM0\`, while an external USB-UART chip typically shows up as \`/dev/ttyUSB0\`.`,
+            },
+            {
+              t: 'It has an external USB-UART chip next to the module',
+              why: `The usual name for an external USB-UART chip on Linux is a different one. The device name reflects which USB interface the PC is talking to.`,
+            },
+            {
+              t: 'It is waiting in download mode for a flashing tool',
+              why: `Boot mode is decided by a pin level at reset. It doesn't decide which kind of serial device the PC creates for the board.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'decision',
       md: `**Keep \`sdkconfig.defaults\` in version control, not only \`sdkconfig\`.** \`sdkconfig\` is hundreds of lines, most of them defaults, and \`set-target\` regenerates it. \`sdkconfig.defaults\` holds only the handful of options you deliberately changed. That lets a reviewer see your decisions, and it lets the project be rebuilt for another chip. You don't have to write it by hand: \`idf.py save-defconfig\` does it for you.`,
@@ -553,6 +711,36 @@ factory,  app,  factory, 0x10000, 1M`,
     },
 
     {
+      t: 'figure',
+      caption: `The flash of a classic ESP32 after idf.py flash with the default partition table, drawn for a 4 MB chip. Widths are not to scale.`,
+      svg: `<svg viewBox="0 0 700 220" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="80" y="45" text-anchor="middle" fill="var(--muted)">fixed by ROM</text>
+  <text x="400" y="45" text-anchor="middle" fill="var(--muted)">default offsets, can be changed</text>
+  <rect x="20" y="60" width="120" height="60" fill="var(--copper)" fill-opacity="0.3" stroke="currentColor"/>
+  <text x="80" y="95" text-anchor="middle" fill="currentColor">bootloader</text>
+  <rect x="140" y="60" width="100" height="60" fill="var(--sig3)" fill-opacity="0.3" stroke="currentColor"/>
+  <text x="190" y="86" text-anchor="middle" fill="currentColor">partition</text>
+  <text x="190" y="104" text-anchor="middle" fill="currentColor">table</text>
+  <rect x="240" y="60" width="80" height="60" fill="var(--surface)" stroke="currentColor"/>
+  <text x="280" y="95" text-anchor="middle" fill="currentColor">nvs</text>
+  <rect x="320" y="60" width="90" height="60" fill="var(--surface)" stroke="currentColor"/>
+  <text x="365" y="95" text-anchor="middle" fill="currentColor">phy_init</text>
+  <rect x="410" y="60" width="150" height="60" fill="var(--ok)" fill-opacity="0.3" stroke="currentColor"/>
+  <text x="485" y="95" text-anchor="middle" fill="currentColor">factory app (1M)</text>
+  <rect x="560" y="60" width="120" height="60" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+  <text x="620" y="95" text-anchor="middle" fill="var(--muted)">unused</text>
+  <text x="20" y="142" text-anchor="start" fill="currentColor">0x1000</text>
+  <text x="140" y="142" text-anchor="middle" fill="currentColor">0x8000</text>
+  <text x="240" y="142" text-anchor="middle" fill="currentColor">0x9000</text>
+  <text x="320" y="142" text-anchor="middle" fill="currentColor">0xF000</text>
+  <text x="410" y="142" text-anchor="middle" fill="currentColor">0x10000</text>
+  <text x="560" y="142" text-anchor="middle" fill="currentColor">0x110000</text>
+  <text x="680" y="142" text-anchor="end" fill="currentColor">0x400000</text>
+  <text x="350" y="190" text-anchor="middle" fill="var(--muted)">On the S3, C3 and C6 the bootloader starts at 0x0 instead.</text>
+</svg>`,
+    },
+
+    {
       t: 'widget',
       name: 'boot-sequence',
       props: { platform: 'esp32' },
@@ -566,6 +754,30 @@ At reset the mask ROM reads the strapping pins. In normal boot it loads the seco
 That sequence explains the ESP32-S3 example at the start of this lesson. A project still configured for the ESP32 produces Xtensa code for the ESP32 and writes its bootloader at \`0x1000\`. An S3's ROM looks for a bootloader at \`0x0\`, so it's looking in the wrong place for the wrong code.
 
 Recent esptool versions refuse to flash when the image's chip ID doesn't match the connected chip. If that check is bypassed, or the images are written by hand, the ROM finds nothing valid and prints an error in a loop. The fix is \`idf.py set-target esp32s3\`, then a rebuild.`,
+
+    {
+      t: 'worked',
+      title: 'Retargeting a project without losing its configuration',
+      problem: `A project was built for a classic ESP32, and someone changed the log level and the flash size in menuconfig. Neither change was saved to \`sdkconfig.defaults\`. You now need to build and flash it for an ESP32-S3 board on \`/dev/ttyACM0\`, and you want both settings to survive the move.`,
+      steps: [
+        {
+          ask: 'What happens to the two menuconfig changes if you run set-target straight away?',
+          md: `\`set-target\` regenerates \`sdkconfig\` from defaults for the new chip. Options that exist only in \`sdkconfig\` are lost (the old file is kept as \`sdkconfig.old\`, so you could dig them out again, but that's tedious).`,
+        },
+        {
+          ask: 'Which command records the deliberate changes first?',
+          md: `\`idf.py save-defconfig\`. It writes \`sdkconfig.defaults\` with only the options that differ from the defaults, here the log level and the flash size. Review the file before you go on: it should hold the two changes you expect and nothing surprising.`,
+        },
+        {
+          md: `Now run \`idf.py set-target esp32s3\`. It deletes the build directory and regenerates \`sdkconfig\` for the S3, starting from \`sdkconfig.defaults\`, so your two settings come back. Check them in menuconfig before you build.`,
+        },
+        {
+          ask: 'Where will the new bootloader be written, and how can you confirm it before flashing?',
+          md: `On the S3 the bootloader goes at \`0x0\`, not \`0x1000\`. After \`idf.py build\`, read \`build/flash_args\`: the line for \`bootloader.bin\` should give offset \`0x0\`. Then run \`idf.py -p /dev/ttyACM0 flash monitor\` and check that the boot log reaches your application.`,
+        },
+      ],
+      takeaway: `Save the configuration you care about, then change the target, then build, then check the generated flash arguments before you write anything. The same order works for any change that regenerates \`sdkconfig\`.`,
+    },
 
     `## esptool and download mode
 
@@ -583,6 +795,14 @@ You can read the three offsets from the table straight off that command.
 esptool can only talk to the ROM's serial bootloader. So before anything can be written, the chip must be in **download mode**, which means GPIO0 is low while the chip comes out of reset (the strapping pin from the previous lesson).
 
 Dev boards do this for you with two transistors driven by the USB-UART chip's DTR and RTS lines. When that fails, do it by hand: hold BOOT, tap EN (reset), release BOOT. You should see the ROM print a line containing \`waiting for download\`.`,
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Serial flashing is recoverable, so keep it that way.** The first-stage bootloader lives in mask ROM and can't be overwritten. On a development board with no security features enabled, a bad image is therefore never final: put the chip in download mode with BOOT and EN and write a known-good build. Keep that build (its \`build/\` folder or the three \`.bin\` files and \`flash_args\`) somewhere safe before you experiment.
+
+Erasing is a separate decision. Erasing the whole chip also wipes the \`nvs\` partition, which holds stored settings such as Wi-Fi credentials, and \`phy_init\`, which holds radio calibration data. Write only the images you changed unless you mean to start from a blank chip.`,
+    },
 
     {
       t: 'callout',
@@ -663,6 +883,34 @@ There's a simpler habit that removes this whole class of bug: leave the Offset c
       },
     },
 
+    {
+      t: 'worked',
+      title: 'Making room for an app that has outgrown 1M',
+      problem: `\`idf.py build\` fails because the application image is \`0x13A000\` bytes, and the default \`factory\` partition is 1M (\`0x100000\`). The module has 4 MB of flash (\`0x400000\`). You also want a 1 MB (\`0x100000\`) \`storage\` data partition. You decide to give \`factory\` 1.75 MB (\`0x1C0000\`) and keep \`nvs\` and \`phy_init\` exactly where they are.`,
+      steps: [
+        {
+          ask: 'By how much is the image too large for the default partition?',
+          md: `\`0x13A000 − 0x100000 = 0x3A000\`, which is 237,568 bytes. That's the overflow the failing build reports.`,
+        },
+        {
+          ask: 'With factory at 0x10000 and size 0x1C0000, where does it end?',
+          md: `\`0x10000 + 0x1C0000 = 0x1D0000\`. That's the lowest offset where \`storage\` can start.`,
+        },
+        {
+          ask: 'Does storage still fit on the chip?',
+          md: `\`storage\` runs from \`0x1D0000\` to \`0x1D0000 + 0x100000 = 0x2D0000\`. That's below \`0x400000\`, so it fits, with \`0x130000\` (1,245,184 bytes) left over.`,
+        },
+        {
+          ask: 'How much room does the app have to grow?',
+          md: `\`0x1C0000 − 0x13A000 = 0x86000\`, which is 548,864 bytes of headroom before the build fails again.`,
+        },
+        {
+          md: `Write the table with \`nvs\` at \`0x9000\` and \`phy_init\` at \`0xF000\` unchanged, as in the default. Because those two keep their place, a board that already holds settings in \`nvs\` still finds them after you flash the new table.`,
+        },
+      ],
+      takeaway: `Every partition check is the same addition: offset plus size gives the end, and the next partition must start at or after it. Keep existing data partitions where they are when you change a table, so a device in use doesn't lose what it has stored.`,
+    },
+
     `## A harder task: reading a boot log
 
 Flash any example, open the monitor and press EN. Before your own output you should see lines from the two earlier stages we walked through.
@@ -672,6 +920,31 @@ The first lines come from the mask ROM. They include the reset reason and the bo
 For one boot of your own board, identify three things: which line is the last one printed by the ROM, which lines list the partitions, and which line is the first from the application. Then hold BOOT while pressing EN and explain the difference in the \`boot:\` value.
 
 This is worth practising because telling which stage printed the last line is the fastest way to narrow down where a boot failure happened.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'After a flash, the monitor shows the ROM reset line and then the same error over and over. No bootloader version line and no partition list ever appear. Which stage failed?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'The ROM found no valid second-stage bootloader',
+              ok: true,
+              why: `The second-stage bootloader prints its version and the partition table it found. Since neither appears, the boot never got past the ROM loading that bootloader.`,
+            },
+            {
+              t: 'The application crashed early in app_main',
+              why: `An application crash comes after the bootloader has printed its version and partitions. Those lines would be in the log.`,
+            },
+            {
+              t: 'The partition table at 0x8000 is missing',
+              why: `Reading the partition table is the bootloader's job, and it prints its version before it does that. The log stops earlier than this.`,
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'refs',
@@ -896,6 +1169,60 @@ So what does Arduino hide? Choice. The configuration is fixed when the core is c
 That helps with a first prototype. It limits you when you need a non-default partition table, security features, precise control of a peripheral or a known library version.`,
 
     {
+      t: 'figure',
+      caption: `Both frameworks end up in the same place: an Arduino sketch reaches the hardware through the Arduino core and then ESP-IDF, while an ESP-IDF application calls ESP-IDF directly.`,
+      svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="fwArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <rect x="40" y="20" width="260" height="44" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="170" y="47" text-anchor="middle" fill="currentColor">sketch: setup() and loop()</text>
+  <rect x="40" y="90" width="260" height="44" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="170" y="117" text-anchor="middle" fill="currentColor">Arduino core, fixed config</text>
+  <rect x="380" y="20" width="260" height="114" rx="6" fill="var(--surface)" stroke="var(--link)"/>
+  <text x="510" y="70" text-anchor="middle" fill="currentColor">your ESP-IDF app</text>
+  <text x="510" y="92" text-anchor="middle" fill="var(--muted)">app_main() in C</text>
+  <rect x="40" y="160" width="600" height="50" rx="6" fill="var(--ok)" fill-opacity="0.2" stroke="currentColor"/>
+  <text x="340" y="190" text-anchor="middle" fill="currentColor">ESP-IDF: FreeRTOS, drivers, esp_wifi, sdkconfig</text>
+  <rect x="40" y="236" width="600" height="44" rx="6" fill="var(--copper)" fill-opacity="0.2" stroke="currentColor"/>
+  <text x="340" y="263" text-anchor="middle" fill="currentColor">ESP32 hardware: GPIO, UART, ADC, radio</text>
+  <line x1="170" y1="64" x2="170" y2="88" stroke="currentColor" stroke-width="1.5" marker-end="url(#fwArr)"/>
+  <line x1="170" y1="134" x2="170" y2="158" stroke="currentColor" stroke-width="1.5" marker-end="url(#fwArr)"/>
+  <line x1="510" y1="134" x2="510" y2="158" stroke="currentColor" stroke-width="1.5" marker-end="url(#fwArr)"/>
+  <line x1="340" y1="210" x2="340" y2="234" stroke="currentColor" stroke-width="1.5" marker-end="url(#fwArr)"/>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An Arduino project for the ESP32 needs a different FreeRTOS tick rate, which is a `sdkconfig` option. Where can you change it?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Use the core as an ESP-IDF component, then menuconfig',
+              ok: true,
+              why: `As a component, the Arduino core is compiled inside your IDF build, so your own \`sdkconfig\` applies to it and menuconfig can change the option.`,
+            },
+            {
+              t: 'Add a `#define` for the option at the top of the sketch',
+              why: `The configuration was fixed when the core was compiled. A define in your sketch is seen only by your sketch, not by code that is already built.`,
+            },
+            {
+              t: 'Call a FreeRTOS function from setup() to change the tick rate',
+              why: `The tick rate is a build-time setting, compiled into the system before setup() ever runs. There's no run-time call that changes the configuration underneath.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Check a borrowed sketch's pin numbers before you run it on your board.** Arduino examples, like the blink above, name a pin chosen for someone else's board. Before you flash one, compare every pin it drives with your board's schematic and the restriction table from the first lesson. A pin that your board wires to something else, such as a strapping pin, a flash pin or an on-board part, gets driven as soon as the sketch runs, whichever framework it was written for.`,
+    },
+
+    {
       t: 'callout',
       kind: 'decision',
       md: `**This course uses ESP-IDF in C.** The goal is for you to understand the machine: the scheduler, the drivers, the flash layout, the security features. Those are first-class in ESP-IDF and partly hidden in Arduino.
@@ -918,6 +1245,38 @@ Three things follow from that:
 - \`app_main\` **may return**. When it does, the main task is deleted, and every other task you created keeps running.
 - A large local array in \`app_main\` can overflow the main task's stack.
 - A loop in \`app_main\` that never blocks starves lower-priority work on that core and will trip the task watchdog. Always sleep with \`vTaskDelay\` or block on a queue.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'This `app_main` crashes right after boot, before it prints anything. What is the most likely cause?',
+          kind: 'code',
+          code: R`void app_main(void)
+{
+    uint8_t frame[16384];
+    memset(frame, 0, sizeof frame);
+    printf("ready\n");
+}`,
+          lang: 'c',
+          choices: [
+            {
+              t: "The array overflows the main task's stack",
+              ok: true,
+              why: `A local array lives on the stack of the task that runs the function. 16 kB is far more than the few kilobytes the main task gets by default.`,
+            },
+            {
+              t: 'The chip has too little RAM for a 16 kB array',
+              why: `DRAM holds far more than 16 kB of globals, heap and stacks. The limit that matters here is the size of one particular region of it.`,
+            },
+            {
+              t: 'Tasks are not allowed to declare local arrays',
+              why: `Tasks can use local arrays like any C function. What matters is whether the array fits where locals are stored.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `## How ESP-IDF reports errors: esp_err_t
 
@@ -985,6 +1344,38 @@ void app_main(void)
       t: 'callout',
       kind: 'mistake',
       md: `**Wrapping everything in \`ESP_ERROR_CHECK\`.** Examples do it to stay short. In a product it turns every transient fault into a reboot: a sensor that fails to acknowledge once, a Wi-Fi network that's briefly absent. From the outside, the device then appears to "randomly reset". Use it for initialisation that can't fail in a working device, and handle runtime errors properly.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A colleague shortened `load_interval` to the version below. What can now go wrong?',
+          kind: 'code',
+          code: R`err = nvs_get_u32(h, "interval", out_ms);
+nvs_close(h);
+if (err == ESP_ERR_NVS_NOT_FOUND) {
+    *out_ms = 1000;
+}
+return ESP_OK;`,
+          lang: 'c',
+          choices: [
+            {
+              t: 'Other read errors get reported as success',
+              ok: true,
+              why: `Only the not-found case is handled. Any other error is turned into \`ESP_OK\`, so the caller trusts an interval that was never read.`,
+            },
+            {
+              t: 'The handle leaks because nvs_close comes too early',
+              why: `Closing the handle right after the read is correct: the value has already been copied out, and every path closes it exactly once.`,
+            },
+            {
+              t: 'The not-found default of 1000 is never applied',
+              why: `The \`if\` still catches the first-boot case and writes the default. The problem lies with the errors that the \`if\` doesn't test for.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Logging with levels and tags
@@ -1087,6 +1478,62 @@ Find an Arduino sketch for a sensor you own (or any I2C sensor library example).
 First, which ESP-IDF driver the call must be using. Second, one configuration decision the library made for you that you couldn't see: the I2C clock speed, the pull-up setting, the ADC attenuation, the task stack size of \`loop()\`.
 
 The reason to practise this: when a sketch works on the bench and fails in a product, the cause is often one of those invisible defaults.`,
+
+    {
+      t: 'worked',
+      title: 'Porting a button sketch to ESP-IDF',
+      problem: `Port this Arduino sketch to ESP-IDF C. It prints \`pressed\` while a button from GPIO4 to ground is held, using the internal pull-up, and checks every 20 ms.
+
+\`\`\`cpp
+void setup() {
+  Serial.begin(115200);
+  pinMode(4, INPUT_PULLUP);
+}
+void loop() {
+  if (digitalRead(4) == LOW) Serial.println("pressed");
+  delay(20);
+}
+\`\`\``,
+      steps: [
+        {
+          ask: 'Where do setup() and loop() go in an ESP-IDF program?',
+          md: `\`app_main\` is already running in a task, so the body of \`setup()\` goes at the top of \`app_main\` and the body of \`loop()\` goes inside a \`while (1)\` after it. That reproduces what the Arduino core's task does: setup once, then loop forever.`,
+        },
+        {
+          ask: 'What replaces pinMode(4, INPUT_PULLUP)?',
+          md: `Three GPIO driver calls: \`gpio_reset_pin\` to put the pad in a known state, \`gpio_set_direction\` with \`GPIO_MODE_INPUT\`, and \`gpio_set_pull_mode\` with \`GPIO_PULLUP_ONLY\`. GPIO4 is a full-featured pin, so it has the pull-up the sketch relies on.`,
+        },
+        {
+          ask: 'What happens to Serial.begin and Serial.println?',
+          md: `ESP-IDF's startup code has already set up the console UART, so \`Serial.begin\` has no counterpart. \`Serial.println\` becomes \`printf\` (or an \`ESP_LOGI\` line if you want a level and a tag).`,
+        },
+        {
+          ask: 'And delay(20)?',
+          md: `\`vTaskDelay(pdMS_TO_TICKS(20))\`. It's what \`delay\` does underneath, and it keeps the loop from starving other tasks and tripping the task watchdog.
+
+\`\`\`c
+#include <stdio.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "driver/gpio.h"
+
+void app_main(void)
+{
+    gpio_reset_pin(GPIO_NUM_4);
+    gpio_set_direction(GPIO_NUM_4, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(GPIO_NUM_4, GPIO_PULLUP_ONLY);
+    while (1) {
+        if (gpio_get_level(GPIO_NUM_4) == 0) {
+            printf("pressed\\n");
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+\`\`\``,
+        },
+      ],
+      takeaway: `Each Arduino call maps to one driver or FreeRTOS call, and the mapping makes the hidden choices visible: here the pull-up and the fact that the loop sleeps. Keep the blocking delay in any loop you port.`,
+    },
 
     {
       t: 'refs',
@@ -1253,6 +1700,31 @@ Why build the registers that way? Because it makes setting one pin a single writ
 GPIO32 and above live in a second set of registers (\`GPIO_OUT1\` and so on). That's why the driver takes a 64-bit pin mask.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'GPIO4 and GPIO5 are both outputs, both driven high. Code then writes `0x20` to `GPIO_OUT_W1TC`. What are the two pins afterwards?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'GPIO5 low, GPIO4 still high',
+              ok: true,
+              why: `\`0x20\` has only bit 5 set, and W1TC clears exactly the bits written as 1. Bit 4 was written as 0, so GPIO4 is left alone.`,
+            },
+            {
+              t: 'Both low, since the write replaces the whole register',
+              why: `That would be true of a plain write to \`GPIO_OUT\`. A W1TC register only acts on the bits you write as 1 and ignores the zeros.`,
+            },
+            {
+              t: 'GPIO5 high and GPIO4 low',
+              why: `Writing a 1 to a W1TC bit clears that pin, it doesn't set it, and a 0 bit changes nothing at all.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'register-bits',
       props: { challenge: 'set-bit' },
@@ -1357,6 +1829,115 @@ The highest input voltage the datasheet allows is VDD + 0.3 V, and it makes no 5
 Finally, the internal pull resistors are weak (typically 45 kΩ according to the datasheet). They're adequate for a button on a short wire. For long wires, noisy environments or I2C, fit external resistors.`,
 
     {
+      t: 'figure',
+      caption: `Input voltage bands for an ESP32 pin on a 3.3 V supply, using the datasheet figures from this lesson. Only the region up to VDD + 0.3 V is allowed; a 5 V signal lands well past it.`,
+      svg: `<svg viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="430" y="80" text-anchor="middle" fill="currentColor">VDD = 3.3 V</text>
+  <text x="620" y="80" text-anchor="end" fill="var(--bad)">5 V signal</text>
+  <rect x="60" y="100" width="90" height="50" fill="var(--ok)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="105" y="130" text-anchor="middle" fill="currentColor">reads 0</text>
+  <rect x="150" y="100" width="190" height="50" fill="var(--warn)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="245" y="130" text-anchor="middle" fill="currentColor">undefined</text>
+  <rect x="340" y="100" width="90" height="50" fill="var(--ok)" fill-opacity="0.25" stroke="currentColor"/>
+  <text x="385" y="130" text-anchor="middle" fill="currentColor">reads 1</text>
+  <rect x="430" y="100" width="33" height="50" fill="var(--warn)" fill-opacity="0.4" stroke="currentColor"/>
+  <rect x="463" y="100" width="157" height="50" fill="var(--bad)" fill-opacity="0.3" stroke="currentColor"/>
+  <text x="541" y="130" text-anchor="middle" fill="currentColor">overstress</text>
+  <line x1="620" y1="88" x2="620" y2="100" stroke="var(--bad)" stroke-width="2"/>
+  <text x="60" y="175" text-anchor="start" fill="currentColor">0 V</text>
+  <text x="150" y="175" text-anchor="middle" fill="currentColor">0.8</text>
+  <text x="340" y="175" text-anchor="middle" fill="currentColor">2.5</text>
+  <text x="430" y="175" text-anchor="middle" fill="currentColor">3.3</text>
+  <text x="464" y="175" text-anchor="middle" fill="currentColor">3.6</text>
+  <text x="620" y="175" text-anchor="middle" fill="currentColor">5 V</text>
+  <text x="463" y="215" text-anchor="middle" fill="var(--muted)">VDD + 0.3 V: highest allowed input</text>
+  <text x="245" y="215" text-anchor="middle" fill="var(--muted)">no guaranteed level</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A sensor output swings between 0 V and 2.2 V, and you connect it to an ESP32 input on a 3.3 V supply. Will its high level read reliably as 1?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'No, 2.2 V is in the undefined band',
+              ok: true,
+              why: `A 1 is only guaranteed above 0.75 × VDD, about 2.5 V. At 2.2 V the datasheet promises nothing, so some pins or some days may read 0.`,
+            },
+            {
+              t: 'Yes, anything above half the supply reads as 1',
+              why: `A midpoint switching point is a common assumption, but the datasheet only guarantees levels at the two thresholds. Between them, the result isn't defined.`,
+            },
+            {
+              t: 'Yes, anything above 0.8 V reads as 1',
+              why: `0.8 V is the level below which a 0 is guaranteed. Being above it only means the input is no longer a guaranteed 0.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Choosing an LED resistor that keeps the pin at a few milliamps',
+      problem: `You want to drive a red indicator LED from an ESP32 GPIO on a 3.3 V supply. The LED's datasheet gives a forward voltage of about 2.0 V (use your own LED's figure). You want the pin current around 4 mA, in line with keeping each pin to a few milliamps.`,
+      steps: [
+        {
+          ask: 'How much voltage is left for the resistor when the pin drives high?',
+          md: `The pin drives close to 3.3 V and the LED keeps about 2.0 V for itself, so the resistor sees \`3.3 − 2.0 = 1.3 V\`.`,
+        },
+        {
+          ask: 'What resistance gives 4 mA with 1.3 V across it?',
+          md: `Ohm's law: \`R = V / I = 1.3 V / 0.004 A = 325 Ω\`.`,
+        },
+        {
+          ask: 'Which standard value do you fit, and what current does it give?',
+          md: `Round **up** to the next common value, 330 Ω, so the current only gets smaller: \`I = 1.3 V / 330 Ω ≈ 3.9 mA\`. Rounding down would push the current up instead.`,
+        },
+        {
+          md: `Check it on the bench before you trust it: with the LED lit, measure the voltage across the resistor and divide by 330 Ω. The output voltage sags a little under load, so expect slightly less than the calculation, never more.`,
+        },
+      ],
+      takeaway: `Supply minus forward voltage, divided by the current you want, gives the resistor. Round toward the larger resistor so any error falls on the safe side, and confirm the current with a measurement.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Dividing a 5 V signal down to a safe input level',
+      problem: `A sensor board runs from 5 V and its output swings 0 to 5 V. You want to read it on an ESP32 input (3.3 V supply) with a resistor divider: 10 kΩ from the sensor output to the GPIO, and 20 kΩ from the GPIO to ground. Check that the result is safe, reads as 1, and stays safe if the 5 V rail runs 5 % high.`,
+      steps: [
+        {
+          ask: 'What voltage reaches the pin when the sensor outputs 5 V?',
+          md: `The divider passes the fraction \`20 / (10 + 20) = 2/3\`, so the pin sees \`5 V × 2/3 ≈ 3.33 V\`.`,
+        },
+        {
+          ask: 'Is 3.33 V within the allowed input range, and does it read as 1?',
+          md: `The highest allowed input is \`VDD + 0.3 V = 3.6 V\`, and 3.33 V is below it. A guaranteed 1 needs more than \`0.75 × 3.3 V ≈ 2.48 V\`, and 3.33 V is above that. Both checks pass.`,
+        },
+        {
+          ask: 'What if the 5 V rail is really 5.25 V?',
+          md: `\`5.25 V × 2/3 = 3.5 V\`. Still under 3.6 V, so the divider keeps the pin safe even with a high rail. The margin is small, which is why you measure the rail rather than assume it.`,
+        },
+        {
+          ask: 'How much current does the divider draw from the sensor?',
+          md: `\`5 V / 30 kΩ ≈ 0.17 mA\`, a light load for most outputs. Leave the pin's internal pull resistors off: a pull-up or pull-down in parallel with the 20 kΩ would shift the divided voltage.`,
+        },
+      ],
+      takeaway: `Check a divider against both limits: below VDD + 0.3 V at the highest source voltage you expect, and above 0.75 × VDD at the lowest. Then measure the divided level with a multimeter before you connect it to the pin.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Before you make a pin an output, know what is on the other end.** If another output can drive the same wire, two push-pull outputs can end up fighting, which is a short from 3.3 V to ground through two transistors. Bring a new connection up as an input first, read the level it sits at, and only then switch to output (or to open-drain, if the line is shared).
+
+For signals from another board, measure the high level with a multimeter before you connect it. Anything above 3.6 V needs a divider or level shifter, and anything that needs more than a few milliamps needs a transistor.`,
+    },
+
+    {
       t: 'callout',
       kind: 'mistake',
       md: `**Enabling the pull-up on GPIO34 to 39.** If you call \`gpio_config\` on an input-only ESP32 pin with \`GPIO_PULLUP_ENABLE\`, you don't get a pull-up, because the pad has none. In ESP-IDF v6.1 the call still returns \`ESP_OK\`. The only sign is one error line in the log from \`gpio_pullup_en\` ("input-only pad has no internal PU"), and the input floats exactly as in the example at the start of this lesson. On those pins, add an external resistor.`,
@@ -1436,6 +2017,31 @@ Two boards must both be able to pull one "fault" line low, and either may do so 
 The answer is **open-drain** (\`GPIO_MODE_INPUT_OUTPUT_OD\`) on both boards, with a single pull-up resistor. An open-drain output can only pull the line low or let go of it. The resistor supplies the high level, and each board reads the line back to learn whether anyone is asserting it.
 
 This arrangement is called wired-AND, and it's exactly how I2C's SDA and SCL work. You'll meet it again in that lesson.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On the shared fault line, board A has released the line and board B is pulling it low. What does board A read when it samples the line?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: '0, so A knows another board is asserting',
+              ok: true,
+              why: `An open-drain output that has let go doesn't drive anything, so the line follows whoever pulls it low. Reading 0 while not asserting tells A that someone else is.`,
+            },
+            {
+              t: '1, because A last wrote a 1 to its output',
+              why: `With open-drain, writing 1 only releases the line. The level then comes from the pull-up and the other board, not from what A wrote.`,
+            },
+            {
+              t: 'An undefined level, because two boards share it',
+              why: `Sharing is exactly what open-drain with one pull-up allows. The line always has a defined level: the resistor holds it high unless a board pulls it low.`,
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'refs',
@@ -1590,6 +2196,31 @@ The rules for any ISR on ESP-IDF follow from that:
 One pattern satisfies all four, and it's called **deferral**. The ISR records the minimum (which pin, a timestamp), passes it to a task through a queue, and returns. The task then does the slow work in normal context.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A GPIO handler only needs to wake one task to say "data ready". Which call belongs in the handler?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`xTaskNotifyFromISR`',
+              ok: true,
+              why: `It's one of the \`FromISR\` functions: it never blocks, and it can report through its last argument that a higher-priority task was woken.`,
+            },
+            {
+              t: '`xQueueSend` with a timeout of 0',
+              why: `A zero timeout avoids waiting, but the task-level API still assumes it is called from a task. In a handler you need the variants written for interrupt context.`,
+            },
+            {
+              t: '`printf("ready\\n")`, read by a task',
+              why: `printf takes a lock. If the interrupted task holds it, the handler waits for a task that can't run until the handler returns.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'rtos-scheduler',
       props: { scenario: 'isr-defer' },
@@ -1612,6 +2243,56 @@ An interrupt registered with the flag \`ESP_INTR_FLAG_IRAM\` stays enabled durin
 - \`DRAM_ATTR\` on a constant places it in data RAM instead of flash.
 
 If an IRAM-registered handler reaches code in flash while the cache is off, you get a panic reporting that the cache is disabled but a cached memory region was accessed. It happens only when an interrupt coincides with a flash write. That's why the flow-meter device in the opening example fails only every few days.`,
+
+    {
+      t: 'figure',
+      caption: `The same edge arriving during a flash write, handled three ways. A normally registered handler waits for the cache; an IRAM-registered one runs at once, and panics if it reaches anything stored in flash. Illustrative timing.`,
+      svg: `<svg viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <rect x="260" y="40" width="200" height="40" fill="var(--warn)" fill-opacity="0.3" stroke="currentColor"/>
+  <text x="360" y="65" text-anchor="middle" fill="currentColor">flash write, cache off</text>
+  <text x="300" y="100" text-anchor="middle" fill="currentColor">edge</text>
+  <line x1="300" y1="106" x2="300" y2="262" stroke="var(--muted)" stroke-dasharray="4 4"/>
+  <text x="10" y="125" fill="currentColor">default flags</text>
+  <line x1="300" y1="120" x2="460" y2="120" stroke="currentColor" stroke-dasharray="6 4"/>
+  <text x="380" y="112" text-anchor="middle" fill="var(--muted)">postponed</text>
+  <rect x="460" y="105" width="50" height="30" fill="var(--ok)" fill-opacity="0.3" stroke="currentColor"/>
+  <text x="485" y="125" text-anchor="middle" fill="currentColor">ISR</text>
+  <text x="10" y="185" fill="currentColor">IRAM flag, all in IRAM</text>
+  <rect x="300" y="165" width="50" height="30" fill="var(--ok)" fill-opacity="0.3" stroke="currentColor"/>
+  <text x="325" y="185" text-anchor="middle" fill="currentColor">ISR</text>
+  <text x="365" y="185" fill="currentColor">runs on time</text>
+  <text x="10" y="245" fill="currentColor">IRAM flag, calls flash</text>
+  <rect x="300" y="225" width="50" height="30" fill="var(--bad)" fill-opacity="0.3" stroke="currentColor"/>
+  <text x="325" y="245" text-anchor="middle" fill="currentColor">ISR</text>
+  <text x="365" y="245" fill="var(--bad)">panic: cache disabled</text>
+  <text x="680" y="288" text-anchor="end" fill="var(--muted)">time →</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An `IRAM_ATTR` handler registered with `ESP_INTR_FLAG_IRAM` calls nothing, but it reads `static const uint8_t lut[64]`, declared without any attribute. What is the risk?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'A panic if it fires during a flash write',
+              ok: true,
+              why: `A plain constant is placed in flash. The handler can read it normally, but not while the cache is off for a flash write, which is exactly when an IRAM-registered handler can still run.`,
+            },
+            {
+              t: 'None, because the handler itself is in IRAM',
+              why: `Putting the code in IRAM covers the instructions only. Everything the handler reads must be in internal RAM too, and constants go to flash unless told otherwise.`,
+            },
+            {
+              t: 'A panic on every interrupt, from the first one',
+              why: `While the cache is enabled, reading a constant in flash works normally. The failure needs a second event happening at the same moment.`,
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'callout',
@@ -1727,6 +2408,31 @@ void app_main(void)
       ],
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A noisy wire produces a burst of 15 falling edges before `button_task` gets a chance to run. The queue was created with 10 items. What happens to the 15 events?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Ten are queued and five are dropped',
+              ok: true,
+              why: `\`xQueueSendFromISR\` never blocks. Once the 10 slots are full, each further send fails at once and that event is lost.`,
+            },
+            {
+              t: 'The ISR waits until the task frees a slot',
+              why: `A handler is never allowed to wait, and the FromISR send doesn't try to. There is no task context to suspend.`,
+            },
+            {
+              t: 'The queue grows to hold all fifteen',
+              why: `A FreeRTOS queue has the fixed length it was created with. Nothing resizes it at run time.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Why one press gives several interrupts: debounce
 
 A mechanical switch doesn't close once. The contacts bounce for a few milliseconds and produce a burst of edges, and each of those edges is a real interrupt.
@@ -1825,6 +2531,31 @@ That changes if the task also has to **reset** the counter. A reset would be a r
 For serious pulse counting, the ESP32 also has a hardware pulse counter peripheral (PCNT) that needs no interrupt per pulse.`,
     },
 
+    {
+      t: 'worked',
+      title: 'Sizing a queue for a burst of edges',
+      problem: `An encoder ISR posts one 4-byte item per edge to a queue, using the pattern from the button example. At full speed the edges arrive 200 µs apart. Assume that the consuming task can be kept from running for up to 20 ms at a time (for example while a higher-priority task is busy). How long must the queue be so that no edge is dropped, and is there a better design?`,
+      steps: [
+        {
+          ask: 'How many edges arrive while the task cannot run?',
+          md: `\`20 ms / 0.2 ms = 100\` edges. Each one is a separate \`xQueueSendFromISR\` call.`,
+        },
+        {
+          ask: 'What queue length does that require, and how much storage?',
+          md: `At least 100 items, or the 101st send fails and that edge is lost. The item storage alone is \`100 × 4 bytes = 400 bytes\`, plus the queue's own bookkeeping.`,
+        },
+        {
+          ask: 'What does the ISR cost per edge in this design?',
+          md: `One queue operation every 200 µs, which is 5,000 per second at full speed, each with a possible context switch. That's a lot of CPU time spent moving numbers that only get added up.`,
+        },
+        {
+          ask: 'What design avoids both costs?',
+          md: `Count in the ISR instead: a \`static volatile uint32_t\` that the handler increments, and a task that reads it periodically. Four bytes of storage, no queue traffic, and nothing to drop however long the task is delayed. For still higher rates, the hardware pulse counter needs no interrupt at all.`,
+        },
+      ],
+      takeaway: `Queue length is the event rate times the longest delay of the consumer. When that number gets large, send a summary (a count) instead of one item per event.`,
+    },
+
     `## A harder case: working out a latency budget
 
 A rotary encoder produces edges 200 µs apart at full speed. Your design saves a setting to NVS whenever the user stops turning.
@@ -1832,6 +2563,14 @@ A rotary encoder produces edges 200 µs apart at full speed. Your design saves a
 Using the flash-cache rule, explain what can go wrong for an encoder ISR registered with default flags. Then list two different ways to make the design robust.
 
 Three things to consider: when the save happens relative to movement, the IRAM flag and what it demands of the handler, and whether a hardware peripheral could do the counting.`,
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Test the rare case on purpose, on a development board.** A handler that breaks the flash-cache rule only fails when an interrupt meets a flash write, so a bench test without flash writes proves nothing. On a development unit, run a test build that writes to NVS repeatedly while the interrupt pin is driven fast, and leave it running. Keep this to test hardware and a test build: repeated writes wear the flash, so don't run it on a unit you plan to ship.
+
+If you drive the pin from a signal generator or another board, set and measure its output as 0 to 3.3 V before you connect it, as in the GPIO lesson.`,
+    },
 
     {
       t: 'refs',
@@ -1993,6 +2732,62 @@ Two things follow from the table. Even at the widest setting, the top of the ran
 - Each chip's reference error is measured at the factory and stored in eFuse. The **calibration** driver uses that stored value to convert raw codes to millivolts.`,
 
     {
+      t: 'figure',
+      caption: `The specified measurement range of each attenuation setting on the classic ESP32, drawn to scale against the 3.3 V supply. Even the widest range stops well short of 3.3 V.`,
+      svg: `<svg viewBox="0 0 700 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="650" y="40" text-anchor="middle" fill="var(--muted)">VDD</text>
+  <line x1="650" y1="48" x2="650" y2="215" stroke="var(--muted)" stroke-dasharray="5 4"/>
+  <text x="10" y="77" fill="currentColor">0 dB</text>
+  <rect x="184.5" y="60" width="123.7" height="24" fill="var(--sig1)" fill-opacity="0.35" stroke="currentColor"/>
+  <text x="318" y="77" fill="currentColor">100 to 950 mV</text>
+  <text x="10" y="117" fill="currentColor">2.5 dB</text>
+  <rect x="184.5" y="100" width="167.3" height="24" fill="var(--sig2)" fill-opacity="0.35" stroke="currentColor"/>
+  <text x="362" y="117" fill="currentColor">100 to 1250 mV</text>
+  <text x="10" y="157" fill="currentColor">6 dB</text>
+  <rect x="191.8" y="140" width="232.7" height="24" fill="var(--sig3)" fill-opacity="0.35" stroke="currentColor"/>
+  <text x="434" y="157" fill="currentColor">150 to 1750 mV</text>
+  <text x="10" y="197" fill="currentColor">12 dB</text>
+  <rect x="191.8" y="180" width="334.6" height="24" fill="var(--sig4)" fill-opacity="0.35" stroke="currentColor"/>
+  <text x="536" y="197" fill="currentColor">150 to 2450 mV</text>
+  <line x1="170" y1="215" x2="650" y2="215" stroke="currentColor"/>
+  <text x="170" y="238" text-anchor="middle" fill="currentColor">0 V</text>
+  <text x="315.5" y="238" text-anchor="middle" fill="currentColor">1 V</text>
+  <text x="461" y="238" text-anchor="middle" fill="currentColor">2 V</text>
+  <text x="606" y="238" text-anchor="middle" fill="currentColor">3 V</text>
+  <text x="656" y="238" text-anchor="start" fill="currentColor">3.3</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A sensor on a classic ESP32 outputs between 0.3 V and 1.6 V. Which attenuation gives you the finest resolution while still covering the whole signal?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: '`ADC_ATTEN_DB_6`',
+              ok: true,
+              why: `Its range of 150 to 1750 mV covers 0.3 to 1.6 V, and it is the narrowest setting that does, so each count stands for fewer millivolts than at 12 dB.`,
+            },
+            {
+              t: '`ADC_ATTEN_DB_2_5`',
+              why: `Its range tops out at 1250 mV, so the upper part of this signal would be clipped.`,
+            },
+            {
+              t: '`ADC_ATTEN_DB_12`',
+              why: `It covers the signal, but its range is wider than needed, so each count is coarser. The widest setting isn't automatically the best one.`,
+            },
+            {
+              t: '`ADC_ATTEN_DB_0`',
+              why: `Its range ends at 950 mV, well below the top of this signal, so most of the swing would be lost.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'adc-lab',
       props: { bits: 12, vref: 3.3 },
@@ -2096,6 +2891,31 @@ void app_main(void)
     },
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'You move the sensor in this example from GPIO34 to GPIO35, rebuild, and leave `#define ADC_CHAN ADC_CHANNEL_6` as it is. What does the program read now?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Still GPIO34, which is now unconnected',
+              ok: true,
+              why: `A channel number names an input of the ADC unit, and channel 6 of ADC1 is GPIO34 on the ESP32. Moving the wire doesn't change which input the code selects.`,
+            },
+            {
+              t: 'GPIO35, because the driver follows the pin',
+              why: `The driver has no idea where you moved the wire. It converts whichever channel the code names, and the channel-to-GPIO mapping is fixed per chip.`,
+            },
+            {
+              t: 'Nothing: the read returns an error code',
+              why: `Channel 6 is still a valid ADC1 channel, so the read succeeds. It measures a pin that nothing drives any more.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'note',
       md: `**Reading old tutorials.** Before ESP-IDF v5 the calls were \`adc1_config_width\`, \`adc1_config_channel_atten\`, \`adc1_get_raw\` from \`driver/adc.h\`, with calibration in \`esp_adc_cal.h\`. That legacy driver was deprecated in v5.0 and **removed in v6.0**, so code written that way no longer builds. Also, \`ADC_ATTEN_DB_11\` was renamed \`ADC_ATTEN_DB_12\` during v5 (it's the same setting), and v6.1 has only the new name.`,
@@ -2108,6 +2928,63 @@ The ADC sits a few millimetres from a radio transmitter. Readings jitter, most o
 1. **Average** in software, as the example does.
 2. **Add a small capacitor** (around 100 nF) from the ADC pin to ground. Here's why it helps. The converter samples by briefly connecting a small internal capacitor to the pin. A high-impedance source such as a 100 kΩ divider can't recharge it in time, and the external capacitor acts as a local reservoir.
 3. **Keep the signal mid-range**, away from the ends of the curve.`,
+
+    {
+      t: 'worked',
+      title: 'How many samples to average',
+      problem: `Single readings of a steady input jitter by about ±20 counts, the flicker from the start of this lesson. You want the averaged result to jitter by no more than about ±5 counts. How many readings should each average contain?`,
+      steps: [
+        {
+          ask: 'By what factor must the noise fall?',
+          md: `From ±20 to ±5 counts is a factor of \`20 / 5 = 4\`.`,
+        },
+        {
+          ask: 'How many readings give a factor of 4?',
+          md: `Averaging N readings of random noise reduces it by about √N. You need √N = 4, so \`N = 4² = 16\`, which is what the worked example already does.`,
+        },
+        {
+          ask: 'What would 64 readings buy?',
+          md: `√64 = 8, so about \`20 / 8 = 2.5\` counts: twice as good as 16, for four times the conversions. Each extra halving costs four times as many readings.`,
+        },
+        {
+          md: `Averaging only removes random variation. A reference error or a bent curve shifts every reading the same way, so the average is wrong by the same amount. You still need calibration, and a multimeter reading at the pin to check the result against.`,
+        },
+      ],
+      takeaway: `Square the improvement factor you need to get the number of readings. Use averaging for jitter and calibration for accuracy; one doesn't replace the other.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'A divider for a 12 V supply rail',
+      problem: `You want to monitor a supply that can reach 12.6 V and normally doesn't fall below 10.5 V, using ADC1 at 12 dB (specified range 150 to 2450 mV). You aim for about 2.0 V at the pin at the top of the range, to stay away from the flattened end of the curve, and you have a 100 kΩ resistor for the top of the divider.`,
+      steps: [
+        {
+          ask: 'What divider ratio puts 12.6 V at about 2.0 V?',
+          md: `\`2.0 / 12.6 ≈ 0.159\`. With R1 = 100 kΩ on top, the bottom resistor R2 needs \`R2 / (R1 + R2) = 0.159\`, which gives \`R2 ≈ 18.9 kΩ\`.`,
+        },
+        {
+          ask: 'Which standard value do you pick, and should you round up or down?',
+          md: `Round **down** to 18 kΩ, which lowers the voltage at the pin. The ratio becomes \`18 / 118 ≈ 0.153\`, and 12.6 V gives \`12.6 × 0.153 ≈ 1.92 V\`, comfortably below 2450 mV.`,
+        },
+        {
+          ask: 'Is the low end still inside the range?',
+          md: `\`10.5 × 0.153 ≈ 1.60 V\`, well above the 150 mV floor. The whole working range sits in the middle of the converter's range.`,
+        },
+        {
+          ask: 'What else does the divider need?',
+          md: `It draws \`12.6 V / 118 kΩ ≈ 0.11 mA\` all the time. Its source impedance is 100 kΩ and 18 kΩ in parallel, about 15 kΩ, so add the 100 nF capacitor from the pin to ground to feed the sampling capacitor. In firmware, multiply the calibrated pin voltage by \`118 / 18\` to get the rail voltage.`,
+        },
+      ],
+      takeaway: `Choose the ratio for the highest voltage you expect, round toward a lower pin voltage, then check the lowest voltage is still in range. Before connecting the pin, measure the divider's output with a multimeter at the highest supply voltage.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Never apply more than the 3.3 V supply to an ADC pin.** A sensor or divider powered from a higher voltage can exceed it. Build the divider first, power it on its own, and measure its output with a multimeter at the highest voltage the source can reach. Connect it to the pin only when that reading is inside the attenuation range you chose (and so well below 3.3 V), and connect the grounds before the signal.
+
+The same check protects you from a wiring slip: a resistor in the wrong position or the wrong value shows up on the meter, not in a damaged pad.`,
+    },
 
     {
       t: 'callout',

@@ -95,6 +95,34 @@ main.c:   #include "uart.h"   ...   uart_putc('A');
           compile uart.c -> uart.o  (provides: uart_init, uart_putc)
           link main.o + uart.o -> firmware.elf`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`config.h` has an include guard and contains the line `int16_t gain = 0;`. Both `main.c` and `adc.c` include it. What happens when you build the program?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'The linker reports a multiple definition of `gain`',
+              ok: true,
+              why: 'The line is a definition, so each translation unit that includes the header creates its own `gain`. Both object files then provide the symbol, and the linker finds two. The usual fix is `extern int16_t gain;` in the header and the definition in exactly one `.c` file.',
+            },
+            {
+              t: 'It builds, because the guard stops the second copy',
+              why: 'An include guard works inside one translation unit only. Each `.c` file is preprocessed separately, so each one gets its own copy of the line.',
+            },
+            {
+              t: 'The compiler reports `gain` as redefined in `main.c`',
+              why: 'Inside `main.c` the line appears once, thanks to the guard, so the compiler sees nothing wrong. The two copies only meet in a later step.',
+            },
+            {
+              t: 'It builds, and both files share a single `gain`',
+              why: 'Sharing one variable needs one definition and declarations everywhere else. Here every file that includes the header defines the variable itself.',
+            },
+          ],
+        },
+      ],
+    },
     `Two details in that picture need a word.
 
 The \`#ifndef UART_H\` / \`#define\` / \`#endif\` wrapper is an **include guard**. Remember that \`#include\` is text
@@ -241,6 +269,71 @@ int main(void)
       },
     ),
     {
+      t: 'figure',
+      caption:
+        'How `uint8_t sum8 = a + b;` runs with a = 200 and b = 100: both operands are promoted to a 32-bit int, the sum 300 fits, and the store keeps only the low byte, 44.',
+      svg: `<svg viewBox="0 0 640 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<defs><marker id="ec1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g fill="currentColor" text-anchor="middle">
+<text x="90" y="24">uint8_t operands</text>
+<text x="350" y="24">int arithmetic</text>
+<text x="565" y="24">store to uint8_t</text>
+</g>
+<rect x="30" y="50" width="120" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<rect x="30" y="110" width="120" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<rect x="250" y="80" width="50" height="36" fill="var(--surface)" stroke="currentColor"/>
+<rect x="300" y="80" width="50" height="36" fill="var(--surface)" stroke="currentColor"/>
+<rect x="350" y="80" width="50" height="36" fill="var(--surface)" stroke="var(--bad)" stroke-width="2"/>
+<rect x="400" y="80" width="50" height="36" fill="var(--surface)" stroke="var(--ok)" stroke-width="2"/>
+<rect x="515" y="80" width="100" height="36" rx="4" fill="var(--surface)" stroke="var(--ok)" stroke-width="2"/>
+<g fill="currentColor" text-anchor="middle">
+<text x="90" y="73">a = 0xC8</text>
+<text x="90" y="133">b = 0x64</text>
+<text x="275" y="103">00</text>
+<text x="325" y="103">00</text>
+<text x="375" y="103">01</text>
+<text x="425" y="103">2C</text>
+<text x="350" y="142">0x0000012C = 300</text>
+<text x="565" y="103">0x2C = 44</text>
+</g>
+<text x="565" y="142" text-anchor="middle" fill="var(--muted)">0x100 is lost</text>
+<g stroke="currentColor" stroke-width="1.5" fill="none">
+<line x1="150" y1="68" x2="244" y2="92" marker-end="url(#ec1-arrow)"/>
+<line x1="150" y1="128" x2="244" y2="106" marker-end="url(#ec1-arrow)"/>
+<line x1="450" y1="98" x2="509" y2="98" marker-end="url(#ec1-arrow)"/>
+</g>
+<text x="320" y="192" text-anchor="middle" fill="var(--muted)">The sum never overflows in int; the loss happens at the store.</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a 32-bit MCU, `int16_t t = -5;` and `uint16_t limit = 10;`. What does `t < limit` evaluate to?',
+          kind: 'code',
+          choices: [
+            {
+              t: '1: both become `int`, and −5 < 10',
+              ok: true,
+              why: 'Both types are narrower than `int`, so promotion turns them into the `int` values −5 and 10. They now have the same type, no conversion to unsigned happens, and −5 is less than 10.',
+            },
+            {
+              t: '0: −5 becomes 65 531 as an unsigned value',
+              why: 'That conversion happens when a signed and an unsigned operand of the same width meet after promotion, as in `-1 < 1u`. Here promotion runs first, and it changes what the two operands are.',
+            },
+            {
+              t: '0: the 16-bit comparison wraps −5 round',
+              why: 'C never compares at a width narrower than `int`. Operands of 16 bits are promoted before the comparison.',
+            },
+            {
+              t: 'Undefined: signed and unsigned are mixed',
+              why: 'Mixed comparisons are defined by the conversion rules. The result can be surprising, but the standard says exactly what it is.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'predict',
       q: 'This function is meant to return the average of two 8-bit ADC samples. What does `average(200, 100)` return?',
       code: C`
@@ -269,6 +362,32 @@ uint8_t average(uint8_t a, uint8_t b)
       ],
       reveal:
         'Promotion to `int` is why arithmetic on small types usually "just works". It\'s also why the bug moves to wherever the value is stored or compared.',
+    },
+    {
+      t: 'worked',
+      title: 'A one-minute period on a 16-bit target',
+      problem:
+        'Code written for a Cortex-M is reused on an 8-bit AVR, where `int` is 16 bits. It sets a logging period with `uint32_t period_ms = 60 * 1000;`. Find out whether `period_ms` holds 60 000 on the AVR, and change the line so it does on every target.',
+      steps: [
+        {
+          ask: 'What type do the constants `60` and `1000` have?',
+          md: 'An integer constant with no suffix has type `int` when its value fits in `int`, and both of these fit. So `60 * 1000` is an `int` times an `int`, computed as `int`, whatever the type of the destination.',
+        },
+        {
+          ask: 'Does the product fit in a 16-bit `int`?',
+          md: 'A 16-bit `int` holds −32 768 to 32 767. The product is 60 000, which is larger than 32 767, so the multiplication overflows a signed type. That is undefined behaviour, and you cannot rely on the value that reaches `period_ms`.',
+        },
+        {
+          ask: 'Why does the `uint32_t` destination not help?',
+          md: 'The destination type is applied only when the finished `int` result is stored. The overflow has already happened by then. It is the same two-stage rule as before: compute at the width of the operands, then convert at the store.',
+        },
+        {
+          ask: 'What is the smallest change that makes the multiplication at least 32 bits wide on every target?',
+          md: 'Widen one operand before the multiplication: `uint32_t period_ms = 60UL * 1000UL;`. An `unsigned long` is at least 32 bits everywhere, so the product 60 000 is computed without overflow on the AVR, and the Cortex-M result is unchanged.',
+        },
+      ],
+      takeaway:
+        'Before you trust a constant expression on a new target, compare its largest intermediate value with the range of `int` on that target. A suffix or a cast on one operand sets the width of the whole calculation.',
     },
     clab({
       title: 'Read: widths and conversions on Bench-MCU',
@@ -406,6 +525,34 @@ guaranteed complete. Two changes to one variable without a sequence point betwee
 So when a macro behaves like a function, write a \`static inline\` function instead. It's type-checked, it evaluates
 each argument once, and it compiles to the same instructions.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A header defines `#define MAX(a, b) ((a) > (b) ? (a) : (b))`. How many ADC conversions does one use of `MAX(read_adc(), limit)` start?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Two if the reading exceeds `limit`, else one',
+              ok: true,
+              why: 'The expansion is `((read_adc()) > (limit) ? (read_adc()) : (limit))`. The comparison always calls `read_adc()`, and the chosen branch calls it again when the first reading was larger. The value you get back then comes from a second, different conversion.',
+            },
+            {
+              t: 'Always one, as the parentheses protect it',
+              why: 'Parentheses fix precedence. They do not stop the pasted text from appearing, and being evaluated, in more than one place.',
+            },
+            {
+              t: 'Always two, as `a` appears twice in the macro',
+              why: 'The conditional operator evaluates only one of its two branches, so the second appearance of the argument runs only some of the time.',
+            },
+            {
+              t: 'None until the result is actually used',
+              why: 'C evaluates an expression where it appears. Nothing waits until the result is needed.',
+            },
+          ],
+        },
+      ],
+    },
     clab({
       title: 'Debug: the countdown that runs off the start of the buffer',
       prompt: `\`print_reversed\` should print the bytes of a buffer from last to first. Run it: it does not stop at index 0. Find out why the loop condition can never be false, fix the loop, and make sure it also handles a length of 0.
@@ -536,6 +683,49 @@ wrapped between them (\`start = 65000\`, \`now = 200\`).
 
 The rule to take from this: decide the width each calculation must happen in, and state it with a cast or a correctly
 typed intermediate variable. Don't let the promotion rules decide for you.`,
+    {
+      t: 'worked',
+      title: 'A timeout that survives the counter wrapping',
+      problem: `A \`uint32_t ms_ticks\` counter goes up by one every millisecond and wraps to 0 after 2³² ms, about 49.7 days. A link monitor declares the link lost if no message arrives within \`timeout = 1000\` ms. The last message arrived at \`start = 4 294 967 000\`, shortly before the wrap.
+
+Compare two ways of testing for expiry, at \`now = 4 294 967 100\` (100 ms later) and at \`now = 704\` (1000 ms later, after the wrap):
+
+- deadline form: \`if (now >= start + timeout)\`
+- elapsed form: \`if (now - start >= timeout)\``,
+      steps: [
+        {
+          ask: 'What is `start + timeout` in 32-bit unsigned arithmetic?',
+          md: '4 294 967 000 + 1000 = 4 294 968 000, which is more than 2³² − 1 = 4 294 967 295. Unsigned arithmetic wraps modulo 2³² = 4 294 967 296, so the deadline comes out as 4 294 968 000 − 4 294 967 296 = 704.',
+        },
+        {
+          ask: 'What does the deadline form report at `now = 4 294 967 100`?',
+          md: '`4 294 967 100 >= 704` is true, so it declares the link lost after only 100 ms.',
+        },
+        {
+          ask: 'What does the elapsed form compute at the same moment?',
+          md: '`now - start` = 4 294 967 100 − 4 294 967 000 = 100. That is less than 1000, so nothing has expired, which is correct.',
+        },
+        {
+          ask: 'And at `now = 704`, after the counter has wrapped?',
+          md: '`704 - 4 294 967 000` wraps modulo 2³² to 704 + 4 294 967 296 − 4 294 967 000 = 1000. Since 1000 >= 1000, the timeout expires exactly on time. The subtraction wraps the same way the counter did, so the wrap cancels out.',
+        },
+      ],
+      takeaway:
+        'Compare elapsed time, `now - start`, with the timeout, with all three values the same unsigned width, and never compare `now` with a precomputed deadline. To test it, start the counter a few hundred ticks before the wrap in a PC test, so you do not have to wait 49.7 days on a board.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Arithmetic bugs that reach an output',
+      md: `On a board, a conversion bug drives hardware. The pulse loop at the top of this lesson never returns, so it would keep
+pulsing whatever is attached, and a timeout that expires early or never expires leaves an output in the wrong state.
+
+Before new arithmetic drives a real output:
+
+- Run it on your PC first, built with \`-Wall -Wextra\`, and feed it the edge values: 0, the type's maximum, and the values either side of a wrap.
+- Work out the widths for the target you will run on, not for your PC. \`int\` and \`long\` differ between them.
+- Give every loop that drives an output a bound you have checked, and run the first build on a development board with the output disconnected or driving only an LED.`,
+    },
     {
       t: 'refs',
       items: [
@@ -757,6 +947,34 @@ operator. There it's part of the type, and it means "\`p\` is a pointer to \`uin
 *p = 7;   -> CPU loads 0x2000FFF8 from p, then stores 07 00 00 00 at that address
 x         -> now 7`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In the picture, `x` holds 5 at `0x2000FFF8` on a little-endian MCU, and `p` points at it. What does `*(uint8_t *)p` read?',
+          kind: 'code',
+          choices: [
+            {
+              t: '5, the byte stored at 0x2000FFF8',
+              ok: true,
+              why: 'The cast keeps the address and changes the type, so the dereference reads one byte from `0x2000FFF8`. On a little-endian MCU the lowest byte of `x`, `05`, is stored first.',
+            },
+            {
+              t: '0xF8, the low byte of the address in p',
+              why: 'Those bytes belong to `p` itself, at `0x2000FFF4`. A dereference follows `p` to the address it holds and reads what is stored there.',
+            },
+            {
+              t: '0, the most significant byte of x',
+              why: 'On a little-endian MCU the least significant byte comes first in memory, and a one-byte read gets the byte at the lowest address.',
+            },
+            {
+              t: '0x2000FFF8, the address held in p',
+              why: 'That is the value of `p`. The `*` goes to that address and reads the object there, so the result is data, not an address.',
+            },
+          ],
+        },
+      ],
+    },
     `Notice that \`p\` takes 4 bytes in that picture. On a 32-bit MCU every pointer is 4 bytes, whatever it points to,
 because an address is 32 bits.
 
@@ -801,6 +1019,48 @@ void led_on(void)
         ],
       },
     ),
+    {
+      t: 'figure',
+      caption:
+        'What `*gpio_out = 1u << 5;` does on Bench-MCU: the CPU issues a 32-bit store to 0x40000004, the address decodes to the GPIO block and not to RAM, and bit 5 of the output latch drives pin 5. Simplified: the bus is drawn as a single arrow.',
+      svg: `<svg viewBox="0 0 700 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<defs><marker id="ec2-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<rect x="20" y="85" width="130" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+<rect x="260" y="85" width="140" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+<rect x="480" y="20" width="200" height="50" rx="6" fill="none" stroke="var(--muted)" stroke-dasharray="5 4"/>
+<rect x="480" y="120" width="200" height="64" rx="6" fill="var(--surface)" stroke="var(--copper)" stroke-width="2"/>
+<g fill="currentColor" text-anchor="middle">
+<text x="85" y="111">CPU</text>
+<text x="85" y="134">32-bit store</text>
+<text x="330" y="111">address</text>
+<text x="330" y="134">decoder</text>
+<text x="580" y="146">GPIO output latch</text>
+<text x="580" y="170">bit 5 = 1</text>
+<text x="205" y="105">0x40000004</text>
+</g>
+<text x="580" y="50" text-anchor="middle" fill="var(--muted)">RAM: not selected</text>
+<g stroke="currentColor" stroke-width="1.5" fill="none">
+<line x1="150" y1="117" x2="254" y2="117" marker-end="url(#ec2-arrow)"/>
+<line x1="400" y1="130" x2="474" y2="148" marker-end="url(#ec2-arrow)"/>
+<line x1="580" y1="184" x2="580" y2="214"/>
+</g>
+<line x1="400" y1="104" x2="474" y2="52" stroke="var(--muted)" stroke-dasharray="4 4"/>
+<circle cx="580" cy="218" r="4" fill="var(--sig1)"/>
+<text x="594" y="223" fill="currentColor">pin 5 high</text>
+</svg>`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Before your first register write on a real board',
+      md: `A store to a peripheral address changes hardware at once, so a wrong address or a wrong value changes the wrong
+thing. Notice also that \`*gpio_out = 1u << 5;\` writes all 32 bits of the latch: pin 5 goes high, and every other pin
+that latch drives goes low, including any that were holding something on.
+
+- Check the address and the bit number against the datasheet, digit by digit, before the first run.
+- Find out what is wired to every pin the write can change, not only the one you meant to change.
+- Run the code in the simulator first, then on a development board with nothing on those pins but LEDs or a meter.`,
+    },
     `## Worked example: returning a result through an out parameter
 
 That was the hardware use. Here's the other one from the start of the lesson, a function that hands back a result and
@@ -908,6 +1168,76 @@ address: \`uint32_t result; read_sensor(&result);\`.
 
 There's a second classic mistake in declarations. \`int *a, b;\` declares one pointer and one \`int\`, because the
 \`*\` binds to the name and not to the type.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Inside `void show(const uint8_t *p)`, someone writes `uint8_t *w = (uint8_t *)p; *w = 0;`. The caller passed a `static const` table that the linker placed in flash. What happens?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'It builds; the store faults or does nothing',
+              ok: true,
+              why: 'The cast removes `const`, so the compiler has nothing left to check. At run time the store goes to a flash address, and as this lesson described, writes to flash usually fault or are ignored.',
+            },
+            {
+              t: 'The compiler rejects the store through `w`',
+              why: 'The compiler checks the type of `w`, and `w` is a plain `uint8_t *`. The cast told it to stop checking.',
+            },
+            {
+              t: 'The byte in the flash table is set to 0',
+              why: 'An ordinary store does not change flash the way it changes RAM, so the table keeps its contents. The cast changed only what the compiler allows.',
+            },
+            {
+              t: 'The cast gives `w` a writable copy of it',
+              why: 'A cast converts the pointer value. It copies no data, so `w` holds the same address as `p`.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Handing back a position through a pointer to a pointer',
+      problem:
+        'A receive routine needs a function that finds the first byte equal to `value` in a buffer and hands the caller a pointer to it. The function returns `true` or `false`, so the pointer has to travel through an out parameter. The received bytes are `rx[4] = { 0x7E, 0x01, 0x55, 0x7E }`, and for this example `rx` starts at `0x2000_0100`. Trace a search for `0x55`, then a search for `0x99`.',
+      code: C`
+static bool find_marker(const uint8_t *buf, size_t len, uint8_t value,
+                        const uint8_t **where)
+{
+    if (buf == NULL || where == NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < len; i++) {
+        if (buf[i] == value) {
+            *where = &buf[i];          /* store into the caller's pointer */
+            return true;
+        }
+    }
+    return false;                      /* *where is left untouched */
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'The caller wants the result in `const uint8_t *hit`. What does it pass as the last argument, and why that type?',
+          md: 'It passes `&hit`, which has type `const uint8_t **`. To change a caller\'s `T`, a function needs a `T *`, and here `T` is `const uint8_t *`. So the call is `find_marker(rx, 4, 0x55, &hit)`, with `hit` set to `NULL` beforehand.',
+        },
+        {
+          ask: 'At which index does the loop stop, and what value is stored through `where`?',
+          md: '`buf[0]` is `0x7E`, `buf[1]` is `0x01`, `buf[2]` is `0x55`: a match at `i = 2`. `&buf[2]` is the address of that byte, `0x2000_0102`, and `*where = ...` stores it into `hit` in the caller\'s frame.',
+        },
+        {
+          ask: 'What does the caller read through `hit` afterwards?',
+          md: '`*hit` reads the byte at `0x2000_0102`, which is `0x55`. The pointer refers into `rx` itself, so it stays valid exactly as long as `rx` does.',
+        },
+        {
+          ask: 'Now search for `0x99`. What is in `hit` after the call, and what must the caller do before using it?',
+          md: 'No byte matches, so the function returns `false` without writing through `where`, and `hit` still holds `NULL`. The caller must test the return value before dereferencing `hit`. On many Cortex-M parts, reading through `NULL` returns whatever is at address 0 without any fault, so a missing check would quietly hand the parser wrong data.',
+        },
+      ],
+      takeaway:
+        'An out parameter for a pointer is a pointer to a pointer. Write through it only on success, and have the caller check the return value before it uses the result.',
     },
     {
       t: 'predict',
@@ -1201,6 +1531,34 @@ prints depends on what ran in between.
 You'll fix exactly this bug in the allocation lesson. For now, pick up the habit that prevents it: for every pointer,
 be able to name the object it points at and say when that object stops existing.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'Which of these functions returns a pointer that the caller can still use safely after the call returns?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`char *fmt(char *out) { /* fill out */ return out; }`',
+              ok: true,
+              why: "The pointer refers to the caller's own buffer, which exists for as long as the caller keeps it. The function only borrowed it.",
+            },
+            {
+              t: '`char *fmt(void) { char buf[16]; /* fill */ return buf; }`',
+              why: '`buf` lives in the function\'s stack frame, and that frame ends when the function returns. The caller is left holding a dangling pointer.',
+            },
+            {
+              t: '`int *last(int v) { return &v; }`',
+              why: 'A parameter is a local copy that lives in the function\'s frame, so its address stops being valid on return like any other local.',
+            },
+            {
+              t: '`char *fmt(void) { char *p; /* fill p */ return p; }`',
+              why: 'An uninitialised pointer refers to no object at all, so there is nothing whose lifetime you could name, and the writes through it land at a random address.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'refs',
       items: [
         {
@@ -1486,6 +1844,79 @@ int main(void)
         ],
       },
     ),
+    {
+      t: 'figure',
+      caption:
+        'The same starting address, two pointer types. Each cell is one byte, labelled with the low three hex digits of its address (0x2000_0100 to 0x2000_010F). A uint8_t pointer steps one cell; a uint32_t pointer steps one bracket of four.',
+      svg: `<svg viewBox="0 0 720 220" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<defs><marker id="ec3-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text x="40" y="20" fill="currentColor">uint8_t *p moves 1 byte per step</text>
+<g fill="currentColor" text-anchor="middle">
+<text x="60" y="46">p</text>
+<text x="100" y="46">p+1</text>
+<text x="180" y="46">p+3</text>
+</g>
+<g stroke="var(--sig1)" stroke-width="1.5">
+<line x1="60" y1="52" x2="60" y2="68" marker-end="url(#ec3-arrow)"/>
+<line x1="100" y1="52" x2="100" y2="68" marker-end="url(#ec3-arrow)"/>
+<line x1="180" y1="52" x2="180" y2="68" marker-end="url(#ec3-arrow)"/>
+</g>
+<g fill="var(--surface)" stroke="currentColor">
+<rect x="40" y="70" width="40" height="36"/><rect x="80" y="70" width="40" height="36"/><rect x="120" y="70" width="40" height="36"/><rect x="160" y="70" width="40" height="36"/>
+<rect x="200" y="70" width="40" height="36"/><rect x="240" y="70" width="40" height="36"/><rect x="280" y="70" width="40" height="36"/><rect x="320" y="70" width="40" height="36"/>
+<rect x="360" y="70" width="40" height="36"/><rect x="400" y="70" width="40" height="36"/><rect x="440" y="70" width="40" height="36"/><rect x="480" y="70" width="40" height="36"/>
+<rect x="520" y="70" width="40" height="36"/><rect x="560" y="70" width="40" height="36"/><rect x="600" y="70" width="40" height="36"/><rect x="640" y="70" width="40" height="36"/>
+</g>
+<g fill="currentColor" text-anchor="middle" font-size="13">
+<text x="60" y="93">100</text><text x="100" y="93">101</text><text x="140" y="93">102</text><text x="180" y="93">103</text>
+<text x="220" y="93">104</text><text x="260" y="93">105</text><text x="300" y="93">106</text><text x="340" y="93">107</text>
+<text x="380" y="93">108</text><text x="420" y="93">109</text><text x="460" y="93">10A</text><text x="500" y="93">10B</text>
+<text x="540" y="93">10C</text><text x="580" y="93">10D</text><text x="620" y="93">10E</text><text x="660" y="93">10F</text>
+</g>
+<g fill="none" stroke="var(--copper)" stroke-width="2">
+<path d="M43 112 v10 h154 v-10"/><path d="M203 112 v10 h154 v-10"/><path d="M363 112 v10 h154 v-10"/><path d="M523 112 v10 h154 v-10"/>
+</g>
+<g stroke="var(--copper)" stroke-width="1.5">
+<line x1="60" y1="150" x2="60" y2="130" marker-end="url(#ec3-arrow)"/>
+<line x1="220" y1="150" x2="220" y2="130" marker-end="url(#ec3-arrow)"/>
+<line x1="540" y1="150" x2="540" y2="130" marker-end="url(#ec3-arrow)"/>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="60" y="168">p</text>
+<text x="220" y="168">p+1</text>
+<text x="540" y="168">p+3</text>
+</g>
+<text x="40" y="205" fill="currentColor">uint32_t *p moves 4 bytes per step</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`uint16_t samples[20]` starts at `0x2000_0200`. A loop bound is set with `const uint16_t *end = samples + 20;`. Which address does `end` hold?',
+          kind: 'code',
+          choices: [
+            {
+              t: '0x2000_0228',
+              ok: true,
+              why: 'Twenty elements of 2 bytes move the pointer by 40 bytes, which is `0x28`. `end` is the one-past-the-end address, which the loop compares against and never dereferences.',
+            },
+            {
+              t: '0x2000_0226',
+              why: 'That is the address of the last element, `samples[19]`. Adding the full element count goes one step further.',
+            },
+            {
+              t: '0x2000_0214',
+              why: 'That adds 20 bytes. Pointer arithmetic counts in elements of the pointed-to type, and each element here is 2 bytes.',
+            },
+            {
+              t: '0x2000_0250',
+              why: 'That would be right for 4-byte elements. Check the size of the type this pointer refers to.',
+            },
+          ],
+        },
+      ],
+    },
     `## On hardware: there is no bounds check
 
 So what happens when \`buf[i]\` runs with \`i\` too large? The CPU computes the address and performs the access, exactly
@@ -1505,6 +1936,45 @@ Bench-MCU models this faithfully: its memory is a flat byte array, and an out-of
 \`N + 1\` iterations, and the last one touches one element past the end. The safe shape is always \`i < N\`.
 
 For strings, remember the terminating zero byte. A 7-character name needs an 8-byte array.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A serial number has 12 characters. The code declares `char sn[12];` and copies the string in, including its terminator. Which byte does the copy write out of bounds?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`sn[12]`, which receives the terminator',
+              ok: true,
+              why: 'Twelve characters fill `sn[0]` to `sn[11]`, and the terminating zero needs a thirteenth byte. It lands on whatever the compiler placed after the array.',
+            },
+            {
+              t: 'None, because the terminator takes the last slot',
+              why: 'The last slot, `sn[11]`, already holds the twelfth character. An array has no spare byte beyond its declared size.',
+            },
+            {
+              t: '`sn[11]`, the last character written',
+              why: 'Valid indices for 12 elements run from 0 to 11, so `sn[11]` is inside the array.',
+            },
+            {
+              t: '`sn[13]`, two bytes past the end',
+              why: 'Count the bytes: 12 characters plus one terminator is 13 bytes, which occupy indices 0 to 12.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Testing buffer code without corrupting a board',
+      md: `On a board, an out-of-bounds write changes whatever sits next to the buffer: another variable, a saved return
+address, or a value that controls an output. Nothing reports it, and the board may carry on in a wrong state.
+
+- Test code that walks buffers on your PC first, where a sanitizer catches the bad access at the moment it happens. The defensive C lesson shows the flags (\`-fsanitize=address,undefined\`).
+- Test the edge lengths on purpose: 0, 1, exactly full, and one more than full.
+- Only then run it on a development board, with anything that can move or heat disconnected until the code has run cleanly.`,
     },
     {
       t: 'predict',

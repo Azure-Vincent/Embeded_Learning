@@ -73,6 +73,34 @@ address, one OR, one store.`,
       props: { challenge: 'toggle' },
       caption: 'Toggle a bit with XOR, so that it flips each time.',
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`GPIO_OUT` holds `0x0208` (pins 3 and 9 high). What does it hold after `GPIO_OUT ^= (1u << 3) | (1u << 5);`?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`0x0220`',
+              ok: true,
+              why: 'XOR inverts every bit where the mask has a 1. Pin 3 goes from 1 to 0 and pin 5 from 0 to 1, while pin 9 is outside the mask and keeps its 1.',
+            },
+            {
+              t: '`0x0228`',
+              why: 'That is the result of an OR, which can only add 1s. XOR flips a bit that is already 1, so pin 3 cannot stay high.',
+            },
+            {
+              t: '`0x0200`',
+              why: 'That would need both masked bits forced to 0, which is what an AND with the inverted mask does. XOR turns a 0 into a 1.',
+            },
+            {
+              t: '`0x0028`',
+              why: 'Pin 9 is not in the mask, and XOR with 0 keeps a bit as it was. Only a plain assignment would have wiped it.',
+            },
+          ],
+        },
+      ],
+    },
     clab({
       title: 'Debug: LEDs that switch each other off',
       prompt: `Three LEDs are on pins 3, 5 and 9. The program configures all three as outputs, turns all three on, then turns LED 5 off. Afterwards pins 3 and 9 should be outputs driving high and pin 5 an output driving low:
@@ -164,6 +192,18 @@ int main(void)
       ],
       explain: `Plain assignment replaces the register; \`|=\` and \`&= ~\` update one bit of it. The inverted mask is right in \`led_off\`, but it belongs on the right of an AND, where its 1 bits mean "keep". Plain \`=\` is correct only when you intend to define every bit, for example once during initialisation.`,
     }),
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Direction registers on a real board',
+      md: `On the simulator a wrong \`GPIO_DIR\` write only shows up as a wrong hex value. On a board, a 1 in a direction bit makes
+the chip drive that pin. If something else is driving the same wire (another chip's output, or a button that connects
+it straight to ground), the two fight, and an ordinary GPIO output keeps driving until something overheats.
+
+Before you make a pin an output, check on the schematic what the pin is wired to. Change direction bits one at a time
+with \`|=\` and \`&= ~\`, never with a whole-register \`=\` that also redefines pins you didn't mean to touch. And try new
+pin code first on a development board with nothing extra connected.`,
+    },
     `## Multi-bit fields
 
 So far each setting has been one bit. Many settings need more than that. On Bench-MCU the ADC channel number occupies
@@ -210,6 +250,98 @@ ADC_CTRL = tmp;                                        /* write once       */
         ],
       },
     ),
+    {
+      t: 'figure',
+      caption:
+        'Selecting ADC channel 6 when ADC_CTRL holds 0x90 (channel 9): clear the field, insert the new value, add START, and only then write the register, once.',
+      svg: `<svg viewBox="0 0 640 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<text x="310" y="22" text-anchor="middle">CH field (bits 7:4)</text>
+<text x="530" y="22" text-anchor="middle">START</text>
+<path d="M232 32 H388" fill="none" stroke="var(--link)" stroke-width="2"/>
+<path d="M512 32 H548" fill="none" stroke="var(--copper)" stroke-width="2"/>
+<text x="250" y="56" text-anchor="middle" fill="var(--muted)">7</text>
+<text x="290" y="56" text-anchor="middle" fill="var(--muted)">6</text>
+<text x="330" y="56" text-anchor="middle" fill="var(--muted)">5</text>
+<text x="370" y="56" text-anchor="middle" fill="var(--muted)">4</text>
+<text x="410" y="56" text-anchor="middle" fill="var(--muted)">3</text>
+<text x="450" y="56" text-anchor="middle" fill="var(--muted)">2</text>
+<text x="490" y="56" text-anchor="middle" fill="var(--muted)">1</text>
+<text x="530" y="56" text-anchor="middle" fill="var(--muted)">0</text>
+<text x="12" y="91">read ADC_CTRL</text>
+<rect x="230" y="70" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="250" y="91" text-anchor="middle">1</text>
+<rect x="270" y="70" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="290" y="91" text-anchor="middle">0</text>
+<rect x="310" y="70" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="330" y="91" text-anchor="middle">0</text>
+<rect x="350" y="70" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="370" y="91" text-anchor="middle">1</text>
+<rect x="390" y="70" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="410" y="91" text-anchor="middle">0</text>
+<rect x="430" y="70" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="450" y="91" text-anchor="middle">0</text>
+<rect x="470" y="70" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="490" y="91" text-anchor="middle">0</text>
+<rect x="510" y="70" width="40" height="30" fill="var(--surface)" stroke="var(--copper)" stroke-width="2"/>
+<text x="530" y="91" text-anchor="middle">0</text>
+<text x="584" y="91">0x90</text>
+<text x="12" y="137">clear: &amp; ~0xF0</text>
+<rect x="230" y="116" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="250" y="137" text-anchor="middle">0</text>
+<rect x="270" y="116" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="290" y="137" text-anchor="middle">0</text>
+<rect x="310" y="116" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="330" y="137" text-anchor="middle">0</text>
+<rect x="350" y="116" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="370" y="137" text-anchor="middle">0</text>
+<rect x="390" y="116" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="410" y="137" text-anchor="middle">0</text>
+<rect x="430" y="116" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="450" y="137" text-anchor="middle">0</text>
+<rect x="470" y="116" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="490" y="137" text-anchor="middle">0</text>
+<rect x="510" y="116" width="40" height="30" fill="var(--surface)" stroke="var(--copper)" stroke-width="2"/>
+<text x="530" y="137" text-anchor="middle">0</text>
+<text x="584" y="137">0x00</text>
+<text x="12" y="183">insert: | (6 &lt;&lt; 4)</text>
+<rect x="230" y="162" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="250" y="183" text-anchor="middle">0</text>
+<rect x="270" y="162" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="290" y="183" text-anchor="middle">1</text>
+<rect x="310" y="162" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="330" y="183" text-anchor="middle">1</text>
+<rect x="350" y="162" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="370" y="183" text-anchor="middle">0</text>
+<rect x="390" y="162" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="410" y="183" text-anchor="middle">0</text>
+<rect x="430" y="162" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="450" y="183" text-anchor="middle">0</text>
+<rect x="470" y="162" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="490" y="183" text-anchor="middle">0</text>
+<rect x="510" y="162" width="40" height="30" fill="var(--surface)" stroke="var(--copper)" stroke-width="2"/>
+<text x="530" y="183" text-anchor="middle">0</text>
+<text x="584" y="183">0x60</text>
+<text x="12" y="229">set START: | 1</text>
+<rect x="230" y="208" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="250" y="229" text-anchor="middle">0</text>
+<rect x="270" y="208" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="290" y="229" text-anchor="middle">1</text>
+<rect x="310" y="208" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="330" y="229" text-anchor="middle">1</text>
+<rect x="350" y="208" width="40" height="30" fill="var(--surface)" stroke="var(--link)" stroke-width="2"/>
+<text x="370" y="229" text-anchor="middle">0</text>
+<rect x="390" y="208" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="410" y="229" text-anchor="middle">0</text>
+<rect x="430" y="208" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="450" y="229" text-anchor="middle">0</text>
+<rect x="470" y="208" width="40" height="30" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="490" y="229" text-anchor="middle">0</text>
+<rect x="510" y="208" width="40" height="30" fill="var(--surface)" stroke="var(--copper)" stroke-width="2"/>
+<text x="530" y="229" text-anchor="middle">1</text>
+<text x="584" y="229">0x61</text>
+<text x="320" y="272" text-anchor="middle">all of this happens in a local; then one store: ADC_CTRL = 0x61</text>
+</svg>`,
+    },
     {
       t: 'widget',
       name: 'register-bits',
@@ -327,6 +459,34 @@ int main(void)
       ],
       explain: `Clear-then-insert is the only way to *replace* a field. Building the new value in a local and writing once also lets the channel and the START bit arrive in the same store. The polling loop is the software half of a hardware handshake: the converter needs time, and \`DONE\` is how it says the data register is valid.`,
     }),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`ADC_CTRL` reads `0x000000A1`. What does `(ADC_CTRL & ADC_CTRL_CH_MASK) >> ADC_CTRL_CH_SHIFT` give?',
+          kind: 'code',
+          choices: [
+            {
+              t: '10',
+              ok: true,
+              why: 'The mask keeps bits 7:4, giving `0xA0`, and the shift by 4 moves them down to `0xA`. The START bit in bit 0 is thrown away by the mask.',
+            },
+            {
+              t: '160',
+              why: 'That is `0xA0`, the field still sitting at bits 7:4. The shift is the step that turns the isolated bits into a channel number from 0 to 15.',
+            },
+            {
+              t: '1',
+              why: 'That is bit 0, the START bit. The channel field lives four bits higher, and the mask discards bit 0.',
+            },
+            {
+              t: '161',
+              why: 'That is the whole register read as a number. Without the mask and the shift, the START bit and the channel stay mixed together.',
+            },
+          ],
+        },
+      ],
+    },
     `## Registers where read-modify-write is wrong
 
 Read-modify-write quietly assumes the register behaves like memory: what you read is what was last written, and writing
@@ -402,6 +562,37 @@ int main(void)
       md: `It looks like "set the bit", and it compiles to a read, an OR and a write. The trouble is in the write: it carries a 1
 for **every flag that was pending at the moment of the read**, so all of them are cleared. The symptom you'd see is an
 interrupt or error that occasionally goes missing. For W1C registers, write the mask with plain \`=\`.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An event register `EVT` is clear-on-read (RC): a read returns the pending flags and clears all of them. Events A and B are both pending when this code runs. What happens?',
+          kind: 'code',
+          code: `if (EVT & EVT_A) { handle_a(); }
+if (EVT & EVT_B) { handle_b(); }`,
+          lang: 'c',
+          choices: [
+            {
+              t: 'Event B is lost, because the first read already cleared its flag',
+              ok: true,
+              why: 'Each `EVT` in the source is a separate read. The first one returns both flags and clears them, so the second read sees 0 for B. Read the register once into a local and test the local twice.',
+            },
+            {
+              t: 'Both handlers run, because each test reads the flags it needs',
+              why: 'That holds for a register that behaves like memory. On an RC register the read itself changes the register, so whatever the first read returned is gone for the next one.',
+            },
+            {
+              t: 'Event A is lost, because the second read clears it before `handle_a` runs',
+              why: 'The reads happen in source order, and `handle_a` runs between them. A has already been seen by the time of the second read.',
+            },
+            {
+              t: 'Nothing goes wrong as long as `EVT` is declared `volatile`',
+              why: '`volatile` makes the compiler perform both reads, and the second read is the one that finds the flags already cleared. The qualifier cannot make a read harmless.',
+            },
+          ],
+        },
+      ],
     },
     `### Set, clear and toggle registers
 
@@ -700,6 +891,75 @@ Let's apply this to Bench-MCU's \`UART_DATA\`. It's RW, but a read *pops the rec
 be sure" discards a byte, and a debugger's live register view can do the same. Some registers don't behave like
 memory, and the manual is where you find out which.`,
     {
+      t: 'worked',
+      title: 'Reading a status register at a breakpoint',
+      problem: `Your program is halted at a breakpoint, and the debugger's peripheral view shows Bench-MCU's \`UART_STATUS\` as
+\`0x00000005\`. The register table in \`docs/BENCH_MCU.md\` lists it as RO, with bit 0 \`TX_READY\`, bit 1 \`RX_AVAIL\` and
+bit 2 \`RX_OVERRUN\`. Work out what the UART is telling you, and what you can look at next without disturbing it.`,
+      steps: [
+        {
+          ask: 'Which bits are set in 0x5?',
+          md: '`0x5` is `101` in binary, so bits 0 and 2 are 1 and bit 1 is 0. Bits 31 to 3 are all 0.',
+        },
+        {
+          ask: 'What does each of those bits say about the UART?',
+          md: '`TX_READY` = 1: the transmitter can take another byte. `RX_AVAIL` = 0: no received byte is waiting. `RX_OVERRUN` = 1: by the usual meaning of an overrun flag, a byte arrived when there was no room for it, so at least one received byte has been lost. The manual says exactly what sets this flag and what clears it, and you need both answers before you touch it.',
+        },
+        {
+          ask: 'Which of the UART registers is safe to show in a live view?',
+          md: '`UART_STATUS` is read-only and the table lists no side effect for reading it, so watching it changes nothing. `UART_DATA` is different: a read pops the next received byte. Leave it out of the live view, or every refresh is one more read the firmware never sees.',
+        },
+        {
+          ask: 'Before you blame the receive code for the overrun, what else could have caused it?',
+          md: 'The breakpoint itself. While the CPU is halted, nothing reads the UART, but the sender keeps sending. Check whether bytes were arriving while you were stopped. If they were, the overrun tells you about your debugging session and says nothing yet about the firmware.',
+        },
+      ],
+      takeaway:
+        'Decode a register value bit by bit against the table, then ask the same two questions of every register you plan to look at: does reading it change anything, and could your own debugging have caused what you see?',
+    },
+    {
+      t: 'worked',
+      title: 'Changing a divisor that may only change while the UART is off',
+      problem: `UART0 on Bench-MCU is running with \`UART_CTRL\` = \`0x3\` (\`ENABLE\` in bit 0, \`RX_IRQ_EN\` in bit 1) and
+\`UART_BAUD\` = 104. You need the divisor to be 52. Suppose the manual gives this ordering rule (question 4 above): the
+divisor may only change while the UART is disabled. Bench-MCU itself only stores the divisor, so treat this as practice
+for a chip that does enforce such a rule. Plan the writes so that no byte is cut short and \`RX_IRQ_EN\` survives.`,
+      steps: [
+        {
+          ask: 'What has to finish before you disable the UART?',
+          md: 'The byte written last may still be on its way out. Poll until `TX_READY` (bit 0 of `UART_STATUS`) reads 1, as `uart0_putc` does. On a real chip, check the manual for which flag means the last bit has actually left the pin.',
+        },
+        {
+          ask: 'Which statement disables the UART and keeps RX_IRQ_EN?',
+          md: '`UART_CTRL &= ~UART_CTRL_ENABLE;` reads `0x3`, ANDs with `~0x1` and writes `0x2`. A plain `UART_CTRL = 0;` would also stop the UART, but it writes `0x0` and silently switches off the receive interrupt as well.',
+        },
+        {
+          ask: 'How do you write the new divisor?',
+          md: '`UART_BAUD = 52;`. Here a plain assignment is right, because the whole register is the divisor and you mean to define all of it.',
+        },
+        {
+          ask: 'How do you turn the UART back on, and what should you read back?',
+          md: '`UART_CTRL |= UART_CTRL_ENABLE;` reads `0x2` and writes `0x3`. Read both registers back: `UART_BAUD` should be 52 and `UART_CTRL` should be `0x3`, the value you started with.',
+        },
+      ],
+      takeaway:
+        'Disable, change, re-enable, with each step a read-modify-write that touches only its own bit, and finish by reading back. The same order applies to any field the manual says may only change while a peripheral is stopped.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Your first writes to an unfamiliar register',
+      md: `On real hardware a register write can do more than change a number. A pin-function register can hand the debug pins
+over to GPIO and cut off your probe (the debugging section shows the way back in, connect under reset, which needs the
+reset line wired to the probe). A clock or power register can stop the very peripheral you are watching.
+
+So before the first write, read the register straight after a reset, before your code has touched it, and compare it
+with the reset value in the manual. If they differ, your
+address or overlay is wrong, and you've found out without changing anything. Then change one field at a time and read
+it back, on a development board whose recovery path you have already tried. Keep live views closed on registers that
+change state when they're read.`,
+    },
+    {
       t: 'refs',
       items: [
         {
@@ -942,6 +1202,41 @@ int main(void)
       props: { source: 'struct record {\n  uint8_t  tag;\n  uint32_t value;\n  uint16_t crc;\n};' },
       caption: 'This is the record from the example. Find the padding, then reorder the fields to make it smaller.',
     },
+    {
+      t: 'worked',
+      title: 'Shrinking a log record that is kept 64 times in RAM',
+      problem: `A data logger keeps the last 64 entries of this record in a static array, on a 32-bit MCU that aligns 4-byte types
+to 4 and 2-byte types to 2. How big is one record, how much smaller can reordering make it, and how do you stop a later
+edit from quietly undoing the saving?`,
+      code: `typedef struct {
+    uint8_t  flags;
+    uint32_t timestamp;
+    uint8_t  id;
+    uint32_t value;
+    uint16_t crc;
+} log_entry_t;`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'Where does each field land, and what is sizeof?',
+          md: '`flags` at 0, then 3 padding bytes so `timestamp` can start at 4 (4 to 7). `id` at 8, then 3 more padding bytes so `value` can start at 12 (12 to 15). `crc` at 16 to 17. That is 18 bytes, rounded up to the next multiple of 4: `sizeof` is 20, and 8 of those bytes are padding.',
+        },
+        {
+          ask: 'Which order removes the padding?',
+          md: 'Put the widest fields first: `timestamp` at 0, `value` at 4, `crc` at 8 to 9, `flags` at 10, `id` at 11. That is 12 bytes, already a multiple of 4, so there is no trailing padding either. `sizeof` is 12.',
+        },
+        {
+          ask: 'What does that save across the whole array?',
+          md: '64 × 20 = 1 280 bytes before, 64 × 12 = 768 bytes after, so the reorder gives back 512 bytes of RAM, which would be a quarter of the RAM on an MCU with 2 KiB.',
+        },
+        {
+          ask: 'How do you make the build fail if someone adds a field in the wrong place later?',
+          md: 'Add `_Static_assert(sizeof(log_entry_t) == 12, "log_entry_t grew");` next to the type. The size is checked on every build, at no cost at run time. If the record is also written to flash or sent to another system, assert the offsets with `offsetof` too, because a reorder changes them.',
+        },
+      ],
+      takeaway:
+        'Order fields from widest to narrowest and check the result with `sizeof` and `_Static_assert`. Reordering is free for data that stays inside one program, and a format change for data that leaves it.',
+    },
     `## On hardware: a struct laid over a peripheral
 
 Fixed offsets from a start address should sound familiar, because that's also how a peripheral is described. Its
@@ -976,6 +1271,48 @@ from a machine-readable description of the chip.
 It also buys you something practical. A second UART is the same struct type at a different base address, so one driver
 can serve both by taking a \`uart_regs_t *\` parameter.`,
     {
+      t: 'figure',
+      caption:
+        'The uart_regs_t overlay laid over Bench-MCU UART0: each field offset plus the base address 0x40001000 gives the address of one register.',
+      svg: `<svg viewBox="0 0 660 264" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<text x="130" y="24" text-anchor="middle">uart_regs_t: field offsets</text>
+<text x="510" y="24" text-anchor="middle">UART0: register addresses</text>
+<rect x="20" y="40" width="220" height="36" fill="var(--surface)" stroke="currentColor"/>
+<text x="34" y="63">DATA</text>
+<text x="226" y="63" text-anchor="end" fill="var(--muted)">+0x00</text>
+<rect x="380" y="40" width="260" height="36" fill="var(--surface)" stroke="var(--copper)"/>
+<text x="394" y="63">0x40001000</text>
+<text x="626" y="63" text-anchor="end" fill="var(--muted)">UART_DATA</text>
+<path d="M244 58 H370" fill="none" stroke="var(--link)" stroke-width="2"/>
+<path d="M378 58 l-10 -5 v10 z" fill="var(--link)"/>
+<rect x="20" y="88" width="220" height="36" fill="var(--surface)" stroke="currentColor"/>
+<text x="34" y="111">STATUS</text>
+<text x="226" y="111" text-anchor="end" fill="var(--muted)">+0x04</text>
+<rect x="380" y="88" width="260" height="36" fill="var(--surface)" stroke="var(--copper)"/>
+<text x="394" y="111">0x40001004</text>
+<text x="626" y="111" text-anchor="end" fill="var(--muted)">UART_STATUS</text>
+<path d="M244 106 H370" fill="none" stroke="var(--link)" stroke-width="2"/>
+<path d="M378 106 l-10 -5 v10 z" fill="var(--link)"/>
+<rect x="20" y="136" width="220" height="36" fill="var(--surface)" stroke="currentColor"/>
+<text x="34" y="159">CTRL</text>
+<text x="226" y="159" text-anchor="end" fill="var(--muted)">+0x08</text>
+<rect x="380" y="136" width="260" height="36" fill="var(--surface)" stroke="var(--copper)"/>
+<text x="394" y="159">0x40001008</text>
+<text x="626" y="159" text-anchor="end" fill="var(--muted)">UART_CTRL</text>
+<path d="M244 154 H370" fill="none" stroke="var(--link)" stroke-width="2"/>
+<path d="M378 154 l-10 -5 v10 z" fill="var(--link)"/>
+<rect x="20" y="184" width="220" height="36" fill="var(--surface)" stroke="currentColor"/>
+<text x="34" y="207">BAUD</text>
+<text x="226" y="207" text-anchor="end" fill="var(--muted)">+0x0C</text>
+<rect x="380" y="184" width="260" height="36" fill="var(--surface)" stroke="var(--copper)"/>
+<text x="394" y="207">0x4000100C</text>
+<text x="626" y="207" text-anchor="end" fill="var(--muted)">UART_BAUD</text>
+<path d="M244 202 H370" fill="none" stroke="var(--link)" stroke-width="2"/>
+<path d="M378 202 l-10 -5 v10 z" fill="var(--link)"/>
+<text x="330" y="250" text-anchor="middle">UART0-&gt;CTRL is base 0x40001000 + offset 0x08 = 0x40001008</text>
+</svg>`,
+    },
+    {
       t: 'callout',
       kind: 'warn',
       title: 'Cautions for register overlays',
@@ -983,6 +1320,47 @@ can serve both by taking a \`uart_regs_t *\` parameter.`,
 - **Every field must be \`volatile\`.** Otherwise the optimiser may drop or merge accesses (that's the next lesson).
 - **Do not use bit-fields for register bits** in portable code, for two reasons. The order in which a compiler allocates bit-fields within a word is implementation-defined. And a bit-field write is a hidden read-modify-write of the whole register, which is wrong for W1C and write-only bits.
 - **Prefer the vendor's header** over writing your own. It was generated from the same data as the reference manual.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A hand-written overlay declares `STATUS` as `volatile uint16_t` by mistake; the other three fields stay `volatile uint32_t`. What is `offsetof(uart_regs_t, CTRL)` now?',
+          kind: 'code',
+          choices: [
+            {
+              t: '0x08',
+              ok: true,
+              why: '`STATUS` ends at offset 6, and the compiler inserts 2 padding bytes so the 4-byte `CTRL` can start at a multiple of 4. The offset survives, which is why this mistake is easy to miss: what breaks is the width of every `STATUS` access.',
+            },
+            {
+              t: '0x06',
+              why: '`CTRL` is a 4-byte field, and the compiler will not start it at an address that is not a multiple of 4. Something has to fill the 2 bytes after `STATUS`.',
+            },
+            {
+              t: '0x0A',
+              why: 'That adds 4 bytes of padding instead of 2. The compiler adds only as much as it needs to reach the next multiple of 4.',
+            },
+            {
+              t: '0x04',
+              why: '`STATUS` still sits at offset 4 and takes up 2 bytes there. `CTRL` has to come after it, because fields are never reordered or overlapped.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Check an overlay before it writes to a real chip',
+      md: `An overlay with a wrong offset compiles cleanly, and its first write lands in a different register: a divisor written
+into a control register, or an enable bit set in a peripheral you never meant to start. On a board, that can drive pins
+or start hardware you haven't prepared for.
+
+Before the first run on hardware, put a \`_Static_assert\` on the offset of every field and compare each one with the
+register map in the manual. Then make the first run read-only: read the registers through the overlay straight after
+reset (skipping any that change state when read, such as a receive data register) and compare the values with the
+reset values in the manual. Writes come after the reads agree.`,
     },
     clab({
       title: 'Write: a UART through a register struct',
@@ -1234,6 +1612,34 @@ int main(void)
       ],
       explain: `\`memcpy\` (like a union or a pointer cast) reproduces the machine's byte order: \`01 02\` became \`0x0201\`. The shift-and-OR form states the protocol's order in the code and is independent of the CPU. A length that is 256 times too large, used unchecked as a copy size, is how a parsing mistake becomes a buffer overflow.`,
     }),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A little-endian sensor sends the `uint16_t` value 1000 (`0x03E8`) by `memcpy`ing it into its packet. A big-endian gateway `memcpy`s the same two bytes into its own `uint16_t`. What value does the gateway see?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`0xE803`',
+              ok: true,
+              why: 'The sender stores the low byte first, so the packet holds `E8 03`. The big-endian gateway treats the first byte as the high one and reads `0xE803`, which is 59395.',
+            },
+            {
+              t: '`0x03E8`',
+              why: "That would need both ends to share a byte order, or the code to fix one in the packet. Here `memcpy` keeps each CPU's own order, and the two orders differ.",
+            },
+            {
+              t: '`0xE800`',
+              why: 'That keeps the first byte in the right place for the gateway but loses the second. Both bytes are copied, and the `03` ends up as the low byte.',
+            },
+            {
+              t: '`0x00E8`',
+              why: 'That treats `E8` as the low byte, which is how the little-endian sender sees it. The gateway reads the first byte as the high one, and the second byte is copied too.',
+            },
+          ],
+        },
+      ],
+    },
     `## Enums: named states
 
 The third of these types is the simplest. An \`enum\` gives names to a set of integer constants, so that your
@@ -1282,6 +1688,34 @@ int main(void)
 - An enum variable is **just an integer**. Nothing stops it holding 99, whether that comes from a cast, a corrupted byte, or a deliberately glitched instruction. So always handle the unexpected value, with a \`default:\` that goes to a safe state.
 - The **size** of an enum type is implementation-defined. GCC uses 4 bytes on most targets (RISC-V, Xtensa, x86, Arm Linux). With \`-fshort-enums\`, though, it uses the smallest integer type that fits, and the bare-metal Arm toolchain \`arm-none-eabi-gcc\` has that option **on by default** because the Arm EABI specifies it. The same enum can therefore be 1 byte in the firmware and 4 bytes in the PC test build. That's why you shouldn't put an enum type directly into a struct that describes a wire format or a register. Use \`uint8_t\` there and convert.
 - For security-relevant states, values such as 0 and 1 are one bit-flip apart. The security section discusses choosing constants with a larger Hamming distance, which means constants that differ in more bits.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Firmware built with `arm-none-eabi-gcc` sends `struct { lock_state_t state; uint8_t battery; }` over a radio exactly as it lies in memory. A PC test tool built with GCC for x86 receives it into the same struct definition. What goes wrong?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'The enum is 1 byte in the firmware and 4 on the PC, so the layouts differ',
+              ok: true,
+              why: 'The Arm EABI makes enums as small as their values allow, while the x86 build uses 4 bytes. The PC expects `battery` at a different offset and a different struct size, so it decodes the wrong bytes.',
+            },
+            {
+              t: 'Nothing, because both ends were compiled from the same struct definition',
+              why: 'The same source can produce different layouts, because the size of an enum type is implementation-defined. Sharing a header does not make two toolchains agree.',
+            },
+            {
+              t: 'The enumerator names are lost in transmission, so the PC cannot tell the states apart',
+              why: 'Names never exist at run time. Only the integer values are stored and sent, so the names cannot be lost.',
+            },
+            {
+              t: 'Only `LOCK_OPEN` and `LOCK_ALARM` arrive wrongly, because their values are above 1',
+              why: 'The value of an enumerator does not decide how it travels. The problem is the size of the field, and it shifts every byte that comes after it.',
+            },
+          ],
+        },
+      ],
+    },
     clab({
       title: 'Read: layout of a struct, a union and an enum',
       prompt: `**Predict first.** Bench-MCU aligns 4-byte types to 4 and 2-byte types to 2, and is little-endian. Write down all seven lines, then run.`,
@@ -1492,6 +1926,52 @@ three machines, and a compile-time switch to know which.
 
 The reason is that arithmetic on values is independent of byte order, while looking at a value's bytes in memory
 isn't. Prefer arithmetic whenever data crosses a wire or is stored for another system to read.`,
+    {
+      t: 'worked',
+      title: 'Decoding an image length before erasing flash',
+      problem: `An update packet starts with a 4-byte image length in big-endian order. A little-endian MCU has received the bytes
+\`00 01 86 A0\` into \`buf[0]\` to \`buf[3]\`. The flash slot that will hold the image is 131 072 bytes (128 KiB), and
+erasing it destroys whatever image is there now. Decode the length, and decide whether the erase may start. The code is a
+sketch: \`SLOT_SIZE\` and \`reject_update\` stand for your project's own names.`,
+      code: `uint32_t len = ((uint32_t)buf[0] << 24) | ((uint32_t)buf[1] << 16)
+             | ((uint32_t)buf[2] << 8)  |  (uint32_t)buf[3];
+if (len == 0 || len > SLOT_SIZE) {
+    reject_update();
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'What does each byte contribute to the value?',
+          md: '`0x00 << 24` = 0. `0x01 << 16` = `0x10000` = 65 536. `0x86 << 8` = `0x8600` = 34 304. `0xA0` = 160. ORed together that is `0x000186A0`, and 65 536 + 34 304 + 160 = 100 000 bytes.',
+        },
+        {
+          ask: 'Why is each byte cast to uint32_t before it is shifted?',
+          md: 'Without the cast, a `uint8_t` is promoted to `int`. A first byte of `0x80` or more shifted left by 24 would then overflow a signed 32-bit `int`, which is undefined behaviour. Shifting a `uint32_t` is fully defined.',
+        },
+        {
+          ask: 'What would memcpy into a uint32_t have produced on this MCU?',
+          md: 'The CPU would take `buf[0]` as the low byte: `0xA0860100`, which is 2 693 136 640. A driver that trusted that number would plan to write about 2.5 GiB into a 128 KiB slot.',
+        },
+        {
+          ask: 'May the erase start?',
+          md: '100 000 is not 0 and is at most 131 072, so the length passes. The same check rejects 2 693 136 640, so it catches a byte-order bug as well as a corrupt or hostile packet, and it does so before a single flash sector has been erased.',
+        },
+      ],
+      takeaway:
+        'Decode wire values with shifts on unsigned types, and check every length against the space it will occupy before any step that cannot be undone, such as an erase.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Changing a struct that devices already store or send',
+      md: `Reordering or resizing a struct is harmless while its bytes stay inside one program run. Once the bytes are saved in
+flash (a settings record, a log) or sent to other devices, the next firmware version reads old bytes with a new layout,
+and units in the field can start up with nonsense settings.
+
+Serialise stored and transmitted data field by field with shifts, include a format version number, and fall back to safe
+defaults when the version is one the code does not know. Before rolling an update out, install it on a test unit that
+holds data written by the old firmware, and check that the unit still starts with the right settings.`,
+    },
     {
       t: 'refs',
       items: [
@@ -1758,6 +2238,49 @@ wait_for_data:
         {
           lines: '3-6',
           md: "The load from `data_ready` is now inside the loop. Each pass fetches the byte from memory again, tests it, and loops while it's zero. When the handler sets the flag, the next pass sees it.",
+        },
+      ],
+    },
+    {
+      t: 'figure',
+      caption:
+        'The two listings above on one timeline (spacing illustrative): without volatile the flag is read once before the loop; with volatile it is read on every pass, so the first read after the handler runs sees 1.',
+      svg: __FIG7A__,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In this file `tx_done` is a plain `static bool` that the UART interrupt handler sets to `true`. `start_tx` is defined in the same file and only writes a `volatile` transmit register. What may `send` do at -O2?',
+          code: `void send(uint8_t c)
+{
+    tx_done = false;
+    start_tx(c);
+    while (!tx_done) {
+        /* wait */
+    }
+}`,
+          lang: 'c',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Write the register, then loop for ever without reading the flag',
+              ok: true,
+              why: 'The compiler can see all of `start_tx`, and it does not touch `tx_done`. So the flag is still `false` as far as the compiler knows, and the loop can become a jump to itself. GCC 13 at -O2 generates exactly that for this code.',
+            },
+            {
+              t: 'Work correctly, because the call to `start_tx` forces the flag to be reloaded',
+              why: 'A call forces a reload only when the compiler cannot see what the callee does. Here the callee is in the same file, so the compiler knows the flag is untouched.',
+            },
+            {
+              t: 'Skip the register write, because nothing reads the value it stores',
+              why: 'The transmit register is `volatile`, so every write to it is observable and must be kept. It is the plain flag that the compiler is free to treat as ordinary memory.',
+            },
+            {
+              t: 'Return at once, because the handler sets the flag to `true` somewhere',
+              why: 'The compiler does not reason about when an interrupt handler runs. It has no reason to assume the flag changes during `send`, in either direction.',
+            },
+          ],
         },
       ],
     },

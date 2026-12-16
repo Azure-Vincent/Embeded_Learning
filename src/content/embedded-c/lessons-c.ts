@@ -202,7 +202,7 @@ uint32_t take_pending(void)
 <text x="450" y="30">restore</text>
 </g>
 <rect x="130" y="42" width="170" height="30" fill="none" stroke="currentColor"/>
-<rect x="300" y="42" width="150" height="30" fill="var(--warn)" fill-opacity="0.25" stroke="var(--warn)"/>
+<rect x="300" y="42" width="150" height="30" fill="var(--warn-soft)" stroke="var(--warn)"/>
 <rect x="450" y="42" width="70" height="30" fill="none" stroke="var(--muted)" stroke-dasharray="4 4"/>
 <rect x="520" y="42" width="140" height="30" fill="none" stroke="currentColor"/>
 <text x="375" y="62" text-anchor="middle" fill="currentColor">masked</text>
@@ -1578,6 +1578,36 @@ best instruction sequence the target allows.`,
 - \`packed\` structs: acceptable when a vendor SDK or an existing protocol stack already uses them and all parties share a compiler family and byte order. Never take the address of their fields.`,
     },
     {
+      t: 'worked',
+      title: 'Parsing a mixed-order header without a cast',
+      problem:
+        'A radio frame starts with a 7-byte header: `type` (1 byte), `len` (2 bytes, little-endian) and `addr` (4 bytes, big-endian). The receive buffer holds `rx_len = 7` bytes: `02 1C 00 20 00 01 80`. Extract the three fields in a way that works on any CPU, and decide what to check first.',
+      steps: [
+        {
+          ask: 'What must you check before reading any field?',
+          md: 'That the whole header arrived: `if (rx_len < 7) reject;`. Every read below uses indices 0 to 6, and this one check makes all of them valid.',
+        },
+        {
+          ask: 'What is `type`?',
+          md: '`rx[0]`, which is `0x02`. A single byte raises no alignment or byte-order question.',
+        },
+        {
+          ask: 'What is `len`?',
+          md: 'Little-endian means the first byte is the low byte: `(uint16_t)(rx[1] | ((uint16_t)rx[2] << 8))` = `0x001C` = 28.',
+        },
+        {
+          ask: 'What is `addr`?',
+          md: 'Big-endian means the first byte is the most significant: `((uint32_t)rx[3] << 24) | ((uint32_t)rx[4] << 16) | ((uint32_t)rx[5] << 8) | rx[6]` = `0x20000180`. The field starts at offset 3, so `*(uint32_t *)&rx[3]` would have been a misaligned load, and on a little-endian CPU it would also have produced the bytes in reverse order.',
+        },
+        {
+          ask: 'Can you use `len` now?',
+          md: 'Not yet. It is a claim made by the sender. Before it bounds a read of the payload, compare it with the number of bytes actually received after the header, as the defensive C lesson explains.',
+        },
+      ],
+      takeaway:
+        'For each field: confirm its bytes are there, then assemble it with shifts in the order the format defines. The same code works on a Cortex-M4, a Cortex-M0+ and a RISC-V core.',
+    },
+    {
       t: 'predict',
       q: 'On a 32-bit MCU, what is `sizeof(struct { uint16_t a; uint8_t b; })`?',
       choices: [
@@ -1676,6 +1706,19 @@ int main(void)
       ],
       explain: `Largest-first ordering puts every field on a multiple of its own size with no gaps: \`timestamp\` at bytes 0 to 3, \`value\` at 4 and 5, \`id\` at 6, \`flags\` at 7. Across 500 records that saves 2000 bytes of RAM, every access stays aligned and fast, and the code that uses the fields by name did not change.`,
     }),
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Reordering a struct whose bytes are already stored',
+      md: `Reordering fields costs nothing for data that lives only in RAM. It is a different matter for data that already
+exists in the old layout: records in flash, settings in EEPROM, packets that devices in the field still send. If any
+of that was written as the struct's raw bytes, firmware with the new order reads every old record with its fields in
+the wrong places, and it may act on those values.
+
+- Before you reorder, find every place the struct's bytes are written out or read back: raw writes to flash, \`memcpy\` of the whole struct, sending \`&s\`.
+- For stored and transmitted data, serialise field by field as shown earlier in this lesson, and include a version number so new firmware can recognise old records.
+- Try the update on a development unit that holds real records in the old layout before you roll it out.`,
+    },
     clab({
       title: 'Write: pack and unpack a reading for the wire',
       prompt: `A sensor reading is sent as exactly 7 bytes: \`id\` (1 byte), \`timestamp\` (4 bytes, big-endian), \`temp_centi\` (2 bytes, big-endian, two's complement).
@@ -1845,6 +1888,32 @@ This is why alignment bugs are worth removing at the source level and not by exp
 \`memcpy\`. Sometimes a buffer truly must be word-aligned for hardware reasons (some DMA controllers require it, so
 check the peripheral's documentation). In that case, state it with \`_Alignas(4)\` or the compiler's \`aligned\`
 attribute, so that the requirement is in the code and enforced by the toolchain.`,
+    {
+      t: 'worked',
+      title: 'Checking a cast address after a link-order change',
+      problem:
+        'After a new global variable was added, the linker map shows `static uint8_t rx_buf[64]` at `0x2000_0105` (an example address). The parser still reads `*(uint32_t *)(rx_buf + 4)`. Work out whether that load is aligned, and choose a fix that does not depend on where the linker puts the buffer.',
+      steps: [
+        {
+          ask: 'Which address does the load use?',
+          md: '`0x2000_0105` + 4 = `0x2000_0109`.',
+        },
+        {
+          ask: 'Is that address aligned for a 4-byte load?',
+          md: '`0x109` mod 4 = 1, so it is not a multiple of 4. On an Armv6-M core such as the Cortex-M0+ the load faults. Before the new variable was added, the buffer happened to start on a multiple of 4.',
+        },
+        {
+          ask: 'Would adding `_Alignas(4)` to `rx_buf` be enough?',
+          md: 'It would make `rx_buf + 4` aligned again, so the fault would go away. But the read is still a `uint32_t` access to an array declared as bytes, which the effective-type rule forbids, so the optimiser may still mis-order it.',
+        },
+        {
+          ask: 'Which fix is correct wherever the buffer lands?',
+          md: 'Read the bytes as bytes: `uint32_t v; memcpy(&v, rx_buf + 4, sizeof v);` when the data is in the CPU\'s own byte order, or shifts when the format defines the order. Keep `_Alignas(4)` only if the hardware needs it, for example a DMA controller whose documentation asks for it.',
+        },
+      ],
+      takeaway:
+        'When a fault appears after an unrelated change, compute the address and its remainder before changing code. A non-zero remainder for a 4-byte access points to an alignment bug, and the fix belongs in the access, not in the link order.',
+    },
     {
       t: 'refs',
       items: [

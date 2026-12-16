@@ -2,6 +2,146 @@
 import { CT_EQUAL, CLAB_CT_STARTER, CLAB_CT_SOLUTION } from './code.ts';
 import type { Lesson } from '../../../core/types.ts';
 
+const figThreatFlow = `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="The four threat-model questions in order, with a loop back from threat rows to assets at every design review">
+<g fill="var(--surface)" stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="20" width="150" height="110" rx="6"/><rect x="180" y="20" width="150" height="110" rx="6"/>
+<rect x="350" y="20" width="150" height="110" rx="6"/><rect x="520" y="20" width="150" height="110" rx="6"/>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M160 75H178M171 69l7 6l-7 6M330 75H348M341 69l7 6l-7 6M500 75H518M511 69l7 6l-7 6"/>
+<path stroke="var(--link)" stroke-dasharray="6 4" d="M595 130V165H85V132M79 139l6-7l6 7"/>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="85" y="45" font-weight="600">1. Assets</text><text x="85" y="72" font-size="13">what would hurt</text><text x="85" y="92" font-size="13">if read, changed</text><text x="85" y="112" font-size="13">or made unavailable</text>
+<text x="255" y="45" font-weight="600">2. Adversary</text><text x="255" y="72" font-size="13">capability level,</text><text x="255" y="92" font-size="13">from remote to</text><text x="255" y="112" font-size="13">physical, invasive</text>
+<text x="425" y="45" font-weight="600">3. Boundaries</text><text x="425" y="72" font-size="13">every crossing</text><text x="425" y="92" font-size="13">into what you rely</text><text x="425" y="112" font-size="13">on is an entry point</text>
+<text x="595" y="45" font-weight="600">4. Threat rows</text><text x="595" y="72" font-size="13">mitigation and test,</text><text x="595" y="92" font-size="13">or accepted,</text><text x="595" y="112" font-size="13">with a reason</text>
+<text x="340" y="190">revisit at every design review and every new board revision</text>
+</g>
+</svg>`;
+
+const figGuarantees = `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Which of confidentiality, integrity, authenticity and freshness each of hash, MAC, signature and AEAD provides">
+<g fill="currentColor" text-anchor="middle" font-weight="600">
+<text x="197" y="26">Confidentiality</text><text x="332" y="26">Integrity</text><text x="467" y="26">Authenticity</text><text x="602" y="26">Freshness</text>
+</g>
+<g fill="currentColor" font-weight="600">
+<text x="10" y="63">Hash</text><text x="10" y="103">MAC</text><text x="10" y="143">Signature</text><text x="10" y="183">AEAD</text>
+</g>
+<g stroke="var(--line)" stroke-width="1">
+<rect x="134" y="40" width="127" height="34" rx="4" fill="var(--bad-soft)"/><rect x="269" y="40" width="127" height="34" rx="4" fill="var(--warn-soft)"/><rect x="404" y="40" width="127" height="34" rx="4" fill="var(--bad-soft)"/><rect x="539" y="40" width="127" height="34" rx="4" fill="var(--bad-soft)"/>
+<rect x="134" y="80" width="127" height="34" rx="4" fill="var(--bad-soft)"/><rect x="269" y="80" width="127" height="34" rx="4" fill="var(--ok-soft)"/><rect x="404" y="80" width="127" height="34" rx="4" fill="var(--ok-soft)"/><rect x="539" y="80" width="127" height="34" rx="4" fill="var(--bad-soft)"/>
+<rect x="134" y="120" width="127" height="34" rx="4" fill="var(--bad-soft)"/><rect x="269" y="120" width="127" height="34" rx="4" fill="var(--ok-soft)"/><rect x="404" y="120" width="127" height="34" rx="4" fill="var(--ok-soft)"/><rect x="539" y="120" width="127" height="34" rx="4" fill="var(--bad-soft)"/>
+<rect x="134" y="160" width="127" height="34" rx="4" fill="var(--ok-soft)"/><rect x="269" y="160" width="127" height="34" rx="4" fill="var(--ok-soft)"/><rect x="404" y="160" width="127" height="34" rx="4" fill="var(--ok-soft)"/><rect x="539" y="160" width="127" height="34" rx="4" fill="var(--bad-soft)"/>
+</g>
+<g fill="currentColor" text-anchor="middle" font-size="13">
+<text x="197" y="62">no</text><text x="332" y="62">if digest trusted</text><text x="467" y="62">no</text><text x="602" y="62">no</text>
+<text x="197" y="102">no</text><text x="332" y="102">yes</text><text x="467" y="102">key holders</text><text x="602" y="102">no</text>
+<text x="197" y="142">no</text><text x="332" y="142">yes</text><text x="467" y="142">any verifier</text><text x="602" y="142">no</text>
+<text x="197" y="182">yes</text><text x="332" y="182">yes</text><text x="467" y="182">key holders</text><text x="602" y="182">no</text>
+</g>
+<text x="10" y="226" fill="currentColor">Freshness comes from the protocol (counter, nonce, challenge), never from a primitive.</text>
+</svg>`;
+
+const figBootChain = `<svg viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Mask ROM checks the bootloader against a digest in OTP, the bootloader checks the application, and any failed check stops the boot">
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="20" y="30" width="150" height="70" rx="6" fill="var(--copper-soft)"/>
+<rect x="265" y="30" width="150" height="70" rx="6" fill="var(--surface)"/>
+<rect x="510" y="30" width="150" height="70" rx="6" fill="var(--surface)"/>
+<rect x="20" y="190" width="150" height="50" rx="6" fill="var(--copper-soft)"/>
+<rect x="250" y="195" width="420" height="50" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M170 65H263M255 59l8 6l-8 6M415 65H508M500 59l8 6l-8 6"/>
+<path stroke-dasharray="5 4" d="M95 190V102"/>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="95" y="58" font-weight="600">Mask ROM</text><text x="95" y="82" font-size="13">immutable</text>
+<text x="340" y="58" font-weight="600">Bootloader</text><text x="340" y="82" font-size="13">in flash, signed</text>
+<text x="585" y="58" font-weight="600">Application</text><text x="585" y="82" font-size="13">in flash, signed</text>
+<text x="95" y="211" font-size="13">OTP: digest of the</text><text x="95" y="229" font-size="13">trusted public key</text>
+<text x="217" y="125" font-size="13">checks before the jump:</text><text x="217" y="145" font-size="13">1. key hash = OTP digest</text><text x="217" y="165" font-size="13">2. signature over image</text>
+<text x="462" y="125" font-size="13">same two checks,</text><text x="462" y="145" font-size="13">plus version ≥ floor</text>
+<text x="460" y="216" font-weight="600">any check fails: stop</text><text x="460" y="236" font-size="13">no jump, and no fallback to unverified code</text>
+</g>
+</svg>`;
+
+const figSignedImage = `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="The signed file from the espsecure experiment, 8192 bytes of data plus a 4 KB signature block, and the start of ESP32-S3 flash with the bootloader at 0x0 and the partition table at 0x8000">
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="32" width="440" height="40" fill="var(--surface)"/>
+<rect x="450" y="32" width="220" height="40" fill="var(--copper-soft)"/>
+<rect x="10" y="182" width="400" height="40" fill="var(--surface)"/>
+<rect x="410" y="182" width="120" height="40" fill="var(--mask-soft)"/>
+<rect x="530" y="182" width="140" height="40" fill="none" stroke-dasharray="5 4"/>
+</g>
+<g fill="currentColor">
+<text x="10" y="20" font-weight="600">image_signed.bin, 12288 bytes</text>
+<text x="230" y="57" text-anchor="middle">image.bin data, 8192 bytes</text>
+<text x="560" y="57" text-anchor="middle">signature block, 4 KB</text>
+<text x="10" y="92" font-size="13">0</text><text x="450" y="92" font-size="13" text-anchor="middle">8192</text><text x="670" y="92" font-size="13" text-anchor="end">12288</text>
+<text x="670" y="114" font-size="13" text-anchor="end">holds the public key and the signature;</text>
+<text x="670" y="134" font-size="13" text-anchor="end">the key's SHA-256 digest is what eFuse stores</text>
+<text x="10" y="170" font-weight="600">Start of flash on ESP32-S3, C3 and C6</text>
+<text x="210" y="207" text-anchor="middle">second-stage bootloader</text>
+<text x="470" y="207" text-anchor="middle" font-size="13">partition table</text>
+<text x="600" y="207" text-anchor="middle" font-size="13">apps, data</text>
+<text x="10" y="242" font-size="13">0x0</text><text x="410" y="242" font-size="13" text-anchor="middle">0x8000</text>
+</g>
+</svg>`;
+
+const figStation = `<svg viewBox="0 0 680 235" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Provisioning station order: write keys, verify them, quarantine on failure, then burn protect bits, lock debug and read back the final state">
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="30" width="200" height="60" rx="6" fill="var(--surface)"/>
+<rect x="240" y="30" width="200" height="60" rx="6" fill="var(--surface)"/>
+<rect x="470" y="30" width="200" height="60" rx="6" fill="var(--bad-soft)"/>
+<rect x="10" y="160" width="200" height="60" rx="6" fill="var(--warn-soft)"/>
+<rect x="240" y="160" width="200" height="60" rx="6" fill="var(--warn-soft)"/>
+<rect x="470" y="160" width="200" height="60" rx="6" fill="var(--warn-soft)"/>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M210 60H238M231 54l7 6l-7 6M440 60H468M461 54l7 6l-7 6"/>
+<path d="M340 90V150H110V158M104 151l6 7l6-7"/>
+<path d="M210 190H238M231 184l7 6l-7 6M440 190H468M461 184l7 6l-7 6"/>
+<path stroke="var(--warn)" stroke-dasharray="6 4" d="M10 128H670"/>
+</g>
+<g fill="currentColor">
+<text x="10" y="20" font-size="13">reversible: a mistake can still be corrected</text>
+<text x="670" y="146" font-size="13" text-anchor="end">one-way from here on</text>
+<text x="350" y="120" font-size="13">pass</text>
+<text x="455" y="50" font-size="13" text-anchor="middle">fail</text>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="110" y="55" font-weight="600">1. Write keys</text><text x="110" y="76" font-size="13">or generate on device</text>
+<text x="340" y="55" font-weight="600">2. Read back or</text><text x="340" y="76" font-weight="600">verify by use</text>
+<text x="570" y="55" font-weight="600">Quarantine the unit</text><text x="570" y="76" font-size="13">no rework by hand</text>
+<text x="110" y="185" font-weight="600">3. Burn read- and</text><text x="110" y="206" font-weight="600">write-protect bits</text>
+<text x="340" y="196" font-weight="600">4. Lock debug</text>
+<text x="570" y="185" font-weight="600">5. Read back final</text><text x="570" y="206" font-size="13">state, record per serial</text>
+</g>
+</svg>`;
+
+const figRevokeSlots = `<svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Three key-digest slots before and after retiring key 0: slot 0 moves from in use to revoked and slot 1 moves from spare to in use">
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="120" y="20" width="170" height="56" rx="6" fill="var(--ok-soft)"/>
+<rect x="300" y="20" width="170" height="56" rx="6" fill="var(--surface)"/>
+<rect x="480" y="20" width="170" height="56" rx="6" fill="var(--bad-soft)"/>
+<rect x="120" y="110" width="170" height="56" rx="6" fill="var(--bad-soft)"/>
+<rect x="300" y="110" width="170" height="56" rx="6" fill="var(--ok-soft)"/>
+<rect x="480" y="110" width="170" height="56" rx="6" fill="var(--bad-soft)"/>
+</g>
+<g fill="currentColor">
+<text x="10" y="53" font-weight="600">Before</text><text x="10" y="143" font-weight="600">After</text>
+</g>
+<g fill="currentColor" text-anchor="middle">
+<text x="205" y="42" font-weight="600">slot 0</text><text x="205" y="64" font-size="13">K0 digest, in use</text>
+<text x="385" y="42" font-weight="600">slot 1</text><text x="385" y="64" font-size="13">K1 digest, spare</text>
+<text x="565" y="42" font-weight="600">slot 2</text><text x="565" y="64" font-size="13">revoked at factory</text>
+<text x="205" y="132" font-weight="600">slot 0</text><text x="205" y="154" font-size="13">K0 revoked</text>
+<text x="385" y="132" font-weight="600">slot 1</text><text x="385" y="154" font-size="13">K1 digest, in use</text>
+<text x="565" y="132" font-weight="600">slot 2</text><text x="565" y="154" font-size="13">revoked at factory</text>
+</g>
+<text x="10" y="192" fill="currentColor" font-size="13">Slot 0 is revoked only after an image signed with K1 has booted on that unit.</text>
+</svg>`;
+
 const threatModel: Lesson = {
   id: 'sec-a-threat-model',
   title: 'Embedded threat modelling',
@@ -40,9 +180,44 @@ A threat model answers four questions, in this order.
 4. **Which threats will you defend against, how, and how will you check?** Each threat gets a **mitigation** (the thing you do about it) and a test. If you decide not to defend against it, it gets an explicit "accepted" with a reason.`,
 
     {
+      t: 'figure',
+      caption: `The four questions in the order you answer them. The dashed arrow is the part teams forget: the table is reopened whenever the design or the product statement changes.`,
+      svg: figThreatFlow,
+    },
+
+    {
       t: 'callout',
       kind: 'why',
       md: `The capability table is what stops the review from drifting into "but a nation state could…". Say the product statement tells you the adversary owns a unit and has a week. Then debug-port locking and per-device keys are in scope, and you may be able to argue that a laser fault-injection rig is out of scope. Either way, both decisions are now written down, so someone can review them.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Someone stands on the pavement, records the lock exchanging an "unlock" over BLE, and plays the recording back an hour later. Which capability level does the threat row name?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Remote',
+              why: `Remote describes an adversary who reaches the device over a network from anywhere. Recording BLE traffic needs someone within radio range, and the table gives that its own level.`,
+            },
+            {
+              t: 'Proximate',
+              ok: true,
+              why: `The adversary is within radio range and never touches the device, which is exactly what this level describes. It matches row T1 later in the lesson.`,
+            },
+            {
+              t: 'Physical, brief',
+              why: `That level means hands on the device for minutes. Nothing here involves touching the lock, its buttons or its connectors.`,
+            },
+            {
+              t: 'Physical, invasive',
+              why: `That level is for someone who owns a unit and opens it. This adversary works from outside the door, with a radio only.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Taking inventory of the hardware and firmware attack surface
@@ -81,6 +256,35 @@ The other half of this section covers each of these weakness classes in detail. 
   - - - - - - - - - - - -  trust boundary  - - - - - - - - - - -`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Your inventory of a meter board finds a ROM download mode on two exposed pads. It can rewrite flash with no authentication, and it is still enabled on shipped units. What goes in the threat table?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'A row: firmware replaced through the pads; restrict the mode; test it on a production unit',
+              ok: true,
+              why: `The pads are an entry point the adversary can reach, and the inventory exists so that entries like this become rows. A mitigation without a test on a production-configured unit is only an assumption.`,
+            },
+            {
+              t: 'No row: the mode exists for manufacturing, so it belongs to the factory and not to the threat model',
+              why: `The inventory table lists manufacturing interfaces and test modes because they often survive into shipped units. Whatever its purpose, an interface that rewrites flash is an entry point.`,
+            },
+            {
+              t: 'An accepted risk with no reason given, because every serial port needs someone at the device',
+              why: `An accepted risk needs a written reason that someone can review. Needing hands on the device places the adversary at a capability level, and it doesn't make the entry point go away.`,
+            },
+            {
+              t: 'A row under the radio entry point, since that is how new firmware normally reaches the device',
+              why: `Each entry point gets its own row, because each needs its own mitigation and test. The radio row says nothing about two pads on the board.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Worked example: three rows for the lock
 
 Now let's turn the four questions into actual rows. A useful row has six fields: a number, the asset, the adversary and their entry point, the threat, the mitigation, and how you verify it. Here are three rows for the lock, written the way they would appear in a design document.
@@ -94,6 +298,12 @@ Now let's turn the four questions into actual rows. A useful row has six fields:
 Read T1 across. The asset is the ability to open the door. The adversary is within radio range and comes in over BLE. The threat is that they record a valid "unlock" and send it again later. The mitigation makes every attempt different, and the verification is a replay that must be rejected.
 
 Notice what the rows leave out. None of them says "use AES-256". Each one says what must be true and how you'll know that it is. The algorithm is a detail that sits under the mitigation.`,
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `The verification column asks you to replay traffic, flip a bit in flash and attach a probe to a production-configured unit. Each of those can leave a unit unbootable, or locked so that you can no longer reprogram it. Run them on test units you own and have set aside for testing, never on the only prototype or a customer's lock. Before you change flash, save a full image of the unit so you can write it back. On a unit with debug access locked, assume a failed test may leave it as it is for good. And keep these tests to hardware you own or are authorised to test.`,
+    },
 
     {
       t: 'predict',
@@ -132,6 +342,70 @@ Then apply three rules of thumb. They hold across products.
 1. **Fleet-wide beats per-device.** Anything that turns one compromised unit into all units goes first.
 2. **Unrecoverable beats recoverable.** You can't patch a flaw in ROM or OTP. You can patch a flaw in the application, as long as the update mechanism is sound. That's why the update mechanism and the boot chain deserve more review than their line count suggests.
 3. **Cheap beats exotic.** An open UART console is more likely to be used than a decapsulated die, even if the die is more interesting to talk about.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Two findings are equally cheap for your adversary and both affect every unit. One is a flaw in the application\'s BLE command parser, and the update mechanism is sound. The other is a flaw in the boot ROM. Which do you rank first?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'The ROM flaw, since no update can fix it',
+              ok: true,
+              why: `With scale and cost equal, recoverability decides. A signed update can replace the parser in the field, while the ROM stays as it is for the life of every unit.`,
+            },
+            {
+              t: 'The parser flaw, because application code is larger and so likely to hide more bugs',
+              why: `The size of the code says something about where to look for more findings. It doesn't change the impact of the two you already have, and one of them can be patched.`,
+            },
+            {
+              t: 'Neither: equal cost and equal scale mean equal rank, so the schedule decides',
+              why: `Impact has more than one part. Whether the damage can be recovered by an update is one of the questions on the impact scale, and here it separates the two.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Ranking three findings for the lock',
+      problem: `The lock's review ends with three findings and time to fix one before release. The product statement names two adversaries: anyone within radio range, and someone who buys a unit and studies it at home for a week. Every lock has its own pairing key. Firmware updates can be sent to a lock over BLE, and the lock checks only the signature on them.
+
+- **F1.** A serial console on an internal header prints that unit's pairing key at boot.
+- **F2.** The bootloader accepts any image signed with the release key, whatever its version. Last year's signed image has a published flaw in its BLE handling.
+- **F3.** The access log in external flash has no integrity protection.
+
+Rank them with the impact and feasibility scales and the three rules of thumb, then write the threat row for the one you fix first.`,
+      steps: [
+        {
+          ask: 'Which capability level and entry point does each finding need?',
+          md: `**F1** needs the case open to reach an internal header: physical, invasive. **F2** needs only a radio, because updates arrive over BLE: proximate. **F3** needs the external flash read or rewritten: physical, invasive.`,
+        },
+        {
+          ask: 'What is the impact of each, on how many units, and can an update recover it?',
+          md: `**F1** exposes one unit's key, because keys are per device. **F2** works on every lock in range, because every lock accepts last year's image, and it brings back a flaw that the current firmware had fixed. **F3** lets someone alter one unit's log; no door opens. All three can be fixed by a signed update, once the update path refuses old images.`,
+        },
+        {
+          ask: 'Apply the three rules of thumb. Which goes first?',
+          md: `Fleet-wide beats per-device, so **F2** goes first. It is also cheap: a radio and a copy of an image that was once published. Between the other two, cheap beats exotic: a console header is easier to use than rewriting a flash chip, and it hands over a key. So the order is F2, F1, F3.`,
+        },
+        {
+          ask: 'Write the row for F2, in the six-field form.',
+          md: `| # | Asset | Adversary and entry point | Threat | Mitigation | Verification |
+|---|---|---|---|---|---|
+| T4 | Ability to open the door | Proximate; BLE update path | Install last year's signed image to bring back its known flaw | Version floor (anti-rollback) checked before an image is accepted | On a test unit, offer last year's signed image: it must be refused, and the current image must still install |
+
+The second half of the verification matters as much as the first: a rollback check that also refuses good updates would strand every lock on its current firmware.`,
+        },
+        {
+          ask: 'What happens to F1 and F3?',
+          md: `They don't disappear. F1 gets a row and a date (remove the key from the console output in the next release). F3 is either scheduled or written down as accepted, with the reason (one unit, no door opens) and the name of whoever accepted it.`,
+        },
+      ],
+      takeaway: `F2 is fixed first, because it is the only finding that scales to the fleet with nothing more than a radio. The method carries over: place each finding at a capability level, ask how far its impact reaches and whether an update can undo it, apply the three rules, and finish with a verification step that checks the fix doesn't break the normal path.`,
+    },
 
     {
       t: 'callout',
@@ -391,6 +665,35 @@ Collisions are the cheapest of the three to look for. The reason is the birthday
       caption: `Change a single character of the input and count how many output bits change. Then ask yourself this: could an adversary who edits the input also produce the new digest?`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A design keeps only the first 128 bits of a SHA-256 digest as a fingerprint, and relies on nobody finding two inputs that share one. About how much collision resistance is left?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'About 128 bits, the length that was kept',
+              why: `That would be true of preimage resistance, where the attacker must hit one given value. A collision can be any pair of inputs, and the birthday effect makes that far cheaper than the full length.`,
+            },
+            {
+              t: 'About 64 bits',
+              ok: true,
+              why: `A collision in an n-bit digest takes about 2^(n/2) attempts. With n = 128 that is 2^64, so the truncated fingerprint gives about 64 bits against collisions.`,
+            },
+            {
+              t: 'About 32 bits, half of a half',
+              why: `The birthday effect halves the exponent once, for the length you actually keep. Truncating first and then halving does not apply the halving twice.`,
+            },
+            {
+              t: 'Still 256 bits, because SHA-256 ran in full',
+              why: `The work inside the hash doesn't matter once the output is cut. An attacker only has to match the bits you compare.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Symmetric and asymmetric keys
 
 A hash has no key, which is why it can't tell you who produced something. The remaining primitives all use keys, and keys come in two kinds. The difference between them decides most of the design choices that follow.
@@ -406,6 +709,35 @@ The usual division of labour follows from all this:
 - Asymmetric signatures for things that one party produces and many verify (firmware, certificates).
 - Symmetric MACs and AEAD for traffic between parties that already share a key.
 - Asymmetric key agreement (ECDH) to establish that shared key in the first place.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Two boards in one product already share a key. They exchange 100 command frames per second over a cable that can be probed, and the commands need not be secret. Which primitive should protect each frame?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'An HMAC-SHA-256 tag on each frame',
+              ok: true,
+              why: `Both ends hold the key, and the requirement is integrity and authenticity. A MAC gives exactly that, and it is cheap enough to compute 100 times a second.`,
+            },
+            {
+              t: 'An ECDSA P-256 signature on each frame',
+              why: `Signatures solve the one-signer, many-verifiers problem, and they cost far more time than a MAC on a small core. That cost is acceptable once per boot, not per packet.`,
+            },
+            {
+              t: 'A SHA-256 digest appended to every frame',
+              why: `A digest involves no key, so anyone who can drive the cable can compute a correct one for a frame of their own.`,
+            },
+            {
+              t: 'AES-CTR encryption of each frame with the key',
+              why: `Encryption alone hides data, which wasn't needed, and leaves the frame malleable: flipped ciphertext bits flip the same plaintext bits without detection.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `## MACs: authenticity between two key holders
 
@@ -506,11 +838,23 @@ These come from SP 800-38D.
 You might worry that a counter which must survive reset needs a flash write for every message. It doesn't. Reserve nonces in blocks: store \`counter + 1000\` *before* you use the next thousand values, and after any reset start from the stored value. Some nonces get skipped, which is harmless. None is ever used twice.`,
 
     {
+      t: 'callout',
+      kind: 'safe',
+      md: `A persisted counter can fail in two ways that a host test won't show. Writing it on every message wears out the flash sector that holds it, so check the write count against the endurance rating in your flash datasheet (the worked example below does the arithmetic). And a power cut in the middle of the write can leave the stored value corrupt or erased; if the device then starts from zero, nonces repeat. Keep two copies with a check value, take the higher valid one at boot, and pull the power during writes on a development unit to prove that recovery works before the scheme ships.`,
+    },
+
+    {
       t: 'widget',
       name: 'crypto-lab',
       props: { tab: 'aead' },
       title: 'AES-GCM: tamper and nonce reuse',
       caption: `Encrypt a message, flip a ciphertext byte and try to decrypt it. Then encrypt two messages with the same nonce and see what the demo recovers.`,
+    },
+
+    {
+      t: 'figure',
+      caption: `The guarantees from the start of the lesson against the four primitives. Read down a column to find what gives you a guarantee, and notice that no primitive gives freshness.`,
+      svg: figGuarantees,
     },
 
     {
@@ -536,6 +880,35 @@ You might worry that a counter which must survive reset needs a flash write for 
         },
       ],
       reveal: `State that has to be unique forever can't live only in RAM. You'll meet the same idea again with the anti-rollback counter later: uniqueness and monotonicity are storage problems.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Sizing a reserved nonce counter for ten years',
+      problem: `A sensor sends one AES-GCM message every 10 s under one device key, for a design life of 10 years (take 3,650 days), and it reboots once a night. It uses the block-reservation scheme from this lesson: before using the next thousand nonces, it stores \`counter + 1000\` in flash, and after a reset it starts from the stored value. How many flash writes does the counter need, how many nonces can be skipped, and is either GCM limit a concern?`,
+      steps: [
+        {
+          ask: 'How many messages does the sensor send in its life?',
+          md: `A day has 86,400 s, so 86,400 / 10 = **8,640 messages per day**. Over 3,650 days that is 8,640 × 3,650 = **31,536,000 messages**.`,
+        },
+        {
+          ask: 'How many counter writes does normal use cause, and how many do the reboots add?',
+          md: `One write per thousand nonces: 31,536,000 / 1,000 = **31,536 writes**. After each reboot the device starts from the stored value, and before it uses that block it must store the next reservation, so each boot costs one more write: 3,650 boots add **3,650 writes**. The total is 31,536 + 3,650 = **35,186 writes** over ten years.`,
+        },
+        {
+          ask: 'How many nonces can the reboots skip, and how much of the nonce space is used?',
+          md: `A reboot can throw away at most 999 reserved values: 3,650 × 999 = **3,646,350** skipped at most. Nonces consumed at most: 31,536,000 + 3,646,350 = **35,182,350**, about 3.5 × 10^7. A 96-bit nonce has 2^96 ≈ 7.9 × 10^28 values, so the space is nowhere near exhausted.`,
+        },
+        {
+          ask: 'Does the limit of 2^32 encryptions per key apply here?',
+          md: `No. That limit is for **random** nonces, where two values can collide by chance. A counter that only moves upward never collides, which is the reason this lesson prefers a counter when you can store it.`,
+        },
+        {
+          ask: 'What do you check before you build it?',
+          md: `Compare about 35,000 writes with the endurance rating of the flash sector in your datasheet. If the margin is thin, spread the counter over several sectors or reserve larger blocks (a block of 10,000 cuts the use writes to about 3,154, at the cost of skipping more nonces per reboot). Then test the power-loss case from the callout above on a development unit.`,
+        },
+      ],
+      takeaway: `About 35,000 writes and at most about 3.5 × 10^7 nonces over ten years: the nonce space is not the constraint, flash wear and power-loss behaviour are. The method carries over to any persisted counter, anti-rollback included: count the writes over the product's life, compare them with the storage's rating, and test what happens when power fails mid-write.`,
     },
 
     `## Where random numbers have to come from
@@ -683,6 +1056,35 @@ Read the table one row at a time: everything on a row is rated at about the same
 3. **A tag is guessed, not searched for offline.** To forge a MAC or AEAD tag without the key, an adversary has to send guesses to the device. Each guess succeeds with probability 2^-t for a t-bit tag, whatever the key size. So you size the tag against how many guesses the device will entertain. A design may truncate a tag when frames are short and the receiver limits attempts, but it must do the arithmetic first. The next exercise is that arithmetic.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A new boot path verifies ECDSA P-384 signatures over SHA-256 digests. Using the table, about how strong is its protection against forged firmware?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'About 192 bits, the row that P-384 sits on',
+              why: `The curve is on the 192-bit row, but the signature is made over a SHA-256 digest. Two images with the same digest would share a signature, so the hash is part of the same path.`,
+            },
+            {
+              t: 'About 128 bits',
+              ok: true,
+              why: `SHA-256 sits on the 128-bit row against collisions, and the weakest primitive on a path sets the strength of that path. The larger curve adds nothing beyond it.`,
+            },
+            {
+              t: 'About 384 bits, the size of the curve',
+              why: `Asymmetric key lengths are not security levels. Discrete logarithms are far cheaper to attack than trying every key.`,
+            },
+            {
+              t: 'About 256 bits, the length of the digest',
+              why: `A 256-bit digest gives about half its length against collisions, because of the birthday effect.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'exercise',
       prompt: `A radio command frame is authenticated with HMAC-SHA-256 under a 256-bit key, and the tag is truncated to **16 bits** to save air time. The receiver processes at most 100 frames per second and silently ignores frames whose tag is wrong. An adversary without the key chooses one command and sends it with every possible tag value in turn.
 
@@ -700,6 +1102,31 @@ Now the 64-bit tag: 2^64 / 100 = 1.8 × 10^17 s, about 5.8 × 10^9 years.
 What did the 256-bit key contribute? Nothing, to either figure. The key makes *computing* the right tag infeasible, and it doesn't make *guessing* the tag any harder. The numbers that matter here are the tag length and the rate at which the receiver accepts attempts. That's why a short tag needs a lockout or a rate limit to go with it, and why 8 bytes is a common floor for radio frames. (The lab at the end of this half uses an 8-byte tag for this reason.)
 
 Notice also what a successful guess buys: one accepted frame. If the frame carries a counter that the receiver then advances, the same frame doesn't work twice. Freshness and tag length are separate decisions.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'What an attempt limit buys a 32-bit tag',
+      problem: `A door controller's command frames carry an HMAC tag truncated to **32 bits**. Design A accepts up to 100 frames per second and ignores wrong tags. Design B allows at most **10 frames with a wrong tag per hour**, then ignores frames until the hour is up. An adversary without the key tries every tag value for one chosen command. Compare the worst-case and average time to an accepted frame, and say what design B costs the legitimate user.`,
+      steps: [
+        {
+          ask: 'How many tag values are there to try?',
+          md: `2^32 = **4,294,967,296** values. The key length plays no part, as in the exercise above: the adversary guesses the tag, and the receiver says only "accepted" or nothing.`,
+        },
+        {
+          ask: 'How long does design A take, in the worst case?',
+          md: `4,294,967,296 / 100 = **42,949,673 s**. Divide by 86,400 s per day: about **497 days**, roughly 1.4 years. On average the right value turns up after half of that, about 249 days. A patient adversary with a radio near the door can afford that.`,
+        },
+        {
+          ask: 'And design B?',
+          md: `4,294,967,296 / 10 = **429,496,730 hours**. Divide by 24 × 365 = 8,760 hours per year: about **49,000 years** in the worst case, and about **24,500 years** on average.`,
+        },
+        {
+          ask: 'What can the limit break for the owner, and how do you keep it safe?',
+          md: `Once ten wrong tags have arrived, the real owner's commands are ignored too, until the hour ends. Anyone in range can trigger that, so the limit trades a forgery risk for a denial-of-service risk. That's why it is a window that expires and never a permanent lockout. A permanent lockout would let anyone in range disable the lock for good. Test both cases on a development unit: ten bad frames block the next frame, and a valid frame works again once the window has passed.`,
+        },
+      ],
+      takeaway: `The same 32-bit tag goes from about 1.4 years to about 49,000 years in the worst case, purely through the rate the receiver accepts guesses. Size a tag as a pair, length and attempt limit, and make the limit expire so a burst of bad frames can't lock the owner out permanently.`,
     },
 
     `## A harder case: reviewing a protocol sketch
@@ -909,6 +1336,41 @@ Now let's follow a reset from start to finish.
 What should "stop" mean? It has to be a safe state: no jump to unverified code, and no fallback to an unauthenticated loader. What a real ROM does on failure (halt, reset loop, download mode) is chip-specific, and it belongs in your threat model.`,
 
     {
+      t: 'figure',
+      caption: `The generic chain from the steps above. Each arrow is a jump that only happens after the checks written under it pass; the OTP digest is the anchor the checks lead back to.`,
+      svg: figBootChain,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'During bring-up, the ROM stops at its key check (step 3) on every bootloader you build, yet each signature verifies on your host. Which cause fits?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'The builds are signed with a key whose digest is not the one in OTP',
+              ok: true,
+              why: `Step 3 compares only the hash of the public key in the signature block with the OTP digest. A valid signature from a different key fails exactly there.`,
+            },
+            {
+              t: 'One byte of each image was corrupted while it was written to the flash',
+              why: `The key check hashes only the public key, which corruption elsewhere doesn't touch. A damaged image is caught at the signature step that follows.`,
+            },
+            {
+              t: 'The images carry a version below the anti-rollback floor of the device',
+              why: `The version floor is checked by the bootloader when it loads the application, after the signature check. It isn't part of the ROM's key check.`,
+            },
+            {
+              t: 'An RSA-3072 key is 384 bytes, too long to compare with a 32-byte digest',
+              why: `The design never compares the key itself with OTP. It hashes the key first, so the sizes always match.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'widget',
       name: 'secure-boot-chain',
       props: { platform: 'generic' },
@@ -948,6 +1410,35 @@ Some chips offer a further option: a boot-time *hash* check against a digest sto
       reveal: `A chain of trust is exactly as strong as the first link that is both writable and unverified. In a design review, walk the chain from reset and ask of each stage: who verified this, with what key, stored where?`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A chip\'s boot check compares a hash of the application with a digest held in protected configuration memory. What must the vendor do to ship a new application version?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Rewrite that stored digest on every unit',
+              ok: true,
+              why: `The check pins one exact image. A new image hashes to a new value, and only a change to the protected reference lets it boot.`,
+            },
+            {
+              t: 'Nothing, since any vendor build hashes to an accepted value',
+              why: `A hash has no notion of who built the image. Every change to the image, the vendor's included, gives a different digest.`,
+            },
+            {
+              t: 'Sign the new image with the vendor\'s private key',
+              why: `This check involves no key, so a signature has nothing to be verified against. That is the gap between pinning an image and authenticating one.`,
+            },
+            {
+              t: 'Append the new digest to the end of the new image',
+              why: `A reference stored with the image is in writable storage, so anyone who can write the image can write a matching digest beside it.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## What this looks like on real hardware: ESP32 Secure Boot V2
 
 Let's see how one vendor fills in the generic picture. The facts below come from the ESP-IDF v6.1 documentation sources. They differ between chips, so check the guide for the exact part you're using. On Espressif chips the OTP bits are called **eFuses**.
@@ -962,6 +1453,58 @@ Let's see how one vendor fills in the generic picture. The facts below come from
 - **Secure Boot V1** is the older AES-based scheme, for the original ESP32 before chip revision v3.0. It uses a 256-bit AES secure-bootloader key in eFuse BLOCK2, the \`ABS_DONE_0\` eFuse to enable it permanently, and app images signed with an ECDSA key pair. For v3.0 and later, V2 is preferred.
 
 One layout detail catches people out. On the original ESP32 the second-stage bootloader sits at flash offset \`0x1000\`. On the ESP32-S3, C3 and C6 it's at \`0x0\`. The partition table defaults to \`0x8000\`. Enabling signature verification makes the bootloader larger, and it must still fit in the space before the partition table.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An ESP32-S3 product signs with one key, whose digest goes into the first of its three digest slots. What must happen to the other two slots before units leave the factory?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Revoke them',
+              ok: true,
+              why: `The guide requires unused digest slots to be revoked before shipping. A revoked slot can never be made to hold a trusted key.`,
+            },
+            {
+              t: 'Leave them empty for keys you may add later',
+              why: `An empty slot can be filled by anyone who can write eFuses, and then their key is trusted. Spare keys are provisioned at the factory, not added in the field.`,
+            },
+            {
+              t: 'Read-protect them so they cannot be dumped',
+              why: `Digests are public material, and read-protecting a digest block would break the check that reads it. It also leaves the slot open for a new key.`,
+            },
+          ],
+        },
+        {
+          q: 'The same product needs a read-protected flash-encryption key in eFuse. When do you burn it?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'After secure boot is on and a signed image boots',
+              why: `Once Secure Boot is enabled, read-protecting further eFuse blocks is blocked by default, so a key burned afterwards can't be protected that way.`,
+            },
+            {
+              t: 'Before enabling secure boot, or with it',
+              ok: true,
+              why: `The guide gives this order because enabling Secure Boot blocks further read-protection by default, to keep the public-key digest readable.`,
+            },
+            {
+              t: 'At first boot in the field, from the application',
+              why: `By then Secure Boot is already on, so the same ordering problem applies, and an irreversible step has left the scripted, checked factory flow.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `Every eFuse write in this section is one-way. A wrong key digest means the unit never boots your images again. A slot left unrevoked can be filled later by someone else. Enabling Secure Boot before a key that must be read-protected is burned means that key can no longer be read-protected by default. And a bootloader that grows past \`0x8000\` with verification enabled won't fit at all.
+
+The safe order is: read the current state first with \`espefuse summary\` (it only reads); confirm the chip revision supports the scheme you plan (V2 on the original ESP32 needs v3.0 or later); check the signed bootloader's size against the space before the partition table; rehearse the whole flow under QEMU or with virtual eFuses; then repeat it on development boards you are prepared to lose, with a throwaway key. Only a script that has passed all of that touches a production unit.`,
+    },
 
     {
       t: 'widget',
@@ -1041,6 +1584,41 @@ When a design gets secure boot wrong, it tends to be in one of a small number of
 Secure boot also has limits, and you should state them plainly. It doesn't stop a bug in correctly signed firmware from being exploited at run time. It doesn't hide the firmware from someone reading flash either. Those are the jobs of memory protection and flash encryption.`,
 
     {
+      t: 'worked',
+      title: 'Walking a chain from reset in a design review',
+      problem: `A product's boot design reads:
+
+- Mask ROM verifies the second-stage bootloader against a public-key digest in OTP.
+- The bootloader, in internal flash, verifies the application with a public key it reads from a "keys" partition in the same flash.
+- The application loads a configuration file and checks its CRC-32 before using it.
+
+The adversary can rewrite flash. Find the first link that is both writable and unverified, propose a fix, and write the test that proves it.`,
+      steps: [
+        {
+          ask: 'Who verifies the bootloader, with what key, stored where?',
+          md: `The ROM, which is immutable, against a digest in OTP, which is also immutable. Both the verifier and the anchor are out of the adversary's reach, so this link holds.`,
+        },
+        {
+          ask: 'Who verifies the application, and where does that key come from?',
+          md: `The bootloader verifies it, and the bootloader itself was verified, so the checking code is sound. The key is the problem: it comes from a writable partition that no signature covers. That is the "trust anchor in writable flash" row of the failure table. The adversary writes their own public key into the "keys" partition and signs their own application with the matching private key, and the bootloader accepts it.`,
+        },
+        {
+          ask: 'How do you repair that link?',
+          md: `Tie the application's key to something immutable. One way is the ESP32 Secure Boot V2 shape, where both stages use the same method: hash the key in the application's signature block and compare it with the digest or digests in OTP. Another is to build the public key into the bootloader image itself, where the ROM's signature check already covers it. Either way the "keys" partition stops being trusted.`,
+        },
+        {
+          ask: 'What about the configuration file with its CRC?',
+          md: `A CRC catches corruption and nothing else. If any field in the file affects security (which features are on, which server to trust), the file needs a signature or a MAC with a key the adversary can't obtain. If nothing in it matters to security, write that down as the reason the CRC is enough.`,
+        },
+        {
+          ask: 'Which tests prove the repair, and where do you run them?',
+          md: `On a development unit you own: (1) write a different public key into the old "keys" location together with an application signed by its private key, and expect the bootloader to refuse it; (2) flash a correctly signed application and expect it to boot. The second test matters as much as the first: a repair that refuses good images too would stop every unit at the next update.`,
+        },
+      ],
+      takeaway: `The first broken link is the bootloader's key source, not its code. The method carries over to any chain: from reset, ask of each stage who verified it, with what key, stored where, and stop at the first answer that includes "writable". Then test both the refusal and the normal boot.`,
+    },
+
+    {
       t: 'callout',
       kind: 'security',
       title: 'Published example: fault injection against boot verification',
@@ -1095,6 +1673,46 @@ The failure table told you what to avoid. Here's the same ground as a list of th
 7. Close the doors that secure boot assumes are closed: the debug port and the ROM download mode (lesson 7).
 8. Provision in the factory with a script that reads back and compares before each irreversible step, and logs the result per serial number.`,
 
+    {
+      t: 'worked',
+      title: 'Staging the first secure-boot enable on an ESP32-S3 product',
+      problem: `Your product uses an ESP32-S3 with Secure Boot V2 (RSA-3072) and flash encryption. You plan to provision two release-key digests, so that a key can be retired later (next lesson), and you have five development boards you are prepared to lose. Your signed second-stage bootloader is 0x6A00 bytes; that figure is illustrative, so read the size from your own build. Plan the work so that nothing irreversible happens to any unit until each step has worked somewhere reversible.`,
+      steps: [
+        {
+          ask: 'What can you check with no device at all?',
+          md: `Two things. First, the signing half: generate throwaway keys and sign, verify, tamper and try the wrong key on the host, as in the \`espsecure\` commands later in this lesson. Second, the size: on the ESP32-S3 the bootloader starts at \`0x0\` and the partition table defaults to \`0x8000\`, so the space is 0x8000 = **32,768 bytes**. The bootloader is 0x6A00 = **27,136 bytes**, leaving **5,632 bytes** spare. (The same binary on an original ESP32, starting at \`0x1000\`, would have 0x7000 = 28,672 bytes and only 1,536 spare.)`,
+        },
+        {
+          ask: 'Where do you rehearse the device side before spending a chip?',
+          md: `Under QEMU, or with the virtual-eFuse option (\`CONFIG_EFUSE_VIRTUAL\`), which keeps "burned" values in RAM or flash. This is where you learn the sequence and find mistakes in your script for free. Make sure the virtual-eFuse option is off in every build that leaves the bench, because a unit with virtual eFuses is not protected.`,
+        },
+        {
+          ask: 'In what order do the one-way eFuse writes go on a development board?',
+          md: `1. The flash-encryption key, which must be read-protected, before Secure Boot is enabled or together with it.
+2. The two release-key digests, into two slots.
+3. The revoke bit for the third, unused slot.
+4. The Secure Boot enable.
+
+After each write, the script reads the eFuse summary back and compares it with the expected values before it moves on. A mismatch stops the script on that unit.`,
+        },
+        {
+          ask: 'What do you test on the rehearsal boards before going further?',
+          md: `The verification test list from this lesson's exercise: the signed images boot; a bit flip in the bootloader or the app is refused; an image signed with another key is refused; the eFuse summary matches the expected state. With two digests provisioned, also rehearse retiring one key on a spare board, as described in the next lesson. Run every test on all five boards, so a one-off success doesn't hide a flaky step.`,
+        },
+        {
+          ask: 'How do you move to production?',
+          md: `Generate the production key inside the signing environment, never on a laptop. Run the same script with only the key material changed. Provision a small first batch, read back and record each unit's state against its serial number, and quarantine any unit that fails a check. Only then run the full line.`,
+        },
+      ],
+      takeaway: `Everything that can be checked reversibly (signatures on the host, the bootloader's size, the sequence under QEMU or virtual eFuses) is checked before any eFuse is burned, and the irreversible writes run from a script that has already passed on boards you could afford to lose. That staging, reversible first and one-way last with a read-back before each one-way step, applies to every chip's secure boot.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `Step 7 above closes the debug port and the ROM download mode. After that, a correctly signed update is the only way to change the code on a unit, so prove that path before you close anything. On a rehearsal unit, confirm that a signed update installs and boots, and that a deliberately failed verification leaves the unit in a state where a good signed image can still be delivered. Keep a known-good signed image of every released version. Close the doors last, after every other step has passed, so that a mistake earlier in the flow still leaves you a way back in.`,
+    },
+
     `## A verification you can run today, with no board
 
 The signing and verifying half of secure boot is ordinary host tooling. That means you can watch a signature fail without burning anything. Open an ESP-IDF v6.1 shell (so that \`espsecure\` is on the path), go to an empty directory, and run the commands below.`,
@@ -1143,6 +1761,12 @@ espsecure verify-signature --version 2 --keyfile other_key.pem image_signed.bin`
           md: `This is step 1 of the ROM's check, seen from the host: a different key gives a different digest. On a device the comparison is against eFuse, so the image would be refused before its signature was even examined.`,
         },
       ],
+    },
+
+    {
+      t: 'figure',
+      caption: `Top: the signed file from step 3, 8192 bytes of data followed by the 4 KB signature block (8192 is already on a 4 KB boundary, so there is no padding). Bottom: the start of flash on the ESP32-S3, C3 and C6, where the signed bootloader must fit below the partition table. The bottom row is not to scale.`,
+      svg: figSignedImage,
     },
 
     {

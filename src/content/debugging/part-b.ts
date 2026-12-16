@@ -1206,6 +1206,110 @@ One thing about \`mdw\` and \`mww\` deserves care. They read and write **any** a
 
 For peripheral registers, that means a read can have side effects, exactly as it would if your code did the read. A UART data register pops a byte when it's read, and some status flags clear on read. The peripheral can't tell your debugger's read from the firmware's.`,
       {
+        t: 'figure',
+        caption:
+          'OpenOCD between its clients and the hardware: GDB, a person on telnet and scripts each use their own port (the defaults are shown), and the configuration files tell OpenOCD which probe and which chip it is driving.',
+        svg: `<svg viewBox="0 0 700 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="GDB, telnet and Tcl clients connect to OpenOCD ports, which drives the probe and the target">
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="10" y="30" width="120" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="10" y="100" width="120" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="10" y="170" width="120" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="230" y="14" width="200" height="212" rx="8" fill="none"/>
+    <rect x="244" y="62" width="172" height="34" rx="4" fill="var(--copper-soft)"/>
+    <rect x="244" y="112" width="172" height="34" rx="4" fill="var(--copper-soft)"/>
+    <rect x="244" y="162" width="172" height="34" rx="4" fill="var(--copper-soft)"/>
+    <rect x="470" y="100" width="76" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="616" y="100" width="76" height="44" rx="6" fill="var(--surface)"/>
+    <path d="M130 52h92M130 122h92M130 192h92M430 122h32M546 122h62" fill="none"/>
+  </g>
+  <g fill="currentColor">
+    <polygon points="222,47 230,52 222,57"/><polygon points="222,117 230,122 222,127"/>
+    <polygon points="222,187 230,192 222,197"/><polygon points="462,117 470,122 462,127"/>
+    <polygon points="608,117 616,122 608,127"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="70" y="57">GDB</text>
+    <text x="70" y="127">you, on telnet</text>
+    <text x="70" y="197">a script (Tcl)</text>
+    <text x="330" y="42" font-weight="600">OpenOCD</text>
+    <text x="330" y="84">interface/: the probe</text>
+    <text x="330" y="134">target/: the chip</text>
+    <text x="330" y="184">board/: a whole kit</text>
+    <text x="508" y="127">probe</text>
+    <text x="654" y="127">target</text>
+  </g>
+  <g fill="currentColor" text-anchor="middle" font-size="13">
+    <text x="176" y="44">:3333</text>
+    <text x="176" y="114">:4444</text>
+    <text x="176" y="184">:6666</text>
+    <text x="450" y="112">USB</text>
+    <text x="581" y="112">SWD/JTAG</text>
+  </g>
+</svg>`,
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: writing registers from the debugger',
+        md: `\`mww\` and its relatives write whatever you type to whatever address you give, with no check that it makes sense for the board.
+
+- Before you write a GPIO or peripheral register on real hardware, find out from the schematic what that pin or peripheral is connected to. Turning on an output can drive a pin that something else is also driving, or switch on a load.
+- Read first with \`mdw\`, change only the bits you mean to change, and write the result back, so you don't clear the register's other bits by accident.
+- Reads can have side effects too, so keep \`mdw\` away from the data registers of peripherals that are in use.
+- Practise unfamiliar writes on the simulated target later in this lesson before you try them on a board.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In the telnet session you type `reg`, and OpenOCD refuses because the target is running. You want to see the registers of the program as it is now. Which command do you type first?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`halt`',
+                ok: true,
+                why: "It stops the core where it is, so the registers you read afterwards are the running program's. Nothing is reset or initialised again.",
+              },
+              {
+                t: '`reset halt`',
+                why: 'This also leaves the core halted, but only after a reset, so the registers show the reset state and the state you wanted is gone.',
+              },
+              {
+                t: '`init`',
+                why: 'That connects to the probe and examines the target, which already happened at the end of startup. It does not stop the core.',
+              },
+              {
+                t: '`reset init`',
+                why: "This resets the chip and runs the board's init script, which loses the current state just as a plain reset does.",
+              },
+            ],
+          },
+          {
+            q: 'Which of these telnet commands can change what the hardware is doing, and so needs the same care as a line of firmware?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '`mww` to a peripheral register',
+                ok: true,
+                why: 'A write through the debug port is a real bus write. If the register controls a pin or a peripheral, the hardware acts on it as if the firmware had written it.',
+              },
+              {
+                t: '`targets`, to list targets and their state',
+                why: 'This reports what OpenOCD knows about each target. It sends nothing that changes the chip.',
+              },
+              {
+                t: '`flash banks`, to list flash regions',
+                why: 'This lists the flash regions OpenOCD knows about from its configuration. It does not erase or write anything.',
+              },
+              {
+                t: '`reg`, on a target that is halted',
+                why: 'Reading the core registers of a halted core shows their values. It does not change them or restart the program.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'callout',
         kind: 'why',
         title: 'Why reset halt?',
@@ -1246,6 +1350,45 @@ openocd -f board/ti/mspm0-launchpad.cfg -c "program hsm.elf verify reset exit"`,
           {
             lines: '4',
             md: '`-c` runs a command after the configuration has loaded. Here the command is `program`, which does the whole job in one go: it halts the chip, erases and writes the loadable segments of the ELF at the addresses given in the file, reads them back to verify, resets and exits.',
+          },
+        ],
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: before a one-shot program',
+        md: `The \`program\` line erases and rewrites flash in one go, then resets the chip. Before you run it on a board:
+
+1. Check what is on the board now. If it carries a bootloader you need, such as the eCTF one, \`program\` would overwrite it, so use the route the bootloader's documentation gives instead.
+2. Keep a copy of the current flash with \`dump_image\` (later in this lesson), and keep a known-good image for the board, so you have something to go back to.
+3. Confirm that the configuration matches the chip. With a target file meant for a different chip, the flash driver and memory layout are wrong, and the write fails or damages the image.
+4. Leave \`verify\` in the command, so a write that did not take is reported straight away.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "You are working on a 2026 eCTF board that already has the MITRE bootloader installed, and you want to put your team's firmware on it. Which route matches the rules as this lesson describes them?",
+            kind: 'concept',
+            choices: [
+              {
+                t: 'Update mode, then `uvx ectf hw <port> flash`',
+                ok: true,
+                why: 'In that flow the bootloader takes team firmware through the eCTF tools after the board is reset into update mode. OpenOCD is documented there for debugging only.',
+              },
+              {
+                t: "OpenOCD's `program` with verify, reset and exit",
+                why: 'That writes the ELF straight into flash through the debug port, and on this board it would overwrite the bootloader the competition relies on.',
+              },
+              {
+                t: 'UniFlash, writing the team image over the XDS110',
+                why: 'UniFlash is how the bootloader itself is installed. Writing team firmware the same way goes around the bootloader instead of through it.',
+              },
+              {
+                t: '`dump_image`, then `flash write_image erase`',
+                why: 'Reading flash out and writing a file back are debug-port operations, which the rules do not use for loading team firmware. A raw write puts the image in flash without the bootloader taking part.',
+              },
+            ],
           },
         ],
       },
@@ -1350,6 +1493,41 @@ pc (/32): 0x10000228
         ],
       },
       {
+        t: 'figure',
+        caption:
+          'Where the registers after reset halt come from: the first two words of the vector table, using the values of the illustrative telnet session above.',
+        svg: `<svg viewBox="0 0 680 195" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Vector table words 0 and 1 become msp and pc">
+  <g fill="currentColor" text-anchor="middle" font-weight="600">
+    <text x="220" y="30">flash at reset</text>
+    <text x="555" y="30">after reset halt</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="150" y="50" width="140" height="40" fill="var(--surface)"/>
+    <rect x="150" y="90" width="140" height="40" fill="var(--surface)"/>
+    <rect x="450" y="53" width="210" height="34" rx="4" fill="var(--copper-soft)"/>
+    <rect x="450" y="93" width="210" height="34" rx="4" fill="var(--copper-soft)"/>
+    <path d="M290 70h152M290 110h152" fill="none"/>
+  </g>
+  <g fill="currentColor">
+    <polygon points="442,65 450,70 442,75"/><polygon points="442,105 450,110 442,115"/>
+  </g>
+  <g fill="currentColor" text-anchor="end">
+    <text x="140" y="75">0x10000000</text>
+    <text x="140" y="115">0x10000004</text>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="220" y="75">0x20020000</text>
+    <text x="220" y="115">0x10000229</text>
+    <text x="555" y="75">msp = 0x20020000</text>
+    <text x="555" y="115">pc = 0x10000228</text>
+    <text x="370" y="63" font-size="13">copied as is</text>
+    <text x="370" y="103" font-size="13">bit 0 cleared</text>
+    <text x="340" y="162">0x10000229 is odd because bit 0 marks Thumb code;</text>
+    <text x="340" y="184">the pc register never holds that bit</text>
+  </g>
+</svg>`,
+      },
+      {
         t: 'predict',
         q: 'A target is running. Without halting it, you type `mdw 0x20000000 4` in the telnet session. On a Cortex-M chip, what happens?',
         choices: [
@@ -1431,6 +1609,82 @@ Let's work through what that means for a design that stores an AES key as a C ar
 4. You verify the protection with the same command on a locked unit. You should see OpenOCD fail to connect or fail to read, and you should check that the vendor's own tool fails too.
 
 The eCTF competition shows one way to handle this. The flows for the 2024 to 2026 eCTF hardware put a MITRE bootloader between teams and the flash, so that attack-phase firmware can't be read out directly. How that bootloader behaves is defined by each year's rules, which you should read directly.`,
+      {
+        t: 'worked',
+        title: 'Taking a backup you can trust before you change flash',
+        problem: `You are about to try a new image on a development board you own. For this example, its datasheet gives 128 KB of flash starting at address \`0x0000_0000\`, and debug access is open. Plan the commands that read the whole flash into a file, check that the file is complete and that the read is stable, and give you a way back.`,
+        steps: [
+          {
+            ask: 'What size do you pass to dump_image, in hex?',
+            md: '128 KB is 128 × 1024 = 131,072 bytes, which is `0x20000` in hex. The size argument is a byte count, so that is the number to give.',
+          },
+          {
+            ask: 'Which commands take the dump?',
+            md: '`reset halt` first, so no program is running and changing state while you read. Then `dump_image backup.bin 0x0 0x20000`.',
+          },
+          {
+            ask: 'How do you check that the file covers the whole flash?',
+            md: 'On the host, `ls -l backup.bin` should show 131,072 bytes. A shorter file means the read stopped early, and that backup is not one to rely on.',
+          },
+          {
+            ask: 'How do you check that the read was stable?',
+            md: 'Take a second dump to `backup2.bin` and compare the two with `cmp backup.bin backup2.bin`. Flash should read the same twice in a row. If it does not, suspect the wiring or the adapter speed before you write anything.',
+          },
+          {
+            ask: 'What is the way back if the new image misbehaves?',
+            md: 'Write the backup to the same address with `flash write_image erase backup.bin 0x0`, then run `verify_image backup.bin 0x0` to confirm that flash matches the file.',
+          },
+        ],
+        takeaway:
+          "Convert the size to bytes before you write it in hex, check the file's length, and read twice and compare. Only a backup you have checked is one you can restore with confidence.",
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You want to back up 256 KB of flash that starts at 0x0800_0000 on a board you own, after `reset halt`. Which command does it?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`dump_image backup.bin 0x08000000 0x40000`',
+                ok: true,
+                why: '256 KB is 256 × 1024 = 262,144 bytes, which is 0x40000. `dump_image` takes the file name, the start address and the size in bytes.',
+              },
+              {
+                t: '`dump_image backup.bin 0x08000000 0x256000`',
+                why: 'This treats the decimal 256 as if it were hex and appends three zeros. The size has to be the byte count, 262,144, written in hex.',
+              },
+              {
+                t: '`dump_image backup.bin 0x08000000 0x10000`',
+                why: 'That size is 65,536 bytes, a quarter of the flash. The backup would stop at 0x0801_0000 and miss the rest of the image.',
+              },
+              {
+                t: '`mdw 0x08000000 0x40000`',
+                why: 'That prints 0x40000 words to the terminal, four times as many bytes as the flash holds, and nothing goes into a file you could restore from.',
+              },
+            ],
+          },
+          {
+            q: 'A product encrypts its firmware update files, but the decryption key sits in flash as a C array, and the debug port is left open. What does a `dump_image` of the flash give an attacker?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'The key, in a form ready to decrypt updates',
+                ok: true,
+                why: 'The chip holds what it needs in plaintext, and the dump is taken from the chip. Encrypting the update files protects them on their way to the device, not inside it.',
+              },
+              {
+                t: 'Only ciphertext, because the image was encrypted',
+                why: 'The encryption applies to the files sent to the device. Once installed, the firmware and its key are stored in a form the chip can use directly.',
+              },
+              {
+                t: 'Nothing, since reading flash needs the update key',
+                why: "The debug port reads flash with ordinary bus accesses. No key is involved unless the chip's own protection is turned on.",
+              },
+            ],
+          },
+        ],
+      },
       `## Practise: OpenOCD commands on the simulated target
 
 Now try the commands yourself. The simulated session below shows OpenOCD's log in terminal 1. In terminal 2 it takes OpenOCD commands through GDB's \`monitor\` prefix, exactly as a real session does.
@@ -1451,6 +1705,35 @@ The guided steps in the tool's own task list continue from there into GDB, which
         props: { scenario: 'tour' },
         caption:
           'A simulated OpenOCD and GDB session. For this lesson you only need target extended-remote, load and the monitor commands.',
+      },
+      {
+        t: 'worked',
+        title: 'Driving one more pin from the debugger without disturbing the others',
+        problem: `On the simulated Bench-MCU, \`GPIO_DIR\` is at \`0x40000000\` and \`GPIO_OUT\` at \`0x40000004\`, with one bit per pin (bit 5 for pin 5, as in the practice steps). After those steps, pin 5 is an output driven high. You now want pin 3 as an output, driven high, without changing pin 5. Work out the reads and writes. (The values read back follow from the practice steps. On real hardware you would read them first in the same way.)`,
+        steps: [
+          {
+            ask: 'What mask selects pin 3?',
+            md: 'One bit per pin, so pin 3 is `1 << 3` = `0x08`. Pin 5, for comparison, is `0x20`.',
+          },
+          {
+            ask: 'What do you read first, and why?',
+            md: '`mdw 0x40000000` and `mdw 0x40000004`. After the practice steps both read `0x00000020`. If you wrote `0x08` straight into either register, you would clear bit 5 and switch pin 5 off, which you did not mean to do.',
+          },
+          {
+            ask: 'Which register do you write first, and with what value?',
+            md: 'Set the output level first, while pin 3 is still an input: `mww 0x40000004 0x28` (that is `0x20 | 0x08`). The latch now holds a 1 for pin 3, but nothing is driven yet.',
+          },
+          {
+            ask: 'And then?',
+            md: '`mww 0x40000000 0x28` makes pin 3 an output as well. Its latch bit is already 1, so the pin goes straight to high, with no short low pulse in between.',
+          },
+          {
+            ask: 'How do you confirm the result?',
+            md: 'Read both registers back with `mdw`: each should show `0x00000028`. On a real board you would also measure the pin, because a register tells you what you asked for and the pin tells you what happened.',
+          },
+        ],
+        takeaway:
+          'Read, OR in the new bit, write back, and set the level before the direction. On a real board the same order keeps a pin from glitching and keeps the other pins as they were.',
       },
       {
         t: 'exercise',
@@ -1762,6 +2045,117 @@ The unit letters are \`b\` (1), \`h\` (2), \`w\` (4) and \`g\` (8). Formats incl
 **Peripherals** are memory as far as the debugger is concerned, so the same command reads them. \`x/1xw 0x40001004\` reads a register, and with a cast you can write one: \`set *(uint32_t *)0x40001004 = 0x20\`. That means you can turn an LED on from the debugger to prove the wiring before any driver exists.
 
 IDEs add named peripheral views by loading the vendor's SVD file. Underneath, it's the same memory read.`,
+      {
+        t: 'figure',
+        caption:
+          'Two ways to stop at an instruction: a software breakpoint overwrites the instruction in RAM, while code in flash needs one of a few hardware comparators, so keep one free for stepping (four slots shown, the most a Cortex-M0+ can have).',
+        svg: `<svg viewBox="0 0 700 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Software breakpoint replaces an instruction in RAM; hardware breakpoints use a few comparators">
+  <g fill="currentColor" text-anchor="middle" font-weight="600">
+    <text x="170" y="30">software breakpoint (RAM)</text>
+    <text x="530" y="30">hardware breakpoints (flash)</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="40" y="55" width="260" height="40" rx="4" fill="var(--surface)"/>
+    <rect x="40" y="140" width="260" height="40" rx="4" fill="var(--copper-soft)"/>
+    <path d="M170 95v37" fill="none"/>
+    <rect x="380" y="64" width="300" height="30" rx="4" fill="var(--sig1)" fill-opacity="0.2"/>
+    <rect x="380" y="100" width="300" height="30" rx="4" fill="var(--sig1)" fill-opacity="0.2"/>
+    <rect x="380" y="136" width="300" height="30" rx="4" fill="var(--sig1)" fill-opacity="0.2"/>
+    <rect x="380" y="172" width="300" height="30" rx="4" fill="var(--ok-soft)"/>
+  </g>
+  <polygon points="165,132 175,132 170,140" fill="currentColor"/>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="170" y="80">original instruction</text>
+    <text x="170" y="165">BKPT</text>
+    <text x="530" y="84">1: your breakpoint</text>
+    <text x="530" y="120">2: your breakpoint</text>
+    <text x="530" y="156">3: your breakpoint</text>
+    <text x="530" y="192">4: free, for next's temporary one</text>
+  </g>
+  <g fill="currentColor" font-size="13">
+    <text x="180" y="122">debugger writes over it</text>
+    <text x="170" y="210" text-anchor="middle">needs writable memory</text>
+    <text x="530" y="54" text-anchor="middle">each comparator matches the PC</text>
+    <text x="530" y="226" text-anchor="middle">a Cortex-M0+ has at most four</text>
+  </g>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You have just run `load` and want to start the new image from a clean state. Why is `monitor reset halt` the next command, and not `continue`?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'SP still holds its value from before the load',
+                ok: true,
+                why: '`load` sets the program counter to the entry point but leaves the stack pointer alone. A reset makes the core read both from the new vector table.',
+              },
+              {
+                t: '`continue` would run the old image from RAM',
+                why: 'After `load` the new image is in flash and the old one is gone. The problem is a register that the load did not update.',
+              },
+              {
+                t: '`load` leaves flash unverified until a reset',
+                why: 'A reset does not verify anything. Comparing flash with the ELF is the job of `compare-sections`.',
+              },
+              {
+                t: 'GDB loses its connection to OpenOCD after `load`',
+                why: 'The connection stays up, and you can keep issuing commands, including the reset itself.',
+              },
+            ],
+          },
+          {
+            q: 'You suspect an interrupt handler reads a flag at 0x20000418 at the wrong moment, and you want the core to stop on that read. Which command do you use?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`rwatch *(uint32_t *)0x20000418`',
+                ok: true,
+                why: 'A read watchpoint halts the core when the location is read, and the cast gives GDB an object of the right size at that address.',
+              },
+              {
+                t: '`watch *(uint32_t *)0x20000418`',
+                why: 'That halts on writes that change the value. A read leaves the value as it was, so this does not stop where you want.',
+              },
+              {
+                t: '`hbreak *0x20000418`',
+                why: 'A breakpoint compares the program counter, so this stops only if code is executed at that address. The flag is data, not an instruction.',
+              },
+              {
+                t: '`display *(uint32_t *)0x20000418`',
+                why: 'This prints the value each time the program stops for some other reason. It never causes a stop by itself.',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'worked',
+        title: 'Budgeting hardware breakpoints on a Cortex-M4',
+        problem: `Your firmware runs from flash on a Cortex-M4, and OpenOCD's log reports six hardware breakpoint comparators. Your \`.gdbinit\` ends with \`tbreak main\` and \`continue\`. Once at \`main\` you plan to set breakpoints in three drivers and step with \`next\`. Later you want breakpoints in four more functions. How do you keep every command working?`,
+        steps: [
+          {
+            ask: 'How many comparators are in use while the program runs to main?',
+            md: '`tbreak main` uses one comparator until it is hit, and then frees it. So during startup, 1 of 6 is in use.',
+          },
+          {
+            ask: 'With three breakpoints set after main, is there room for next?',
+            md: 'Three breakpoints use 3 comparators, leaving 6 − 3 = 3. `next` over a call needs one more for its temporary breakpoint at the return address, so the peak is 3 + 1 = 4 of 6. That works.',
+          },
+          {
+            ask: 'What happens if you add the four new breakpoints on top?',
+            md: 'That makes 3 + 4 = 7 breakpoints, already more than the 6 comparators, and `next` needs one on top: 8 in total. GDB reports that it cannot insert a hardware breakpoint when it tries to resume.',
+          },
+          {
+            ask: 'How do you fit the plan into six?',
+            md: 'Keep one comparator free, which leaves 6 − 1 = 5 for your own use. Disable the three driver breakpoints you are done with (`info breakpoints` shows their numbers, then `disable N` for each), and set the four new ones: 4 in use plus 1 for `next` is 5 of 6. Use `tbreak` for any stop you need only once.',
+          },
+        ],
+        takeaway:
+          'Count comparators before you set breakpoints: yours, plus one for whatever stepping needs. On a Cortex-M0+, with at most four, the same budget runs out much sooner.',
+      },
       `## Using GDB on real hardware
 
 **.gdbinit.** Typing the connection sequence every session gets tedious. GDB reads commands from a file at startup, so you can put the sequence there and not retype it.
@@ -1802,6 +2196,16 @@ FreeRTOS tasks appear as GDB threads. \`info threads\` lists them and \`thread N
 **Halting stops the core, not the world.** This catches people out. While the core is halted, timers may keep counting, a watchdog may keep running and reset the chip while you read a variable, and the other end of a UART or radio link doesn't wait for you.
 
 Many chips have debug-freeze options for timers and watchdogs, so look for them in the reference manual. Espressif's OpenOCD is expected to take care of the chip's watchdogs while the target is halted (a property of that fork, not checked in this project). If an ESP32 board still resets under the debugger, look at the watchdog options in \`menuconfig\`.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: halting a board that controls something',
+        md: `When the core halts, the rest of the chip doesn't. A GPIO output stays at its last level, and a timer generating a signal may keep running unless a debug-freeze option stops it. A pin driving a motor, a heater or a relay stays on for as long as you sit at the prompt, and the control loop that would have switched it off isn't running.
+
+- Before you set a breakpoint in a control loop on real hardware, put the load into a state you can tolerate for minutes: disconnected, or powered from a current-limited bench supply.
+- Expect watchdogs to keep counting (see above), so a long halt may end in a reset that the rest of the system then has to cope with.
+- A write with \`set\` to a peripheral register acts on the hardware at once. Check on the schematic what a pin drives before you turn it on from the debugger.`,
+      },
       `## Worked example: catching a corruption with a watchpoint
 
 Let's go back to the bug from the start of this lesson. The file \`examples/debugging/gdb_practice.c\` is a small **host** program that has it: a variable \`armed\` that becomes nonzero although no line assigns to it that way.
@@ -1844,6 +2248,59 @@ int main(void)
             md: 'This copy writes eleven bytes starting at `name`, which only has room for eight. Bytes 8, 9 and 10 land on `armed`. They are `-`, `A` and the NUL, which is 0x2D, 0x41, 0x00. Read as a little-endian number, that is 0x0000412D.',
           },
         ],
+      },
+      {
+        t: 'figure',
+        caption:
+          "The 16 bytes of state after the bad copy, as the host session below prints them with x/16xb: the copy runs three bytes past name[] into armed (offsets from the start of the structure).",
+        svg: `<svg viewBox="0 0 700 205" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Byte layout of struct sensor_state after the overflow">
+  <g fill="currentColor" text-anchor="middle" font-weight="600">
+    <text x="190" y="24">name[8]</text>
+    <text x="430" y="24">armed</text>
+    <text x="590" y="24">samples</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.5" fill="none">
+    <path d="M32 40v-6h316v6M352 40v-6h156v6M512 40v-6h156v6"/>
+    <path d="M30 140h440M30 134v6M470 134v6"/>
+  </g>
+  <g stroke="currentColor" stroke-width="1">
+    <rect x="30" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="70" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="110" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="150" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="190" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="230" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="270" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="310" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="350" y="50" width="40" height="56" fill="var(--bad-soft)"/>
+    <rect x="390" y="50" width="40" height="56" fill="var(--bad-soft)"/>
+    <rect x="430" y="50" width="40" height="56" fill="var(--bad-soft)"/>
+    <rect x="470" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="510" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="550" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="590" y="50" width="40" height="56" fill="var(--surface)"/>
+    <rect x="630" y="50" width="40" height="56" fill="var(--surface)"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="50" y="74">70</text><text x="90" y="74">72</text><text x="130" y="74">65</text><text x="170" y="74">73</text>
+    <text x="210" y="74">73</text><text x="250" y="74">75</text><text x="290" y="74">72</text><text x="330" y="74">65</text>
+    <text x="370" y="74">2d</text><text x="410" y="74">41</text><text x="450" y="74">00</text><text x="490" y="74">00</text>
+    <text x="530" y="74">06</text><text x="570" y="74">00</text><text x="610" y="74">00</text><text x="650" y="74">00</text>
+  </g>
+  <g fill="currentColor" text-anchor="middle" font-size="13">
+    <text x="50" y="96">p</text><text x="90" y="96">r</text><text x="130" y="96">e</text><text x="170" y="96">s</text>
+    <text x="210" y="96">s</text><text x="250" y="96">u</text><text x="290" y="96">r</text><text x="330" y="96">e</text>
+    <text x="370" y="96">-</text><text x="410" y="96">A</text><text x="450" y="96">NUL</text>
+    <text x="50" y="124">0</text><text x="90" y="124">1</text><text x="130" y="124">2</text><text x="170" y="124">3</text>
+    <text x="210" y="124">4</text><text x="250" y="124">5</text><text x="290" y="124">6</text><text x="330" y="124">7</text>
+    <text x="370" y="124">8</text><text x="410" y="124">9</text><text x="450" y="124">10</text><text x="490" y="124">11</text>
+    <text x="530" y="124">12</text><text x="570" y="124">13</text><text x="610" y="124">14</text><text x="650" y="124">15</text>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="250" y="162">memcpy writes 11 bytes: offsets 0 to 10</text>
+    <text x="350" y="190">armed now reads 0x0000412D; samples (6) is untouched</text>
+  </g>
+</svg>`,
       },
       {
         t: 'code',
@@ -1898,6 +2355,57 @@ __memcpy_avx512_unaligned_erms () at ../sysdeps/x86_64/multiarch/memmove-vec-una
         ],
       },
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'The watchpoint stopped inside `__memcpy_avx512_unaligned_erms`, a C library routine. Which command lets you `print` the arguments that `set_name` received, without running the program any further?',
+            kind: 'code',
+            choices: [
+              {
+                t: '`up`, or `frame 1`',
+                ok: true,
+                why: 'Frame 1 is `set_name`. Selecting it makes `print` and `info args` refer to its variables, while the program stays stopped where it is.',
+              },
+              {
+                t: '`frame 2`',
+                why: 'Frame 2 is `main`, one level further out. Its locals are visible there, but the arguments of `set_name` are not.',
+              },
+              {
+                t: '`step`',
+                why: 'This runs the program forward to another source line. You want to look around where you stopped, which needs a different frame, not more execution.',
+              },
+              {
+                t: '`info registers`',
+                why: 'This shows the machine registers as the library routine left them. It does not give you the C arguments of the caller by name.',
+              },
+            ],
+          },
+          {
+            q: 'Suppose the program had called `set_name(&state, "pressure-B")` instead. What value would the watchpoint have reported for `armed`?',
+            kind: 'code',
+            choices: [
+              {
+                t: '16941 (0x0000422D)',
+                ok: true,
+                why: 'The bytes that land on `armed` are `-`, `B` and the NUL: 0x2D, 0x42, 0x00. Little-endian puts the first byte lowest, giving 0x0000422D, which is 16941.',
+              },
+              {
+                t: '16685 (0x0000412D)',
+                why: 'That is the value for "pressure-A". The second overflowing byte is now `B`, which is 0x42, so the value changes.',
+              },
+              {
+                t: '0x2D420000',
+                why: 'This reads the bytes in the order they sit in memory as if the first one were the most significant. On a little-endian machine the first byte is the least significant.',
+              },
+              {
+                t: '0, because only `name` is written',
+                why: 'The copy writes 11 bytes into an 8-byte field, so three of them land on `armed` whatever the last letter is.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'predict',
         q: 'Your firmware is in flash on a Cortex-M0+ with four hardware breakpoint comparators. You have four breakpoints set and type `next` on a line that calls a function. What is likely to happen?',
         choices: [
@@ -1927,6 +2435,35 @@ The reason is worth holding on to. \`next\` looks like a basic operation, but it
 
 So when a session makes no sense, verify first. In GDB, \`compare-sections\` checks the ELF's loadable sections against target memory. In OpenOCD, \`verify_image\` does the same for a file.`,
       },
+      {
+        t: 'worked',
+        title: 'Predicting the damage from a longer name',
+        problem: `Take the same \`struct sensor_state\` (an 8-byte \`name\`, then \`armed\`, then \`samples\`, each a \`uint32_t\`) and the same \`set_name\`. The program now calls \`set_name(&state, "temperature")\`. Before running anything, work out which fields are overwritten and what \`armed\` will read. Then decide on a fix that rejects the name instead of corrupting memory.`,
+        steps: [
+          {
+            ask: 'How many bytes does the memcpy write?',
+            md: '"temperature" has 11 characters, and the copy includes the NUL: 11 + 1 = **12 bytes**, at offsets 0 to 11.',
+          },
+          {
+            ask: 'Which fields do those offsets cover?',
+            md: '`name` is offsets 0 to 7 and `armed` is 8 to 11. So the copy fills `name` with "temperat" and then all four bytes of `armed`. `samples`, at 12 to 15, is untouched: this name is exactly one byte too short to reach it.',
+          },
+          {
+            ask: 'What will armed read?',
+            md: 'Bytes 8 to 11 are `u`, `r`, `e` and the NUL: 0x75, 0x72, 0x65, 0x00. Little-endian puts byte 8 lowest, so `armed` = 0x00657275 = 6,648,437.',
+          },
+          {
+            ask: 'How would you confirm it in GDB?',
+            md: 'Set `watch state.armed` before the call, as in the session above, and run `x/16xb &state` when it stops. Offsets 8 to 11 should show `0x75 0x72 0x65 0x00`. If they do not, your model of the layout is wrong, and that is worth knowing before you trust any fix.',
+          },
+          {
+            ask: 'What fix rejects the name safely?',
+            md: 'Check the length against the field before copying: if `strlen(new_name) >= sizeof s->name`, return an error and leave the structure alone. Otherwise the copy of `strlen + 1` bytes fits. With 8 bytes, the longest name that fits is 7 characters plus the NUL.',
+          },
+        ],
+        takeaway:
+          'Count the copy, including the NUL, against the field offsets to predict exactly which neighbour is damaged. Then make the copy refuse anything that does not fit, so the overflow cannot happen at all.',
+      },
       `### Debugging optimised code
 
 Everything so far assumed that each line of C maps neatly onto a few instructions and each variable has a place in memory. Release firmware is built with optimisation, which breaks that assumption, and the debugger's picture gets strange. Here's what you'll see and why:
@@ -1950,6 +2487,34 @@ You have three options, and I'd try them in this order:
 A bug that appears only at \`-O2\` is often undefined behaviour or a missing \`volatile\`, and you have to debug it in the build where it occurs.
 
 So use \`-O0\` or \`-Og\` to understand logic, and use the release build to understand a failure that only the release build has.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In an -O2 build, a breakpoint on a small helper function `scale()` is accepted but never hits, although the values it computes clearly appear in the output. What is the most likely reason?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'The compiler inlined `scale()` at every call',
+                ok: true,
+                why: 'With the body copied into each caller, no separate copy of the function is ever called, so a breakpoint on its entry never fires. `disassemble /s` on a caller shows the inlined code.',
+              },
+              {
+                t: 'The core ran out of hardware breakpoint comparators',
+                why: 'Running out is reported when GDB tries to insert the breakpoint. Here nothing complains, so every breakpoint found a comparator.',
+              },
+              {
+                t: 'The value it returns is `<optimized out>`',
+                why: 'That affects whether GDB can show a value. It has nothing to do with whether execution passes an address.',
+              },
+              {
+                t: 'Optimised code ignores hardware breakpoints',
+                why: 'A comparator matches the program counter whatever flags built the code. The question is whether that address is ever executed.',
+              },
+            ],
+          },
+        ],
       },
       {
         t: 'widget',
@@ -1989,6 +2554,16 @@ Here's a problem that needs several of these commands together. A board stops re
 6. **Fix it properly.** Every wait on hardware gets a timeout and an error path.
 
 Try it in the simulated session below.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: testing a hypothesis in place',
+        md: `Step 5 changes the hardware's state from the debugger, and on a real board that has effects outside the chip.
+
+- Make one change at a time with \`set\`, and note the register's old value first (\`x/1xw\`) so you can put it back.
+- Turning on a clock or an enable bit can start a peripheral driving its pins straight away. Check what those pins connect to before you \`continue\`.
+- Treat the change as a test only. When the program proceeds, the real fix still goes into the code (step 6), and you reset the board before you trust its state again.`,
+      },
       {
         t: 'widget',
         name: 'debug-session',
@@ -2200,6 +2775,124 @@ These are the bits you'll meet most:
 
 You might expect a bus fault to end up in a BusFault handler. By default it doesn't. The separate BusFault, MemManage and UsageFault handlers are disabled, so every one of these faults **escalates to HardFault**, with HFSR.FORCED set. That's why the handler you find the core in is nearly always the HardFault one. CFSR still tells you the original cause.`,
       {
+        t: 'figure',
+        caption:
+          'The eight words a Cortex-M pushes on exception entry, with their offsets from the stack pointer. The stacked PC and LR are the two that locate the crash. With floating-point state stacked, the extra words sit above xPSR and these offsets stay the same.',
+        svg: `<svg viewBox="0 0 700 305" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Cortex-M exception frame: R0 at SP+0 up to xPSR at SP+28">
+  <text x="285" y="20" text-anchor="middle" fill="currentColor" font-size="13">higher addresses</text>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="200" y="30" width="170" height="30" fill="var(--surface)"/>
+    <rect x="200" y="60" width="170" height="30" fill="var(--copper-soft)"/>
+    <rect x="200" y="90" width="170" height="30" fill="var(--copper-soft)"/>
+    <rect x="200" y="120" width="170" height="30" fill="var(--surface)"/>
+    <rect x="200" y="150" width="170" height="30" fill="var(--surface)"/>
+    <rect x="200" y="180" width="170" height="30" fill="var(--surface)"/>
+    <rect x="200" y="210" width="170" height="30" fill="var(--surface)"/>
+    <rect x="200" y="240" width="170" height="30" fill="var(--surface)"/>
+    <path d="M374 45h20M374 75h20M374 105h20M374 255h20M150 255h42" fill="none"/>
+  </g>
+  <polygon points="192,250 200,255 192,260" fill="currentColor"/>
+  <g fill="currentColor" font-size="13">
+    <text x="210" y="50">+28</text><text x="210" y="80">+24</text><text x="210" y="110">+20</text><text x="210" y="140">+16</text>
+    <text x="210" y="170">+12</text><text x="210" y="200">+8</text><text x="210" y="230">+4</text><text x="210" y="260">+0</text>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="300" y="50">xPSR</text><text x="300" y="80">PC</text><text x="300" y="110">LR</text><text x="300" y="140">R12</text>
+    <text x="300" y="170">R3</text><text x="300" y="200">R2</text><text x="300" y="230">R1</text><text x="300" y="260">R0</text>
+  </g>
+  <g fill="currentColor">
+    <text x="400" y="50">bit 24 (Thumb) must be 1</text>
+    <text x="400" y="80">where it faulted (or just after)</text>
+    <text x="400" y="110">return address in the caller</text>
+    <text x="400" y="260">often the bad pointer</text>
+    <text x="20" y="260">SP after stacking</text>
+    <text x="350" y="294" text-anchor="middle">EXC_RETURN bit 2 picks the stack: clear = MSP, set = PSP</text>
+  </g>
+</svg>`,
+      },
+      {
+        t: 'figure',
+        caption:
+          'CFSR at 0xE000ED28 is three status registers side by side. The bits named in the table above are marked with their bit numbers (field widths to scale).',
+        svg: `<svg viewBox="0 0 700 190" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="CFSR split into UFSR, BFSR and MMFSR with named bits">
+  <g fill="currentColor" font-size="13">
+    <text x="30" y="40">bit 31</text>
+    <text x="350" y="40" text-anchor="middle">16 | 15</text>
+    <text x="510" y="40" text-anchor="middle">8 | 7</text>
+    <text x="670" y="40" text-anchor="end">bit 0</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="30" y="50" width="320" height="40" fill="var(--warn-soft)"/>
+    <rect x="350" y="50" width="160" height="40" fill="var(--bad-soft)"/>
+    <rect x="510" y="50" width="160" height="40" fill="var(--mask-soft)"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="190" y="75">UFSR: usage faults</text>
+    <text x="430" y="75">BFSR: bus</text>
+    <text x="590" y="75">MMFSR: MPU</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1" fill="none">
+    <path d="M320 90v18M340 90v38M360 90v58M480 90v18M460 90v38M420 90v58M640 90v78"/>
+  </g>
+  <g fill="currentColor" font-size="13">
+    <text x="316" y="116" text-anchor="end">INVSTATE (17)</text>
+    <text x="336" y="136" text-anchor="end">UNDEFINSTR (16)</text>
+    <text x="356" y="156" text-anchor="end">BFARVALID (15)</text>
+    <text x="484" y="116">PRECISERR (9)</text>
+    <text x="464" y="136">IMPRECISERR (10)</text>
+    <text x="424" y="156">STKERR (12)</text>
+    <text x="636" y="176" text-anchor="end">DACCVIOL (1)</text>
+  </g>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Inside the HardFault handler on a MAX78000 (a Cortex-M4 with an FPU), `p/x $lr` prints 0xffffffed. Where is the frame, and did the core stack floating-point state?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'PSP, and FP state was stacked',
+                ok: true,
+                why: '0xED is 1110 1101 in binary. Bit 2 is set, so the frame is on the process stack, and bit 4 is clear, which means the extra floating-point words were pushed too. The eight basic words stay at the same offsets.',
+              },
+              {
+                t: 'MSP, and FP state was stacked',
+                why: 'The stack comes from bit 2 of EXC_RETURN, and in 0xED that bit is 1. A clear bit 2 would mean the main stack.',
+              },
+              {
+                t: 'PSP, and no FP state was stacked',
+                why: 'A clear bit 4 is the case where floating-point state was stacked, and 0xED has bit 4 clear. The value without it would end in FD, with bit 4 set.',
+              },
+              {
+                t: 'MSP, and no FP state was stacked',
+                why: 'Both bits point the other way here. Write the last two hex digits out in binary and read bits 2 and 4.',
+              },
+            ],
+          },
+          {
+            q: 'A Cortex-M4 fault shows CFSR = 0x00010000, and the stacked PC points into a region your map file says is a lookup table. What happened?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'The core executed data as if it were code',
+                ok: true,
+                why: 'Bit 16 is UNDEFINSTR, in the usage-fault half: the core fetched something that is not an instruction. A PC inside a data table says how it got there.',
+              },
+              {
+                t: 'A data read from the table hit a bad address',
+                why: 'A bad data access sets bits in the bus-fault or memory-management bytes, with BFAR or MMFAR involved. Here only a usage-fault bit is set.',
+              },
+              {
+                t: 'The stack overflowed while pushing the frame',
+                why: 'That is STKERR, bit 12, in the bus-fault byte. Bit 16 lies in a different sub-register.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'callout',
         kind: 'hw',
         title: 'Cortex-M0 and M0+ are different',
@@ -2238,6 +2931,34 @@ Here are the same steps as commands:
 There's one catch with step 2. If the handler has pushed anything before you halted, the frame is no longer exactly at the stack pointer. That's why fault handlers written for diagnosis begin with a few instructions of assembly. They capture MSP or PSP before any C code runs, and pass it to a C function as a pointer to the frame.
 
 What if there's no debugger attached, as on a device in the field? The same information can be saved. The handler copies the eight words and CFSR to a RAM region that survives reset, or to flash, and the firmware reports it over the console on the next boot. That is how a fault in the field becomes a bug report with a line number.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A Cortex-M4 fault shows CFSR = 0x00000400 and BFAR = 0x40002000. What should you make of the BFAR value?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Ignore it: BFARVALID is clear, so it is stale',
+                ok: true,
+                why: 'Only bit 10 is set. BFARVALID, bit 15, is not, so BFAR holds whatever an earlier event left there, and it says nothing about this fault.',
+              },
+              {
+                t: 'It is the address the faulting store wrote to',
+                why: 'BFAR holds a fault address only when CFSR says so. Trusting it here could send you to the wrong register.',
+              },
+              {
+                t: "It is the faulting instruction's address",
+                why: 'BFAR records a data address when it is valid, never an instruction address. The instruction comes from the stacked PC.',
+              },
+              {
+                t: 'It shows that the peripheral at 0x4000_2000 has no clock',
+                why: 'That is a common cause of bus faults on peripheral addresses, but only once BFAR is known to be valid. A stale value tells you nothing about this fault.',
+              },
+            ],
+          },
+        ],
+      },
       `## Worked example: decoding a fault
 
 Let's run the procedure on some numbers. A Cortex-M4 firmware faults, and these values are read in the handler:
@@ -2350,6 +3071,47 @@ At minimum, the fault handler should capture the stacked PC and LR (and CFSR whe
 
 Do not print from inside the handler using the normal driver. The fault may have been in that driver, or in the stack it needs.`,
       },
+      {
+        t: 'worked',
+        title: 'Decoding an imprecise bus fault',
+        problem: `A Cortex-M4 firmware (with the FPU in use) faults, and you read these values in the HardFault handler, before resetting anything:
+
+\`\`\`
+lr   = 0xffffffe9
+x/8xw $msp:
+  0x20001000 0x00000000 0x00000000 0x00000000
+  0x00000000 0x080003c5 0x08000512 0x21000000
+CFSR = 0x00000400
+HFSR = 0x40000000
+BFAR = 0x40002000
+\`\`\`
+
+Work out which stack holds the frame, what kind of fault this is, which numbers you can trust, and where to look in the source.`,
+        steps: [
+          {
+            ask: 'Which stack, and was floating-point state stacked?',
+            md: '0xE9 is 1110 1001 in binary. Bit 2 is clear, so the frame is on MSP, the stack that was dumped. Bit 4 is clear too, so floating-point state was stacked above the eight words, and the eight words are still at offsets 0 to 28.',
+          },
+          {
+            ask: 'Is the frame believable?',
+            md: 'The stacked xPSR is 0x21000000, and bit 24 (Thumb) is set. The stacked PC, 0x08000512, is even and in flash. So the frame looks healthy.',
+          },
+          {
+            ask: 'What do CFSR and HFSR say?',
+            md: 'CFSR 0x00000400 has only bit 10 set, in the bus-fault byte (BFSR = 0x04): **IMPRECISERR**. HFSR 0x40000000 is bit 30, FORCED: the bus fault escalated to HardFault because the BusFault handler is disabled, which is the default.',
+          },
+          {
+            ask: 'Can you use BFAR?',
+            md: 'No. BFARVALID (bit 15) is clear, so 0x40002000 is a stale value. Leave it out of your reasoning.',
+          },
+          {
+            ask: 'So where is the faulting store, and who called that code?',
+            md: 'An imprecise error means a buffered write failed after the core had moved on, so the stacked PC 0x08000512 is *after* the culprit. Use `disassemble /s` around it and look a few instructions earlier for a store through a suspect pointer. For the caller, the stacked LR 0x080003C5 with bit 0 cleared is the return address 0x080003C4, so ask `info line *(0x080003c5 - 3)`, which is 0x080003C2, inside the call.',
+          },
+        ],
+        takeaway:
+          'Check which stack and whether the frame is believable before you trust any number, read the cause from CFSR, and use BFAR only when BFARVALID says so. With IMPRECISERR the stacked PC is where you start searching backwards, not the line itself. Write all of it down before the reset.',
+      },
       `## ESP32: Guru Meditation and core dumps
 
 On a Cortex-M you collect the evidence yourself. On Espressif chips, ESP-IDF's panic handler does this work for you and prints a report on the console. On the Xtensa chips it has this shape:
@@ -2378,6 +3140,34 @@ On the RISC-V chips (C3, C6) the report lists RISC-V registers instead (\`MEPC\`
 
 A **core dump** goes further than the panic report. With the core-dump component enabled, the panic handler saves every task's registers and stack to a flash partition, or prints them over UART. \`idf.py coredump-info\` summarises it. \`idf.py coredump-debug\` opens it in GDB, where \`bt\`, \`info threads\` and \`print\` work as if the device were halted at the moment of the crash.`,
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A tester sends you a saved console log with an ESP32 panic backtrace. Since then you have rebuilt the project with a small change. What do you need before `addr2line` can give you the right source lines?',
+            kind: 'code',
+            choices: [
+              {
+                t: 'The ELF of the build that crashed',
+                ok: true,
+                why: 'The addresses only mean something against the exact image that produced them. A rebuild can move functions, so a newer ELF maps the same addresses to different lines.',
+              },
+              {
+                t: 'The current ELF, since only one line changed',
+                why: 'One changed line can shift every function placed after it. The decoded lines would look plausible and be wrong, just as with a mismatched ELF in GDB.',
+              },
+              {
+                t: 'The board, to run `idf.py monitor` again',
+                why: "`idf.py monitor` decodes using the project's current ELF, which is now the new build, so it has the same mismatch. Decoding saved addresses does not need the board at all.",
+              },
+              {
+                t: 'A core dump, because a backtrace cannot be decoded',
+                why: 'A backtrace is a list of PC:SP pairs, and it decodes fine with the right ELF. A core dump gives more detail, but it is not needed for this.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'callout',
         kind: 'security',
         md: `A crash report describes the firmware's internals: addresses, register contents, sometimes stack memory. A core dump is a copy of RAM, which may include keys and user data.
@@ -2395,6 +3185,41 @@ You still need crash data, so the defence isn't to stop collecting it. The defen
 In production, record and reset. A device that hangs for ever is worse than one that restarts and reports.
 
 Many projects select between the two with a build flag, and trigger the debugger only if one is attached.`,
+      },
+      {
+        t: 'worked',
+        title: 'Sizing a fault record that survives a reset',
+        problem: `You want the production fault handler on a Cortex-M4 to save enough to find the line later, and then reset. It keeps the eight stacked words, EXC_RETURN, CFSR, HFSR and BFAR in a RAM region that survives reset, and the firmware reports them on the next boot. Work out the size of the record, and the checks that make sure the next boot reports only a real record.`,
+        steps: [
+          {
+            ask: 'How many words of fault data are there?',
+            md: 'Eight stacked words, plus EXC_RETURN, CFSR, HFSR and BFAR: 8 + 4 = 12 words, which is 12 × 4 = 48 bytes.',
+          },
+          {
+            ask: 'How does the next boot tell a real record from whatever happens to be in that RAM?',
+            md: 'Add a fixed marker word, written last, and a CRC over the fault words. On boot, report the record only if the marker matches and the CRC checks, then clear the marker so the same record is not reported twice. With those two words the record is 12 + 2 = 14 words, 14 × 4 = 56 bytes.',
+          },
+          {
+            ask: 'Where does the handler get the frame address from?',
+            md: 'From a few instructions of assembly at the very start of the handler, which test bit 2 of LR and pass MSP or PSP to the C code as a pointer. That way nothing has been pushed on top of the frame before you read it.',
+          },
+          {
+            ask: 'What does the handler avoid, and what does it do last?',
+            md: 'It avoids the normal drivers and `printf`, because the fault may be in them. It copies the words with plain loads and stores, writes the marker, and then resets the system deliberately. The report is printed on the next boot, once the drivers have been initialised again.',
+          },
+        ],
+        takeaway:
+          '56 bytes is enough to turn a crash in the field into a file and line. Keep the record small, write the marker last, check it before trusting it, and leave the printing to the next boot.',
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: reset-on-fault in the field',
+        md: `Recording and resetting is the right default in production, with one trap: a fault that happens on every boot turns into a reset loop, and a device stuck in one may never get far enough to report or to accept an update.
+
+- Count fault resets in the same surviving record. After a small number in a row, stop resetting and stay in a minimal safe state that can still report and be updated.
+- Test the handler on a development unit by causing a fault on purpose (for example, a write through a bad pointer on a part where that faults) and check that the record appears after the reset.
+- Do this before the handler ships. A fault handler is the hardest code to fix once a device has already failed in the field.`,
       },
       {
         t: 'widget',
@@ -2435,6 +3260,16 @@ To finish, let's take one bug and see how differently the three course platforms
 The middle row is the one to remember, because it applies well beyond this chip. On a chip with memory mapped at address zero, a null-pointer read is not caught by hardware.
 
 The only protection is your own check, or an MPU region covering the low addresses if the core has an MPU and you configure it. Do not rely on a crash to tell you a pointer was null.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: adding an MPU guard region',
+        md: `An MPU region over the low addresses catches null-pointer accesses, but a wrongly placed region catches everything else too. If it covers code or data the startup path needs, the device faults on every boot.
+
+- Read your linker map before you choose the region's addresses, so you know what lives at the bottom of the memory map on your chip (on the MSPM0L2228 it is main flash).
+- Add the region on a development unit, one region at a time, and check that the firmware still boots and runs before you add the next.
+- Keep a way back in: with the reset line wired to the probe, you can connect under reset and reprogram a unit whose firmware faults straight after start-up.`,
+      },
       {
         t: 'widget',
         name: 'debug-session',

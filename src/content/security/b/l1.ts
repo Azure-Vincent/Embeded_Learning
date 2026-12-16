@@ -54,6 +54,37 @@ bool line_rx_put(line_rx_t *rx, char ch)
 }
 `;
 
+const figRedZones = `<svg viewBox="0 0 640 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Top: name and unlocked as separate objects with red zones between them; byte 17 lands in a red zone and is reported. Bottom: name and unlocked as fields of one struct; byte 17 lands on unlocked and is not reported">
+<defs><marker id="secb1-arrow-rz" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<text x="20" y="22" font-weight="600" fill="currentColor">Two separate objects</text>
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="20" y="34" width="80" height="40" fill="var(--bad-soft)"/>
+<rect x="100" y="34" width="200" height="40" fill="var(--surface)"/>
+<rect x="300" y="34" width="80" height="40" fill="var(--bad-soft)"/>
+<rect x="380" y="34" width="120" height="40" fill="var(--surface)"/>
+<rect x="500" y="34" width="80" height="40" fill="var(--bad-soft)"/>
+<rect x="20" y="146" width="80" height="40" fill="var(--bad-soft)"/>
+<rect x="100" y="146" width="200" height="40" fill="var(--surface)"/>
+<rect x="300" y="146" width="120" height="40" fill="var(--surface)"/>
+<rect x="420" y="146" width="80" height="40" fill="var(--bad-soft)"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="60" y="59">red zone</text><text x="200" y="59">name[16]</text><text x="340" y="59">red zone</text>
+<text x="440" y="59">unlocked</text><text x="540" y="59">red zone</text>
+<text x="60" y="171">red zone</text><text x="200" y="171">name[16]</text><text x="360" y="171">unlocked</text>
+<text x="460" y="171">red zone</text>
+</g>
+<text x="20" y="134" font-weight="600" fill="currentColor">One struct: name[16], then unlocked</text>
+<g fill="none" stroke="var(--sig1)" stroke-width="2.5" marker-end="url(#secb1-arrow-rz)">
+<path d="M100 90H312"/>
+<path d="M100 202H312"/>
+</g>
+<g fill="var(--muted)">
+<text x="326" y="95">byte 17 hits a red zone: reported</text>
+<text x="326" y="207">byte 17 lands on unlocked: silent</text>
+</g>
+</svg>`;
+
 export default {
   id: 'sec-b-memory-safety',
   title: 'Memory-safety defects: buffer overflows',
@@ -125,6 +156,34 @@ It helps to think of three levels of consequence. Each one needs more control ov
 3. **Changed control flow**: the overflow replaces the return address, so the function "returns" to a place the sender chose.
 
 The conditions are short to state. The adversary must be able to supply the input (a UART console, a radio packet, a file on an SD card), and the copy must be longer than the buffer. You'll see all three levels in the simulation.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An overflow in a sensor packet handler can reach a `motor_mode` variable stored just after the buffer, but not the saved registers further up the frame. Which level of consequence is this?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Changed data',
+              ok: true,
+              why: 'A later decision reads `motor_mode`, so bytes the sender chose now steer the motor. The sender needs no knowledge of code addresses for that, which is what defines the second level.',
+            },
+            {
+              t: 'Crash or reset only',
+              why: 'A reset needs the write to reach saved registers or something else the processor depends on. This overflow stops short of them, and it alters a value the program goes on to use.',
+            },
+            {
+              t: 'Changed control flow',
+              why: 'Control flow changes when a return address or a function pointer is replaced. Nothing of that kind is within reach of this overflow.',
+            },
+            {
+              t: 'None until the overflow reaches the return address',
+              why: 'Overwriting any variable that a later decision depends on is already a consequence. The distance to the return address only matters for the third level.',
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'predict',
       q: 'The simulated function has `char buf[8]` followed in memory by a one-byte `authorized` flag that starts at 0. The copy has no length check. You type nine characters, the ninth being the letter `A` (0x41). The PIN you typed is wrong. What happens?',
@@ -207,6 +266,12 @@ Ask these of every function that handles bytes from outside:
       title: 'Trusting a sanitizer to see inside a struct',
       md: `ASan checks each access against the boundaries of whole objects. Suppose \`name[16]\` and \`unlocked\` are fields of the same struct. A 17-byte copy into \`name\` stays inside the struct, so ASan reports nothing.\n\nTests for that case must assert on the neighbouring field (or on the return code). The lab at the end of this half of the section shows both kinds of test.`,
     },
+    {
+      t: 'figure',
+      caption:
+        'Illustrative layout, not to scale. ASan puts red zones around whole objects, so a 17-byte copy into name[16] is caught when unlocked is a separate object, and goes unreported when unlocked is the next field of the same struct.',
+      svg: figRedZones,
+    },
     `## The defence
 
 There are two jobs here. The first is to remove the defect. The second is to limit the damage from the defects you haven't found.
@@ -235,10 +300,75 @@ For commands and credentials, the right answer to "too long" is nearly always to
       ],
     }),
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'You call `copy_text(dst, 16, src, n)` with the function above. What is the largest `n` it accepts?',
+          kind: 'code',
+          choices: [
+            {
+              t: '15',
+              ok: true,
+              why: 'The test refuses `src_len >= dst_size`, so 16 and above are rejected. Fifteen bytes of data plus the terminator fill the 16 bytes exactly.',
+            },
+            {
+              t: '16',
+              why: 'Sixteen bytes of data would fit, but the terminator would then go to `dst[16]`, one past the end. The `>=` in the test is there to refuse exactly this case.',
+            },
+            {
+              t: '17',
+              why: 'Seventeen bytes overflow the destination before the terminator is even counted, and the test refuses everything from 16 upward.',
+            },
+            {
+              t: '14',
+              why: 'Fourteen is accepted, but it is not the largest. Count data plus one terminator byte and compare the total with 16.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Replacing `strcpy` with `strncpy` and stopping there',
       md: `\`strncpy(dst, src, sizeof dst)\` never overflows. But if the source is as long as the destination, it leaves **no terminator**, and the next \`strlen\` or \`printf("%s")\` reads past the end. It also truncates silently.\n\nIf you use it, write the terminator yourself and check for truncation. A better choice is a function such as the one above, or \`snprintf\` with its return value checked against the buffer size.`,
+    },
+    {
+      t: 'worked',
+      title: 'Replacing a `sprintf` into a 16-byte line',
+      problem: `A display task formats a temperature with \`char line[16]; sprintf(line, "temp=%d C", t);\`. The value \`t\` is an \`int\` parsed from a sensor message, so a faulty or hostile sensor can send anything from \`INT_MIN\` (-2147483648) to \`INT_MAX\` (2147483647). Find the input that overflows \`line\`, fix the call, and test the fix on your PC.`,
+      steps: [
+        {
+          ask: 'How long is the longest text this format can produce?',
+          md: `\`temp=\` is 5 characters and \` C\` is 2. The widest \`int\` is \`-2147483648\`, 11 characters. That gives 5 + 11 + 2 = 18 characters, plus the terminator: 19 bytes into a 16-byte array, 3 bytes too many.`,
+        },
+        {
+          ask: 'Which values of `t` still fit?',
+          md: `The text may be at most 15 characters, so the number may take at most 15 − 5 − 2 = 8 characters: anything from -9999999 to 99999999. A normal reading such as -40 or 125 produces 10 characters. That is why every ordinary test passes.`,
+        },
+        {
+          ask: 'What replaces the call, and what should happen when the text does not fit?',
+          md: `Bound the write with \`snprintf\` and check what it returns:
+
+\`\`\`c
+int r = snprintf(line, sizeof line, "temp=%d C", t);
+if (r < 0 || (size_t)r >= sizeof line) {
+    show_sensor_fault();        /* do not display a cut-off number */
+    return;
+}
+\`\`\`
+
+\`snprintf\` never writes more than \`sizeof line\` bytes and always terminates. It returns the length the full text *would* have had, so \`r >= sizeof line\` means the text was cut short. For \`INT_MIN\` the cut text is \`temp=-214748364\`, a plausible-looking wrong number, so treat it as a sensor fault instead of displaying it.`,
+        },
+        {
+          ask: 'How do you test the fix without touching a device?',
+          md: `Build the formatting code for your PC with \`-fsanitize=address,undefined\` and call it with -40, 125, 99999999, -9999999, 100000000, \`INT_MIN\` and \`INT_MAX\`. The first four must format; the last three must take the fault path.
+
+In our host build the original \`sprintf\` with \`INT_MIN\` stopped with an ASan stack-buffer-overflow report. The \`snprintf\` version returned 16 for 100000000, 18 for \`INT_MIN\` and 17 for \`INT_MAX\`, so all three took the fault path. GCC also warned about the original line at compile time with \`-Wformat-overflow=2\`, but not at the level \`-Wall\` turns on.`,
+        },
+      ],
+      takeaway:
+        'Size a format from the widest value of each argument, not from the values you expect. Let `snprintf` bound the write and use its return value to refuse text that was cut short.',
     },
     `### Limit the damage of the defects you haven't found
 
@@ -254,6 +384,34 @@ Review never finds everything, so you also want the device to fail in a controll
       title: 'Canary, MPU or bounds checks?',
       md: `These three answer different questions, so you aren't choosing one of them. You're choosing the order.\n\nBounds checks **prevent** the write. They are the only one of the three that keeps the device working correctly, and they cost one comparison.\n\nThe canary and the MPU **detect** a write that already happened and turn silent corruption into a reset. They're worth having because review never finds every defect. But a device that resets on demand is still a device with a vulnerability.\n\nFix the code first, then switch on the mitigations, and never count a mitigation as the fix in a review finding.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Your firmware is built with `-fstack-protector-strong`. Which overflow does the canary never see, even when the function returns normally?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'One in a 64-byte global buffer',
+              ok: true,
+              why: 'Globals live in `.data` or `.bss`, outside any stack frame, so there is no canary after them. The bytes land on whatever the linker placed next.',
+            },
+            {
+              t: 'One in a local array that runs on into the saved return address',
+              why: 'To reach the saved registers from a local array, the write has to cross the canary first, and the epilogue compares it before the function returns.',
+            },
+            {
+              t: 'One in a local array that runs towards a scalar local',
+              why: 'With the stack protector on, the compiler places arrays above scalar locals, next to the canary, so a linear overflow from the array meets the canary first.',
+            },
+            {
+              t: 'One in a local array of a function that has no other locals',
+              why: 'A function with a local array is exactly what `-strong` protects, so it gets a canary between the array and the saved registers.',
+            },
+          ],
+        },
+      ],
+    },
     `## Verifying the defence
 
 Once the fix is in, you need evidence that it works and that it stays in. Four checks give you that:
@@ -262,6 +420,52 @@ Once the fix is in, you need evidence that it works and that it stays in. Four c
 - Run those tests in a host build with \`-fsanitize=address,undefined -fno-sanitize-recover=all\` in continuous integration.
 - Check that the mitigation is really in the image. \`arm-none-eabi-nm firmware.elf | grep __stack_chk\` should list the guard and the fail handler, and the disassembly of a function with a local array should load and compare the guard.
 - Test the fail path once on purpose in a debug build. A deliberate overflow must end in your \`__stack_chk_fail\` or MemManage handler and a clean reset.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: testing the fail path on a board',
+      md: `The last check deliberately corrupts memory on the target. Do it on a development board you own, in a debug build, with nothing connected that moves, heats or locks. Until the fail handler is proven, a corrupted frame can leave an output pin in whatever state it was last driven to.\n\nKeep the deliberate overflow behind its own build flag so that it can never reach a release image. Before the test, confirm that you can still halt the core and reflash through the debug probe.\n\nDo the bulk of the work, the boundary lengths and the fuzzing, in the host build, where a crash costs nothing.`,
+    },
+    {
+      t: 'worked',
+      title: 'Fixing a device-name write and proving the neighbour is safe',
+      problem: `A configuration command sets the device name. The handler below stores it in a struct where \`pairing_open\` decides whether the device accepts new pairings (0 means closed), and \`n\` comes from the command. Find the smallest \`n\` that lets the sender choose the value of \`pairing_open\`, fix the handler, and choose tests that catch the defect even where a sanitizer stays silent.`,
+      code: C`
+struct cfg {
+    char     name[20];
+    uint8_t  pairing_open;      /* 0: closed */
+    uint8_t  tx_power;
+    uint16_t interval;
+};
+
+int set_name(struct cfg *c, const uint8_t *p, size_t n)
+{
+    memcpy(c->name, p, n);      /* n comes from the command */
+    c->name[n] = '\0';
+    return 0;
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'Where does each byte of the copy land?',
+          md: `\`pairing_open\` follows \`name\` with no padding, at offset 20 (our host build reported \`sizeof(struct cfg)\` as 24 and that offset as 20). Bytes 0 to 19 fill \`name\`.\n\nWith \`n = 20\` the data fits, but the terminator goes to \`name[20]\`, which is \`pairing_open\`, and writes 0. With \`n = 21\` the 21st byte of the command lands on \`pairing_open\` and the terminator on \`tx_power\`. So 21 is the smallest length that lets the sender choose the flag: a 0x41 (\`A\`) in that position opens pairing.`,
+        },
+        {
+          ask: 'Would an ASan host build have reported it?',
+          md: `We built the handler with \`-fsanitize=address\` and called it with \`n = 21\` on a heap-allocated struct. ASan printed nothing, and \`pairing_open\` came back as 0x41, because every byte written was still inside the 24-byte object.\n\nAdding \`-fsanitize=undefined\` flagged the terminator store (\`index 21 out of bounds for type 'char [20]'\`), but not the \`memcpy\` before it, which is the write that set the flag. Neither tool replaces an assertion on the neighbour.`,
+        },
+        {
+          ask: 'What is the fix, and what should it do with a 20-character name?',
+          md: `Check before anything is written:\n\n\`\`\`c\nif (n >= sizeof c->name) {\n    return -1;              /* name plus terminator would not fit */\n}\n\`\`\`\n\nThe test is \`>=\`, as in \`copy_text\`. A 20-character name needs 21 bytes with its terminator, so it is rejected, not cut to 19. A rejected command leaves the whole struct as it was.`,
+        },
+        {
+          ask: 'Which lengths do the tests send, and what do they assert?',
+          md: `Send \`n\` = 0, 19, 20, 21 and 255 with \`pairing_open\` starting at 0. Assert the return values (0, 0, −1, −1, −1) and assert that \`pairing_open\` is still 0 after every call. Run them under ASan and UBSan in continuous integration.\n\nIn our host run the fixed handler returned exactly those values and left the flag at 0 in all five cases.`,
+        },
+      ],
+      takeaway:
+        'Find the neighbour from the layout, test at the boundary and one past it, and assert on the neighbour directly, because an overflow that stays inside one struct can be invisible to the sanitizer you rely on.',
+    },
     {
       t: 'exercise',
       prompt: `Review this UART line receiver. It is called from the receive interrupt for every byte. State the defect, the input that triggers it, and write a corrected version that never obeys a line that was cut short.`,

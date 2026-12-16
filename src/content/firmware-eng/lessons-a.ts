@@ -76,6 +76,34 @@ There are three standard ways out:
 | Free-running indices (never wrapped when stored, only when used as an array index) | \`head - tail == size\` | Size must be a power of two; slightly harder to read |
 
 This course uses the first one. The reason is in the next part.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An 8-slot keep-one-empty buffer holds seven bytes, with `head = 5` and `tail = 6`. Someone deletes the full check, so the producer stores one more byte anyway and advances `head`. What does the consumer see on its next call?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'An empty buffer: eight bytes vanish from view',
+              ok: true,
+              why: `The byte goes into index 5 and \`head\` advances to 6, which equals \`tail\`. The consumer's only test is \`head == tail\`, and to it that means empty, so everything queued becomes invisible.`,
+            },
+            {
+              t: 'Eight bytes, read in order starting at index 6',
+              why: `The consumer has no count to read. It compares the two indices, and equal indices are its definition of an empty buffer.`,
+            },
+            {
+              t: 'Seven bytes, as the new byte overwrote index 6',
+              why: `The producer writes at the old \`head\`, which is index 5. Index 6 still holds the oldest byte; the trouble lies in what the indices now say.`,
+            },
+            {
+              t: 'One byte, the one that was stored at index 5',
+              why: `Nothing tells the consumer that one byte arrived. It decides from \`head\` and \`tail\` alone, and after this write they hold the same value.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `### One producer, one consumer
 
@@ -97,9 +125,71 @@ This is called **single-producer/single-consumer (SPSC)** discipline. It holds o
 
 Now look back at the table. A shared \`count\` variable breaks the rule, because both sides would write it. That's why we prefer the one-empty-slot scheme.`,
     {
+      t: 'figure',
+      caption:
+        'The receive path from UART to main loop. The interrupt is the only writer of head and the main loop the only writer of tail; each side only reads the other index.',
+      svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="fwrx-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="10" y="30" width="110" height="60" rx="6" fill="var(--surface)"/>
+    <rect x="165" y="30" width="135" height="60" rx="6" fill="var(--copper-soft)"/>
+    <rect x="345" y="30" width="150" height="60" rx="6" fill="var(--surface)"/>
+    <rect x="540" y="30" width="130" height="60" rx="6" fill="var(--mask-soft)"/>
+    <path d="M120,60 H162" fill="none" marker-end="url(#fwrx-a)"/>
+    <path d="M300,60 H342" fill="none" marker-end="url(#fwrx-a)"/>
+    <path d="M495,60 H537" fill="none" marker-end="url(#fwrx-a)"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="65" y="56" font-weight="bold">UART</text>
+    <text x="65" y="77">holds 1 byte</text>
+    <text x="232" y="56" font-weight="bold">RX interrupt</text>
+    <text x="232" y="77">producer</text>
+    <text x="420" y="56" font-weight="bold">ring buffer</text>
+    <text x="420" y="77">array + 2 indices</text>
+    <text x="605" y="56" font-weight="bold">main loop</text>
+    <text x="605" y="77">consumer</text>
+    <text x="232" y="118">writes head</text>
+    <text x="232" y="138">reads tail</text>
+    <text x="420" y="118">head: next write</text>
+    <text x="420" y="138">tail: next read</text>
+    <text x="605" y="118">writes tail</text>
+    <text x="605" y="138">reads head</text>
+    <text x="340" y="185">Each index has one writer, so neither side masks interrupts.</text>
+  </g>
+</svg>`,
+    },
+    {
       t: 'callout',
       kind: 'hw',
       md: `The whole argument rests on "the interrupt can't run at the same time as the main loop". On a multi-core chip (the original ESP32 has two cores, per the ESP-IDF Kconfig) that's no longer true, and the compiler and CPU may also reorder memory accesses. There, use the RTOS's queue or stream-buffer primitives instead of a hand-rolled ring buffer, unless you know both ends are pinned to the same core.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You want the main loop to display how many bytes are waiting. Which change keeps the lock-free single-producer/single-consumer argument intact on a single-core 32-bit MCU?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Compute `(head - tail) & mask` in the main loop when needed',
+              ok: true,
+              why: `The count is computed from two reads and stored nowhere shared. Each index still has one writer, so if the ISR interrupts the calculation, the worst result is a count one byte out of date.`,
+            },
+            {
+              t: 'Add a `count` that the ISR increments and the main loop decrements',
+              why: `Both contexts would then write one variable. A decrement is a read-modify-write, and the ISR can increment between the read and the write, so one of the two updates is lost.`,
+            },
+            {
+              t: 'Let the ISR also advance `tail` whenever the buffer is full',
+              why: `That is the overwrite-oldest policy. It gives \`tail\` a second writer, and once an index has two writers the rule no longer protects it without a critical section.`,
+            },
+            {
+              t: 'Drop `volatile` from both indices to save the extra loads',
+              why: `Without \`volatile\` the compiler may keep a copy of the other side's index in a register and never see it change, so the consumer can miss new bytes indefinitely.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Worked example: the ring buffer in this course's example code
@@ -179,6 +269,36 @@ Now round **up** to the next power of two that leaves margin. That's 64, which h
 
 If you don't know your worst-case loop time, measure it: toggle a GPIO at the top of the loop and look at the longest gap on a logic analyser.`,
     },
+    {
+      t: 'worked',
+      title: 'Sizing the receive buffer for a 57600-baud link',
+      problem: `A sensor hub sends you data at 57600 baud, 8N1, with no gaps between bytes. Your main loop is normally fast, but now and then it spends up to **15 ms** redrawing a display. Using the keep-one-slot-empty scheme and a power-of-two size, choose the smallest ring buffer that cannot overflow, then decide how you will confirm the choice on the bench.`,
+      steps: [
+        {
+          ask: 'How many bytes arrive per second?',
+          md: `With 8N1 framing each byte is 10 bits on the wire (a start bit, 8 data bits and a stop bit). 57600 / 10 = **5760 bytes/s**.`,
+        },
+        {
+          ask: 'How many bytes can pile up while the loop is away?',
+          md: `5760 bytes/s × 0.015 s = **86.4 bytes**. A part of a byte still needs a whole slot, so plan for 87.`,
+        },
+        {
+          ask: 'Which power of two is the smallest that holds 87 bytes?',
+          md: `An N-slot buffer holds N − 1. A 64-slot buffer holds 63, which is too few. A **128-slot** buffer holds 127, which is 127 / 86.4 ≈ 1.47 times the worst case. It costs 128 bytes of RAM.`,
+        },
+        {
+          ask: 'How do you check the 15 ms figure and the result on real hardware?',
+          md: `Toggle a spare GPIO at the top of the loop and measure the longest gap with a logic analyser. If it is longer than 15 ms, redo step 2 with the measured value. Then stream data at full rate for a long run that includes many display redraws, and read the drop counter through a status command. It should still be zero.`,
+        },
+      ],
+      takeaway: `Bytes per second times the longest absence gives the backlog; round up to a power of two that holds it with one slot spare. A measured loop time and a drop counter that stays at zero are what make the size trustworthy.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: driving a UART from a bench adapter',
+      md: `A stress test like the one above usually means connecting a USB-to-serial adapter to the board. Before you connect it, check that the adapter's logic level matches the target's I/O voltage: a 5 V adapter driving a 3.3 V pin can exceed that pin's absolute maximum rating, so look the rating up in the datasheet. Connect ground first, cross the adapter's TX to the board's RX, and leave the adapter's power pin unconnected if the board has its own supply, so that two supplies never fight over one rail.`,
+    },
 
     {
       t: 'predict',
@@ -255,6 +375,86 @@ These rules prevent both:
 - **Leave room for the terminator.** A C string of N characters needs N+1 bytes.
 - **Test the boundaries**: exactly the maximum, one more than the maximum, and zero.`,
     { t: 'widget', name: 'c-lab', props: clFrameBounds },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A configuration frame passes its length check, so the parser copies the payload into the live settings struct. Then the CRC check fails. Which rule did the design break?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Validate, then commit',
+              ok: true,
+              why: `Every check, the CRC included, should pass before the first write to state that outlives the function. Here a rejected frame has already changed the live settings.`,
+            },
+            {
+              t: 'Sizes come from `sizeof`',
+              why: `The length check passed and the copy stayed inside the struct, so the size was not at fault. Look at when the copy happened compared with the checks.`,
+            },
+            {
+              t: 'Leave room for the terminator',
+              why: `A binary settings struct is not a C string, and nothing overflowed. The damage comes from what the frame changed before it was rejected.`,
+            },
+            {
+              t: 'Test the boundaries',
+              why: `Boundary tests are worth having, but no choice of test length changes what this parser does. The fault is the order of its own operations.`,
+            },
+          ],
+        },
+        {
+          q: 'A handler copies a received payload into `uint8_t buf[32]`. Which set of payload lengths makes the most useful boundary tests?',
+          kind: 'code',
+          choices: [
+            {
+              t: '0, 32 and 33',
+              ok: true,
+              why: `Zero is the empty case, 32 is exactly the largest length that must be accepted, and 33 is the first one that must be refused. A wrong comparison operator shows up in one of these.`,
+            },
+            {
+              t: '1, 16 and 31',
+              why: `All three lie comfortably inside the buffer, so a check written with the wrong operator still passes every one of them.`,
+            },
+            {
+              t: '32, 64 and 255',
+              why: `These test the maximum and two values well past it, but nothing at the empty end and nothing at the first length that must be refused.`,
+            },
+            {
+              t: '31 and 32',
+              why: `Both of these must be accepted, so neither tests whether the handler refuses anything at all.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Checking a length-prefixed frame before you use it',
+      problem: `A receiver accepts frames made of a start byte, a 1-byte command, a 16-bit length LEN, LEN payload bytes and a 16-bit CRC. The payload goes into \`static uint8_t payload[256]\`. Three frames arrive:
+
+- frame A decodes to LEN = 320;
+- frame B has LEN = 200, but the link goes quiet after 120 payload bytes;
+- frame C has LEN = 200, all 200 bytes and the CRC arrive, and the CRC does not match.
+
+Decide what the receiver does with each, in an order that never writes past the buffer and never acts on a bad frame.`,
+      steps: [
+        {
+          ask: 'What is the first check once LEN is known, before any payload byte is stored?',
+          md: `Compare LEN with \`sizeof payload\`, which is 256. Frame A says 320, and 320 > 256, so the receiver rejects it and goes back to waiting for a start byte. None of its payload is stored.`,
+        },
+        {
+          ask: 'Frame B passes that check. Why is it still not complete?',
+          md: `LEN is only a claim. 120 of the 200 bytes arrived, so the parser has to count what it actually received. It keeps waiting, and a receive timeout discards the partial frame so that the next start byte is recognised.`,
+        },
+        {
+          ask: 'Frame C arrived in full. What decides whether it may change anything?',
+          md: `The CRC, computed over the received bytes and compared with the one in the frame. They differ, so the frame is rejected. Nothing outside the parser has been touched yet, so rejecting it leaves the device exactly as it was.`,
+        },
+        {
+          md: `Only a frame that passes every check is handed to the command handler. Count each kind of rejection (too long, timed out, bad CRC) separately. The counts tell you whether you are looking at a noisy cable, a slow sender or someone probing the parser.`,
+        },
+      ],
+      takeaway: `Check LEN against the destination before storing, count the bytes you really received, verify the CRC, and only then commit. A frame that fails any step leaves no trace except a counter.`,
+    },
 
     `### Should you copy the data or pass a pointer?
 
@@ -333,6 +533,12 @@ One sound design has three parts:
 The third part is what makes it work, because the device is never asked to receive while it erases. With flow control at the protocol level, the buffer size depends on one frame and no longer on timing.
 
 The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through the bootloader and waits between them (see that year's \`flash.py\`).`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: building an update path',
+      md: `A frame written to flash before its length and CRC are checked can leave a half-written image, and a device that loses its only working image may not boot again. Develop the update path on a development board that you can always reflash with a debug probe. Keep the previous, known-good image until the new one has arrived in full and been verified. Before you trust the path on a device in the field, test what happens when you pull the cable halfway through a transfer.`,
+    },
     {
       t: 'refs',
       items: [
@@ -542,6 +748,34 @@ Put those together and you get the worst case you have to budget for: *deepest c
       caption:
         'Step the recursion until the stack pointer leaves the stack region. Notice that nothing stops it when it does.',
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a bare-metal Cortex-M0+, the main loop is 200 bytes deep when a UART interrupt arrives. The handler has a 40-byte frame. How deep is the stack while the handler runs?',
+          kind: 'arch',
+          choices: [
+            {
+              t: '272 bytes',
+              ok: true,
+              why: `Exception entry pushes 32 bytes onto the stack that was in use, and the handler's frame follows: 200 + 32 + 40 = 272.`,
+            },
+            {
+              t: '240 bytes',
+              why: `That adds the handler's frame but leaves out the 8 words the hardware pushes automatically on exception entry.`,
+            },
+            {
+              t: '200 bytes',
+              why: `Bare-metal firmware has one stack, and the interrupt runs on top of whatever was using it. Its bytes add to the main loop's.`,
+            },
+            {
+              t: '232 bytes',
+              why: `That counts the automatic exception frame but not the handler's own locals and saved registers.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `## Measuring before you run: static analysis with -fstack-usage
 
@@ -633,6 +867,38 @@ You don't have to walk the graph by hand. GCC's \`-fcallgraph-info=su\` emits th
 
 All of these tools stop at three things: **recursion**, **calls through function pointers**, and **dynamic frames**. For those, either a person supplies the bound or you ban the construct.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: '`main` (24 bytes, static) calls `rx_frame`, which calls `decode`, which calls `log_hex`. Their `.su` lines are below. What can you say about this path?',
+          kind: 'code',
+          code: `net.c:12:6:rx_frame   64   static
+net.c:30:6:decode     120  static
+net.c:51:6:log_hex    40   dynamic`,
+          lang: 'text',
+          choices: [
+            {
+              t: 'At least 248 bytes, with no upper bound yet',
+              ok: true,
+              why: `The static frames give 24 + 64 + 120 = 208, and \`log_hex\` adds a fixed 40. Its "dynamic" qualifier means a run-time amount comes on top, so you still need a bound on its argument or a rule against the construct.`,
+            },
+            {
+              t: '248 bytes exactly, the sum of the four frames',
+              why: `Summing the column treats every number as complete. One of these frames grows at run time, so the sum is only a floor.`,
+            },
+            {
+              t: '120 bytes, the largest single frame on the path',
+              why: `Frames on one call path are all on the stack at the same time, so the depth is their sum.`,
+            },
+            {
+              t: '208 bytes, as dynamic frames live on the heap',
+              why: `\`-fstack-usage\` reports stack only. A dynamic frame is stack space adjusted at run time (a VLA or \`alloca\`), so it counts towards the depth.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'exercise',
       prompt: `Using the \`.su\` listing above: which function should you fix first if the target's whole stack is 256 bytes? Give the function name.`,
       hints: [
@@ -703,6 +969,81 @@ FreeRTOS can also check for overflow at each context switch (\`configCHECK_FOR_S
         },
       ],
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A bare-metal stack region of 1024 bytes was painted at start-up. After a day of stress tests, the scan finds 600 bytes still holding the pattern. What does that tell you?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'The deepest use so far was 424 bytes',
+              ok: true,
+              why: `1024 − 600 = 424 bytes were overwritten at some point. That is the deepest the tests reached: a measurement, which is not yet a bound.`,
+            },
+            {
+              t: 'The stack can never need more than 424 bytes',
+              why: `The mark only records the paths the tests ran. A deeper call chain, or an interrupt at the deepest point, may never have happened during the run.`,
+            },
+            {
+              t: 'The program used 600 bytes of its stack',
+              why: `The scan counts words that still hold the pattern, which is stack that was never touched. The used part is the rest of the region.`,
+            },
+            {
+              t: 'Nothing, as the pattern fades over time',
+              why: `SRAM keeps its contents while it is powered, so painted words that survive really were never written.`,
+            },
+          ],
+        },
+        {
+          q: 'On the reference FreeRTOS kernel with a 32-bit port, `uxTaskGetStackHighWaterMark(NULL)` returns 40. How much stack has that task always had spare?',
+          kind: 'code',
+          choices: [
+            {
+              t: '160 bytes',
+              ok: true,
+              why: `The reference kernel counts in words, and a word is 4 bytes on a 32-bit port, so 40 × 4 = 160 bytes.`,
+            },
+            {
+              t: '40 bytes',
+              why: `That reading would be right on ESP-IDF, which documents the value in bytes. The reference kernel uses a different unit.`,
+            },
+            {
+              t: '10 bytes',
+              why: `That divides by 4 where it should multiply. A word is bigger than a byte, so the byte figure is the larger number.`,
+            },
+            {
+              t: '40 words used',
+              why: `The function reports the smallest amount of free stack the task has had. It says nothing directly about how much was used.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Reading a FreeRTOS high-water mark and resizing the task',
+      problem: `A task on the reference FreeRTOS kernel (32-bit port) was created with a stack of 256 words. After a long test run, \`uxTaskGetStackHighWaterMark\` returns 30 for it. Your project rule is at least 25 % spare above the measured use. Is the stack big enough, and if not, what size do you give it? Then say what a reading of 30 would mean on ESP-IDF.`,
+      steps: [
+        {
+          ask: 'How big is the stack, and how much of it is free, in bytes?',
+          md: `256 words × 4 = **1024 bytes**. The mark is 30 words × 4 = **120 bytes** free at the deepest point reached.`,
+        },
+        {
+          ask: 'How much did the task use, and what margin does that leave?',
+          md: `1024 − 120 = **904 bytes** used. The spare is 120 / 904 ≈ **13 %**, below the 25 % rule.`,
+        },
+        {
+          ask: 'What size meets the rule?',
+          md: `904 × 1.25 = **1130 bytes**, which is 282.5 words. Round up to a tidy value such as **288 words** (1152 bytes).`,
+        },
+        {
+          ask: 'If the port were ESP-IDF, what would a reading of 30 mean?',
+          md: `ESP-IDF documents the result in bytes, so 30 would mean 30 bytes free, a far more urgent warning. Task stack sizes there are given in bytes as well, so a size you work out has to be written in bytes when you create the task.`,
+        },
+      ],
+      takeaway: `Convert the mark to bytes using your port's unit before doing any arithmetic, then size the stack as measured use plus margin. A misread unit is an error of a factor of four.`,
+    },
 
     {
       t: 'predict',
@@ -754,6 +1095,50 @@ Defences catch an overflow. Design rules stop it from happening, by keeping the 
 - No recursion and no variable-length arrays, so every frame is \`static\` and the call graph is finite.
 - Keep interrupt handlers shallow: set a flag or push a byte, then return.
 - Don't call \`printf\` from deep call chains or from interrupts.`,
+    {
+      t: 'figure',
+      caption:
+        'The first row of the table above, drawn as two RAM layouts (proportions are illustrative). With the stack above .bss, an overflow silently overwrites variables; with the stack at the bottom of RAM, it runs out of RAM and faults at once.',
+      svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="fwstk-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--bad)"/></marker></defs>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="150" y="40" width="180" height="70" fill="var(--copper-soft)"/>
+    <rect x="150" y="110" width="180" height="70" fill="var(--surface)"/>
+    <rect x="150" y="180" width="180" height="60" fill="var(--surface)"/>
+    <rect x="430" y="40" width="180" height="60" fill="var(--surface)"/>
+    <rect x="430" y="100" width="180" height="60" fill="var(--surface)"/>
+    <rect x="430" y="160" width="180" height="80" fill="var(--copper-soft)"/>
+  </g>
+  <rect x="151" y="111" width="178" height="28" fill="var(--bad)" fill-opacity="0.25"/>
+  <path d="M345,60 V136" stroke="var(--bad)" stroke-width="2" fill="none" marker-end="url(#fwstk-a)"/>
+  <path d="M625,200 V262" stroke="var(--bad)" stroke-width="2" fill="none" marker-end="url(#fwstk-a)"/>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="240" y="26" font-weight="bold">Stack above .bss</text>
+    <text x="520" y="26" font-weight="bold">Stack at the bottom of RAM</text>
+    <text x="240" y="72">stack</text>
+    <text x="240" y="94">grows down</text>
+    <text x="240" y="130">overwritten</text>
+    <text x="240" y="166">.bss</text>
+    <text x="240" y="215">.data</text>
+    <text x="520" y="75">.bss</text>
+    <text x="520" y="135">.data</text>
+    <text x="520" y="194">stack</text>
+    <text x="520" y="216">grows down</text>
+    <text x="240" y="272">overflow corrupts data silently</text>
+    <text x="520" y="272">overflow leaves RAM: fault</text>
+  </g>
+  <g fill="currentColor" text-anchor="start">
+    <text x="10" y="56">high address</text>
+    <text x="10" y="236">low address</text>
+  </g>
+</svg>`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: changing where the stack lives',
+      md: `Moving the stack, shrinking it or adding an MPU guard region are linker-script and start-up changes, and a mistake in any of them can make the firmware fault before \`main\` runs, on every reset. Make one change at a time on a development board. Before you try it, check that your debug probe can still halt the chip and reflash it, and keep the last good image to hand. When the new layout does catch an overflow, have the fault handler put the outputs in their safe state before it reports or resets, so that a motor or heater is not left running while the device restarts.`,
+    },
     {
       t: 'callout',
       kind: 'mistake',

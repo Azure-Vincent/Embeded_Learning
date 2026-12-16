@@ -41,6 +41,84 @@ Two properties of this arrangement shape everything else in the lesson:
 - **No expansion.** Ciphertext is exactly the size of plaintext, so every flash address still maps one-to-one. That leaves no room for a per-block authentication tag.
 - **Deterministic per address.** Writing the same plaintext to the same address under the same key produces the same ciphertext.`,
 
+    {
+      t: 'figure',
+      caption:
+        'Where transparent flash encryption sits. The CPU sees plaintext, the external flash chip holds only ciphertext, and the key never leaves the microcontroller. Illustrative block diagram, not to scale.',
+      svg: `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="feArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <rect x="10" y="20" width="520" height="200" rx="8" fill="none" stroke="var(--muted)" stroke-dasharray="6 4"/>
+  <text x="22" y="42" fill="var(--muted)">inside the microcontroller</text>
+  <rect x="160" y="55" width="100" height="40" rx="5" fill="var(--copper-soft)" stroke="currentColor"/>
+  <text x="210" y="80" text-anchor="middle" fill="currentColor">key (OTP)</text>
+  <rect x="275" y="55" width="120" height="40" rx="5" fill="var(--surface)" stroke="currentColor"/>
+  <text x="335" y="80" text-anchor="middle" fill="currentColor">tweak: offset</text>
+  <line x1="210" y1="95" x2="210" y2="128" stroke="currentColor" stroke-width="1.5" marker-end="url(#feArr)"/>
+  <line x1="335" y1="95" x2="335" y2="128" stroke="currentColor" stroke-width="1.5" marker-end="url(#feArr)"/>
+  <rect x="25" y="130" width="80" height="56" rx="5" fill="var(--surface)" stroke="currentColor"/>
+  <text x="65" y="163" text-anchor="middle" fill="currentColor">CPU</text>
+  <rect x="175" y="130" width="220" height="56" rx="5" fill="var(--mask-soft)" stroke="currentColor"/>
+  <text x="285" y="153" text-anchor="middle" fill="currentColor">decrypt on read</text>
+  <text x="285" y="174" text-anchor="middle" fill="currentColor">encrypt on write</text>
+  <rect x="420" y="130" width="100" height="56" rx="5" fill="var(--surface)" stroke="currentColor"/>
+  <text x="470" y="153" text-anchor="middle" fill="currentColor">SPI flash</text>
+  <text x="470" y="174" text-anchor="middle" fill="currentColor">controller</text>
+  <rect x="575" y="130" width="110" height="56" rx="5" fill="var(--sunk)" stroke="currentColor"/>
+  <text x="630" y="153" text-anchor="middle" fill="currentColor">flash chip</text>
+  <text x="630" y="174" text-anchor="middle" fill="currentColor">ciphertext</text>
+  <line x1="107" y1="158" x2="173" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#feArr)" marker-end="url(#feArr)"/>
+  <line x1="397" y1="158" x2="418" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#feArr)" marker-end="url(#feArr)"/>
+  <line x1="522" y1="158" x2="573" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#feArr)" marker-end="url(#feArr)"/>
+  <text x="140" y="208" text-anchor="middle" fill="var(--muted)">plaintext</text>
+  <text x="548" y="120" text-anchor="middle" fill="var(--muted)">ciphertext</text>
+  <text x="350" y="252" text-anchor="middle" fill="currentColor">A clip on the flash pins reads ciphertext; the key stays on the left of the line.</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Firmware rewrites a 32-byte settings block at the same flash offset with exactly the values it held before. You dump the external flash before and after, on the same chip with the same key. What do the two dumps show for that block?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Identical ciphertext in both dumps',
+              ok: true,
+              why: 'The key, the tweak from the offset and the plaintext are all unchanged, so the output is unchanged. That is the deterministic property, and it is why an observer can tell when a block returns to an earlier value.',
+            },
+            {
+              t: 'Different ciphertext, because each write uses a fresh random value',
+              why: 'There is nowhere to store a random per-write value. Ciphertext is exactly the size of plaintext, so the only inputs are the key, the offset and the data.',
+            },
+            {
+              t: 'Different ciphertext, because the tweak changes with every write',
+              why: 'The tweak is derived from the flash offset. The block was written back to the same offset, so the tweak is the same as before.',
+            },
+          ],
+        },
+        {
+          q: 'An ESP32-C3 stores the same 16-byte value at two different flash offsets. Comparing those two places in a dump, what can an observer tell?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Not that they are equal: the ciphertexts differ',
+              ok: true,
+              why: 'The tweak comes from the offset, and the offsets differ. Identical plaintext at two addresses therefore encrypts to different ciphertext.',
+            },
+            {
+              t: 'That they are equal, since the key and the plaintext match',
+              why: 'This leaves out the second input. The hardware mixes in a tweak taken from the address, so the key and the plaintext alone do not decide the output.',
+            },
+            {
+              t: 'That they are equal, because XTS repeats within 32-byte blocks',
+              why: 'The repeat the guide warns about is between the two halves of one 32-byte block on the original ESP32, which does not use XTS. It says nothing about two separate offsets on a newer chip.',
+            },
+          ],
+        },
+      ],
+    },
+
     `## On real hardware: ESP32 flash encryption
 
 The details here come from the ESP-IDF v6.1 flash encryption guide. The scheme differs between chip generations, so we'll take them one at a time.
@@ -73,6 +151,35 @@ So why isn't development mode protection? Whoever holds the board can put it in 
 Release mode removes the ROM's encrypt-on-download path and freezes the counter. After that, the only way to change an encrypted app is an OTA update (or pre-encrypting on the host with a key you kept, which is its own key-management decision). The guide's own words: "For production use, flash encryption should be enabled in the release mode only."
 
 The principle is the same on every platform: the convenient mode keeps a door open, and a product shipped in it is not protected.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`idf.py efuse-summary` on an original ESP32 shows `FLASH_CRYPT_CNT` = 0b0000111, the field is not write-protected, and `DISABLE_DL_ENCRYPT` is not set. What state is the unit in?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Encrypted, in development mode',
+              ok: true,
+              why: 'Three bits are set, which is an odd number, so encryption is on. A writable counter and an open download-encrypt path are what development mode leaves behind, so this unit must not ship.',
+            },
+            {
+              t: 'Not encrypted, since all 7 bits must be set for encryption',
+              why: 'The rule is about parity, not a full field. Any odd number of set bits means encryption is on.',
+            },
+            {
+              t: 'Encrypted, in release mode, since more than one bit is set',
+              why: 'The bit count only tells you whether encryption is on. Release mode shows up as a write-protected counter and the download-encrypt disable bit set, and neither is present here.',
+            },
+            {
+              t: 'Not encrypted, because the counter can still be written',
+              why: 'Whether the counter is writable tells you the mode. Whether encryption is on comes from the parity of the set bits.',
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'code',
@@ -179,6 +286,31 @@ If your storage layer doesn't authenticate records, add it yourself for the valu
     },
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'Two records, `wifi.psk` and `admin.pin`, use the layout above under the same device key. An adversary with flash access copies the whole `wifi.psk` record (version, nonce, ciphertext and tag) into the place where `admin.pin` is kept. What happens when the firmware reads `admin.pin`?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'The tag check fails and the record is treated as absent',
+              ok: true,
+              why: 'The firmware recomputes the tag with "admin.pin" in the associated data, and the stored tag was computed over "wifi.psk". Binding the name into the associated data is what makes a moved record detectable.',
+            },
+            {
+              t: 'It is accepted and decrypts to the Wi-Fi password, as its tag is genuine',
+              why: 'A tag is genuine only for the exact associated data it was computed over. The reader supplies its own record name, so the copy is checked against different input.',
+            },
+            {
+              t: 'It is accepted if its version is at or above the stored floor',
+              why: 'The version check guards against old copies of the same record. It runs after the tag check, and it is not what ties a record to its name.',
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: treating "encrypted" as "tamper-proof"',
@@ -202,6 +334,13 @@ How would you know whether a unit is really protected? You check, on units you o
 - **Write a known marker** through the application, dump the flash, and search for it.
 - **Look for plaintext paths:** an open debug port, a console command that dumps memory, a download mode that still reads flash.`,
 
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: inspecting a unit',
+      md: `Do these checks only on units you own or are authorised to test, and keep inspection strictly read-only. \`idf.py efuse-summary\` only reads; the eFuse tools can also burn bits, and a burned bit can't be cleared, so keep every write command out of the scripts you use for inspection. Before you clip a reader onto a flash chip, check in its datasheet and your reader's documentation that the supply voltages match and whether the board must be powered down, so the reader and the board's own supply don't fight over the same pins.`,
+    },
+
     `## How to implement it properly
 
 Here's the order I'd work in. Each step depends on the ones before it.
@@ -215,6 +354,53 @@ Here's the order I'd work in. Each step depends on the ones before it.
 7. For values that need integrity or freshness, use authenticated records and a monotonic counter.
 8. Close the plaintext paths (lesson 7).
 9. Plan the consequences. After release mode the serial flashing path is restricted, so your update mechanism must already work.`,
+
+    {
+      t: 'worked',
+      title: 'Staging flash encryption so a board can still be recovered',
+      problem: `You are moving an ESP32-C3 product from plaintext flash to flash encryption in release mode, together with secure boot. You have three development boards you can afford to lose, and a production batch waiting.
+
+The partition table has the default app partitions, \`otadata\`, an \`nvs\` partition and a \`storage\` data partition that will hold a provisioned credential. Plan the order so that no step you can't undo comes before the test that would have caught a mistake in it.`,
+      steps: [
+        {
+          ask: 'Which parts of this change can never be undone?',
+          md: `On the first boot the bootloader generates the key, writes it to eFuse with read and write protection, encrypts the flash in place and sets the first bit of \`SPI_BOOT_CRYPT_CNT\`. Those eFuse writes are one-way.
+
+Release mode adds more: it sets \`DIS_DOWNLOAD_MANUAL_ENCRYPT\` and write-protects the counter, after which flashing plaintext over serial is no longer possible. So every check that relies on re-flashing over serial has to happen before release mode.`,
+        },
+        {
+          ask: 'Before the first encrypted boot, what in the partition table needs attention?',
+          md: `The bootloader, the partition table, \`otadata\` and every \`app\` partition are encrypted by default. The \`storage\` partition is not, unless it carries the \`encrypted\` flag, and it will hold the credential, so add the flag.
+
+The \`nvs\` partition can't use flash encryption at all. If anything secret goes into it, plan NVS encryption for your chip and version. Review the table as a security artefact before any board boots it.`,
+        },
+        {
+          ask: 'What do you do on the first development board, and how do you know it worked?',
+          md: `Build in development mode (the default) and let one development board boot. Read back with \`idf.py efuse-summary\`: an odd number of bits in \`SPI_BOOT_CRYPT_CNT\`, and the counter still writable.
+
+Then write a known marker into \`storage\` through the application, dump the flash and search for the marker and for your log strings. Neither should be found, and the encrypted partitions should look uniformly random. If the flag was missed, development mode still lets you re-flash this board over serial and try again.`,
+        },
+        {
+          ask: 'What must already work before any board goes to release mode?',
+          md: `The update path. After release mode the only way to change the encrypted app is an OTA update. So on the development-mode board, install a new build over OTA and check that it boots, and bring up secure boot alongside flash encryption in the vendor's documented order. Archive the known-good signed image and the exact build configuration.`,
+        },
+        {
+          ask: 'How do you move to release mode without putting the batch at risk?',
+          md: `Build the release-mode configuration and run it on the second development board only. Then run the verification list: the summary shows the counter write-protected and \`DIS_DOWNLOAD_MANUAL_ENCRYPT\` set; the firmware's start-up check returns true; flashing a plaintext image over serial fails or the image does not boot; and an OTA update still succeeds.
+
+Only after all of that passes do you script the flow for production units. The third board stays as a spare for the next surprise.`,
+        },
+      ],
+      takeaway:
+        'Put every irreversible eFuse write after the test that would have caught its mistake: partition flags and the marker search in development mode, a working OTA path before release mode, and release mode on one board you can lose before the batch. The same ordering works for any one-way security setting.',
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: turning on flash encryption',
+      md: `What you can't take back: the key burned into eFuse and read-protected, each counter bit, and in release mode the closed download path and the write-protected counter. A release-mode board whose update client is broken can't be re-flashed with plaintext over serial, so that mistake leaves you with a board you can no longer change. Rehearse on development boards you can lose, in development mode first. Prove that an OTA update works before the first release-mode board, keep a known-good signed image and the exact build configuration, and put one unit into release mode and verify it before you do a batch.`,
+    },
 
     {
       t: 'exercise',
@@ -427,6 +613,35 @@ That covers what is signed. The order of the checks matters as much. They happen
 4. Mark the slot as a candidate. The bootloader verifies it again at boot, because flash can be changed between download and reset.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'An update arrives whose header claims security version 9 and a payload length of 200 KB. The signature over header and payload has not been checked yet. Which of these is safe for the updater to do now?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Bounds-check the length against the slot size',
+              ok: true,
+              why: 'This is step 1: strict parsing that can only reject. It acts on nothing, so a forged header gains the adversary nothing at this point.',
+            },
+            {
+              t: 'Erase 200 KB of the inactive slot so the write can start',
+              why: 'Erasing is acting on an untrusted field. If the header is forged, flash has been erased and worn for an image that will never verify.',
+            },
+            {
+              t: 'Compare version 9 with the floor and raise the floor to 9',
+              why: 'An unverified version is not yet a fact. And even for a verified image, the floor moves only after the new image has run and confirmed itself.',
+            },
+            {
+              t: 'Mark the slot as a candidate so the bootloader checks it',
+              why: 'Marking comes last, after the signature and the version have been checked on the device. The updater has to make its own decision first.',
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
@@ -572,6 +787,37 @@ Four states matter:
 The bootloader's rule is short. If it finds a slot still in *trial* at boot, the image did not confirm itself last time, whatever the reason. So the bootloader marks it bad and boots the other slot.`,
 
     {
+      t: 'figure',
+      caption:
+        'The life of one slot in an A/B design. A new image gets exactly one trial boot; only a confirmed image may raise the anti-rollback floor, and anything that leaves a slot in trial sends the bootloader back to the other slot.',
+      svg: `<svg viewBox="0 0 700 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="abArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <rect x="20" y="50" width="130" height="50" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="85" y="80" text-anchor="middle" fill="currentColor">new</text>
+  <rect x="270" y="50" width="130" height="50" rx="6" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="335" y="80" text-anchor="middle" fill="currentColor">trial</text>
+  <rect x="530" y="50" width="150" height="50" rx="6" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="605" y="80" text-anchor="middle" fill="currentColor">confirmed</text>
+  <rect x="270" y="215" width="130" height="50" rx="6" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="335" y="245" text-anchor="middle" fill="currentColor">bad</text>
+  <rect x="20" y="215" width="170" height="50" rx="6" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="105" y="245" text-anchor="middle" fill="currentColor">boot the other slot</text>
+  <rect x="520" y="135" width="170" height="56" rx="6" fill="var(--copper-soft)" stroke="currentColor"/>
+  <text x="605" y="158" text-anchor="middle" fill="currentColor">floor may rise</text>
+  <text x="605" y="179" text-anchor="middle" fill="currentColor">here, and only here</text>
+  <line x1="150" y1="75" x2="267" y2="75" stroke="currentColor" stroke-width="1.5" marker-end="url(#abArr)"/>
+  <text x="208" y="40" text-anchor="middle" fill="currentColor">first boot</text>
+  <line x1="400" y1="75" x2="527" y2="75" stroke="currentColor" stroke-width="1.5" marker-end="url(#abArr)"/>
+  <text x="465" y="40" text-anchor="middle" fill="currentColor">self-test passes</text>
+  <line x1="605" y1="100" x2="605" y2="133" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="335" y1="100" x2="335" y2="212" stroke="currentColor" stroke-width="1.5" marker-end="url(#abArr)"/>
+  <text x="347" y="145" fill="currentColor">reset before confirm,</text>
+  <text x="347" y="166" fill="currentColor">or app rejects itself</text>
+  <line x1="270" y1="240" x2="193" y2="240" stroke="currentColor" stroke-width="1.5" marker-end="url(#abArr)"/>
+</svg>`,
+    },
+
+    {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
@@ -609,6 +855,38 @@ Assume power can vanish between any two flash operations, and design so that eve
 
 How do you verify all this? By cutting power at every flash-operation boundary. On a host build that's a loop: run the update against a simulated flash, abort after operation *k*, "reboot", and check that the device boots a valid image. Do that for every *k*. On hardware you own, a relay on the supply driven by a script does the same job more slowly.`,
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Release 7 is confirmed in slot A. Power fails when the updater has written 60% of release 8 into slot B. What boots when power returns?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Release 7 from slot A',
+              ok: true,
+              why: 'The image write is not the critical step. The half-written slot fails verification at this boot and is ignored, and the metadata still names slot A.',
+            },
+            {
+              t: 'The first 60% of release 8, until the watchdog resets it',
+              why: 'The bootloader verifies the signature at every boot before it runs anything. A partial image never verifies, so it is never started.',
+            },
+            {
+              t: 'Nothing until the update is resent, since slot B is marked new',
+              why: 'A slot becomes new only after it has been written and verified. Slot A stays confirmed and bootable the whole time.',
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: power-cut testing and field updates',
+      md: `Run the power-cut loop on a host build against simulated flash first: it costs nothing to repeat, and it finds most ordering mistakes. On hardware, use a development unit you own, power it from a current-limited bench supply switched by the relay, and log every cycle so that a failure can be reproduced. In the field, an update is the step most likely to take a working device down, so keep the previous image confirmed and bootable until the new one confirms, roll out in stages, and stop when trial-boot confirmations drop.`,
+    },
+
     `## On real hardware: ESP-IDF OTA, app rollback and anti-rollback
 
 ESP-IDF provides the structure we've been building: two or more OTA app partitions, an \`otadata\` partition recording which one to boot, and an \`esp_ota_*\` API to write and select images. Two bootloader features map directly onto this lesson.
@@ -633,6 +911,34 @@ The guide attaches two conditions. The partition table must be \`ota_0\` + \`ota
 There's one exception to "the floor moves at confirm". If \`otadata\` is still blank and a higher-versioned app was flashed over serial, the bootloader advances the eFuse immediately.
 
 One more call is worth knowing. An updater can ask \`esp_efuse_check_secure_version(new_version)\` after receiving the first block of an image, and stop a doomed download before erasing anything.`,
+
+    {
+      t: 'worked',
+      title: 'Budgeting a 4-bit anti-rollback field',
+      problem: `A product runs on the ESP32-C2, whose anti-rollback eFuse field is 4 bits wide. Releases 1.0 to 1.2 shipped with \`secure_version\` 0, so no bits are set yet.
+
+Six releases are planned for the next year: 1.3, 1.4, 1.5, 1.6, 1.7 and 1.8. Releases 1.4 and 1.7 fix security flaws; the others add features. A colleague proposes raising \`CONFIG_BOOTLOADER_APP_SECURE_VERSION\` with every release "to be safe". Work out whether that plan fits, and what to do instead.`,
+      steps: [
+        {
+          ask: 'How many security versions can a 4-bit unary field record?',
+          md: 'The value is the number of bits set, and each step burns one bit. With 4 bits the field can hold 0, 1, 2, 3 or 4, so the product has four increments for its whole life.',
+        },
+        {
+          ask: "Where does the colleague's plan run out?",
+          md: `One step per release gives 1.3 → 1, 1.4 → 2, 1.5 → 3, 1.6 → 4. The field is full after 1.6. Release 1.7, the one that fixes a real flaw, would need security version 5, which 4 bits cannot record. The range check in the version-check model above refuses such an image, so the plan leaves no protected step for the fix that needs one.`,
+        },
+        {
+          ask: "What does the lesson's rule give instead?",
+          md: `Increment only for releases that fix a security flaw: 1.3 → 0, 1.4 → 1, 1.5 → 1, 1.6 → 1, 1.7 → 2, 1.8 → 2. That uses 2 of the 4 steps and leaves 2 for flaws nobody has found yet.`,
+        },
+        {
+          ask: 'How do you check each step before it reaches a customer unit?',
+          md: `Make the security version a line on the release checklist ("reviewed and incremented if this release fixes a security flaw"). Install the release on a development unit first, let it confirm, read the field back with \`idf.py efuse-summary\`, and check that the previous security version is now refused. In the updater, call \`esp_efuse_check_secure_version(new_version)\` after the first block, so that an image the unit can't accept is stopped before anything is erased.`,
+        },
+      ],
+      takeaway:
+        'A unary field is a budget: count its bits, spend one per security fix and no more, and confirm on a development unit that each step lands where you planned. On a 4-bit field this decides whether the product can still be protected late in its life.',
+    },
 
     {
       t: 'code',
@@ -680,6 +986,68 @@ void confirm_running_image(void)
           md: 'This marks the image invalid and resets. The bootloader then selects the previous app. The call does not return.',
         },
       ],
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An app with app rollback and anti-rollback enabled calls `esp_ota_mark_app_valid_cancel_rollback()` as the first line of `app_main`, before its self-test. Release 8 then fails to start its update client on one board revision. What happens to those boards?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'They keep release 8, and its floor bars release 7',
+              ok: true,
+              why: 'The image confirmed itself before testing anything, so it is valid and the eFuse floor has advanced. The boards run an image that cannot take the next update, with no way back to the previous one.',
+            },
+            {
+              t: 'The bootloader sees the failed self-test and boots release 7',
+              why: 'The bootloader never sees a self-test result. It sees only the state in otadata, and the app already set that to valid.',
+            },
+            {
+              t: 'They roll back at the next watchdog reset, as pending images do',
+              why: 'Rollback on reset applies only while the image is pending-verify. Marking it valid ended that state on the first line of app_main.',
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Taking anti-rollback from the bench to the first field update',
+      problem: `You are preparing the first production build of a new ESP-IDF product with app rollback and anti-rollback enabled and \`secure_version\` 1. The development partition table has a factory app as well as \`ota_0\` and \`ota_1\`, and the bench team routinely flashes test builds over serial onto fresh boards. Plan the steps from the bench to the first field update so that no unit ends up with nothing it is allowed to run.`,
+      steps: [
+        {
+          ask: 'What does the guide require of the partition table, and why?',
+          md: `\`ota_0\` + \`ota_1\` with no factory or test app, because those would be an unversioned way back past the floor. On the original ESP32 the eFuse coding scheme must also be "None". Change the table in development builds first, and check on a development board that both OTA slots boot.`,
+        },
+        {
+          ask: 'Which bench habit can move a floor by accident?',
+          md: `The exception in the guide: if \`otadata\` is still blank and a higher-versioned app is flashed over serial, the bootloader advances the eFuse at once. A test build carrying, say, \`secure_version\` 3, flashed onto a fresh board, raises that board's floor to 3 immediately, and every release with a lower security version is refused on it from then on. Keep test builds at the release's security version, and label any board whose floor has moved.`,
+        },
+        {
+          ask: 'What must the app do before it confirms itself?',
+          md: `Run a self-test of what the next update needs: storage, the radio stack and the update client. Only then call \`esp_ota_mark_app_valid_cancel_rollback()\`, which is also the moment the eFuse floor can advance.`,
+        },
+        {
+          ask: 'How do you prove the fallback before shipping?',
+          md: `On a development unit: install a build that hangs during start-up and check that the watchdog resets it, the previous app boots, and the floor read back with \`idf.py efuse-summary\` has not moved. Cut power at each flash-operation boundary of an update. Finally install a good update, let it confirm, read the floor back as 1, and check that the previous version is refused.`,
+        },
+        {
+          ask: 'How does the first field update go out?',
+          md: `As a staged rollout, watching the confirm rate from trial boots. A unit that fails its trial falls back to the previous app with its floor unmoved, so pausing the rollout costs nothing on units that have not confirmed.`,
+        },
+      ],
+      takeaway:
+        'The floor moves only at confirm, so a release that fails its trial costs nothing as long as nothing raised the floor early: no factory partition, no high-versioned serial flash on a blank board, a self-test that covers the update path, and a staged rollout.',
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: anti-rollback eFuses',
+      md: `Every step of the floor is an eFuse bit that can't be cleared, and the field is small (4 bits on the ESP32-C2). A floor raised too early leaves a unit with no image it is allowed to run, and a floor raised by a careless test build spends steps you can't get back. Enable anti-rollback on development units first. Keep test builds at the release's security version, don't flash a higher-versioned app over serial onto a board with blank \`otadata\` unless you mean to raise its floor, and read the field back after every confirm.`,
     },
 
     {
@@ -927,6 +1295,54 @@ The second half of this lesson deals with a different gap. Once the doors are cl
       md: `The MAX78000FTHR has an on-board debug adapter that appears as a DAPLink drive, and TI's LP-MSPM0L2228 LaunchPad has an XDS110 probe on board. On a board like that the debugger is permanently attached. The 2026 eCTF board (the custom MSP-LITO-L2228) is different. It has no probe, and an external XDS110 is wired to its debug pins with jumpers, so anyone holding the board can do the same. Either way, when you ask "is debug locked?", you're asking about the target chip's configuration. Whether a header is fitted doesn't answer it.`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An MSPM0L2228 is set to SWD security level 1 with debug disabled, mass erase and factory reset enabled without a password, and static write protection on the sectors that hold the keys. What can someone with a probe do?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Erase the keys, but not read them',
+              ok: true,
+              why: 'An SWD mass erase or factory reset overrides static write protection unless those commands are password-protected or disabled. With debug disabled there is no read path, so the only route back destroys the secrets.',
+            },
+            {
+              t: 'Nothing, because static write protection also blocks mass erase',
+              why: 'Static write protection stops application code and the BSL. The TRM says an SWD mass erase or factory reset overrides it unless those commands are themselves locked.',
+            },
+            {
+              t: 'Read the keys, since level 1 leaves debug reads open',
+              why: 'Level 1 is the custom level: each of debug, mass erase and factory reset is set separately. Here debug was set to disabled.',
+            },
+            {
+              t: 'Unlock debug with the 128-bit password that level 1 sets',
+              why: 'A password applies only to an item set to password-protected. Debug in this configuration is disabled, so there is no password to present.',
+            },
+          ],
+        },
+        {
+          q: 'Production ESP32-S3 units must still be able to report their security state over serial, but the ROM loader must not read memory or run downloaded code. Which download-mode choice fits?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Secure Download Mode',
+              ok: true,
+              why: 'It keeps a few commands, including get-security-info, and it cannot read memory or run downloaded code.',
+            },
+            {
+              t: 'Download mode left enabled, with JTAG disabled',
+              why: 'Closing JTAG leaves the ROM loader with its full command set, and the guide says the enabled setting should not be used for production.',
+            },
+            {
+              t: 'Download mode permanently disabled',
+              why: 'After this, esptool and espefuse no longer work on the unit, so nothing on the serial port can report the security state.',
+            },
+          ],
+        },
+      ],
+    },
+
     `## ROM download modes and factory bootloaders
 
 The debug port was the second door. Now the third. Most microcontrollers have code in ROM that can program flash over UART or USB when a pin is held at reset.
@@ -965,6 +1381,29 @@ There's one general idea to carry between chips: **the route back to an open dev
       ],
       reveal:
         'Lockdown has to live somewhere it takes effect before any code runs. That means OTP or boot configuration memory that the chip evaluates at reset.',
+    },
+
+    {
+      t: 'figure',
+      caption:
+        'Two places to put a debug lock, on the same time line from reset. A lock in OTP or boot configuration is in force before any code runs; a lock written by main() leaves a window for a probe connecting under reset. Illustrative, not to scale.',
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="dbArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <text x="30" y="40" fill="currentColor">Lock held in OTP or boot configuration</text>
+  <rect x="30" y="50" width="650" height="36" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="355" y="73" text-anchor="middle" fill="currentColor">debug closed from reset onward</text>
+  <text x="30" y="122" fill="currentColor">Lock written by the first line of main()</text>
+  <rect x="30" y="132" width="400" height="36" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="230" y="155" text-anchor="middle" fill="currentColor">window: a probe can connect and halt</text>
+  <rect x="430" y="132" width="250" height="36" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="555" y="155" text-anchor="middle" fill="currentColor">closed</text>
+  <line x1="30" y1="195" x2="685" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbArr)"/>
+  <line x1="30" y1="188" x2="30" y2="202" stroke="currentColor" stroke-width="1.5"/>
+  <line x1="430" y1="188" x2="430" y2="202" stroke="currentColor" stroke-width="1.5"/>
+  <text x="30" y="224" fill="var(--muted)">reset released</text>
+  <text x="430" y="224" text-anchor="middle" fill="var(--muted)">main() runs</text>
+  <text x="680" y="224" text-anchor="end" fill="var(--muted)">time</text>
+</svg>`,
     },
 
     {

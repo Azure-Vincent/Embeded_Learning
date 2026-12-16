@@ -91,7 +91,7 @@ The word to notice is *relocatable*. It means the code has no final address yet:
       t: 'figure',
       caption:
         'The four programs that gcc runs in turn, what each one hands to the next, and the flag that stops the build after it.',
-      svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+      svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
 <text x="85" y="38" text-anchor="middle">stages.c + headers</text>
 <path d="M85 44V56" stroke="currentColor" fill="none"/><path d="M80 52L85 60L90 52Z" fill="currentColor"/>
 <text x="580" y="18" text-anchor="middle">other objects, libraries</text>
@@ -1223,8 +1223,8 @@ TI's own linker uses **linker command files** (\`.cmd\`), which express the same
     {
       t: 'figure',
       caption:
-        "The test link from this lesson: .data is stored in flash right after .text and copied to RAM at every reset, while .bss exists only in RAM. Box heights are not to scale.",
-      svg: `<svg viewBox="0 0 720 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+        'The test link from this lesson: .data is stored in flash right after .text and copied to RAM at every reset, while .bss exists only in RAM. Box heights are not to scale.',
+      svg: `<svg viewBox="0 0 720 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
 <text x="240" y="34" text-anchor="middle" font-weight="bold">Flash: what is programmed</text>
 <text x="510" y="34" text-anchor="middle" font-weight="bold">RAM: what the code addresses</text>
 <rect x="150" y="50" width="180" height="80" fill="var(--surface)" stroke="currentColor"/>
@@ -1756,6 +1756,30 @@ Not every test runs in the same place. Firmware teams usually think in five leve
 Most of your tests should sit at the top of the table, because those are fast and exact. You still need the lower levels: no host test will tell you that the UART pins are swapped or that the ISR takes too long. The mistake to avoid is doing *everything* at the bottom.
 
 The eCTF has used both ends. Its 2022 reference design could run in an emulator (a custom QEMU image) as well as on the physical board, per that year's repository.`,
+    {
+      t: 'figure',
+      caption:
+        'The five test levels as a pyramid: most tests belong in the wide, fast host levels at the bottom, fewer on the bench at the top. Bar widths are illustrative.',
+      svg: `<svg viewBox="0 0 640 280" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+<text x="440" y="24" fill="var(--muted)">where it runs, speed</text>
+<rect x="130" y="40" width="180" height="36" rx="4" fill="var(--warn-soft)" stroke="currentColor"/>
+<text x="220" y="63" text-anchor="middle">Manual / exploratory</text>
+<text x="440" y="63">bench, slow</text>
+<rect x="105" y="80" width="230" height="36" rx="4" fill="var(--warn-soft)" stroke="currentColor"/>
+<text x="220" y="103" text-anchor="middle">Hardware-in-the-loop</text>
+<text x="440" y="103">bench, seconds to minutes</text>
+<rect x="80" y="120" width="280" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="220" y="143" text-anchor="middle">Simulator / emulator</text>
+<text x="440" y="143">host, seconds</text>
+<rect x="55" y="160" width="330" height="36" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+<text x="220" y="183" text-anchor="middle">Integration tests on a fake HAL</text>
+<text x="440" y="183">host, milliseconds</text>
+<rect x="30" y="200" width="380" height="36" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+<text x="220" y="223" text-anchor="middle">Unit tests</text>
+<text x="440" y="223">host, milliseconds</text>
+<text x="320" y="266" text-anchor="middle" fill="var(--muted)">Lower bars: faster, more exact, more tests. Upper bars: closer to the real hardware.</text>
+</svg>`,
+    },
 
     `## Unit tests on the host
 
@@ -1856,6 +1880,34 @@ ALL TESTS PASSED
 
 When your project outgrows a header of macros, **Unity** and **CppUTest** are small frameworks widely used for embedded C, and ESP-IDF integrates Unity for both host and on-target tests.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: '`test_full_drops_newest` gives the ring buffer 8 bytes of storage and expects 7 puts to succeed. You copy the test for a buffer with 32 bytes of storage. What should the copy check to stay a boundary test?',
+          kind: 'code',
+          choices: [
+            {
+              t: '31 puts succeed and the 32nd is refused',
+              ok: true,
+              why: 'The buffer keeps one slot empty so that full and empty can be told apart, which is why 8 bytes held 7. With 32 bytes the edge is at 31, and the test has to land on it.',
+            },
+            {
+              t: '32 puts succeed and the 33rd is refused',
+              why: 'That treats every slot as usable. With one slot always kept empty, the 32nd put is already refused, so this test fails against correct code.',
+            },
+            {
+              t: '20 puts succeed and the 21st also succeeds',
+              why: 'Both puts sit in the middle of the range. The test passes, but it never reaches the edge where the full check is made.',
+            },
+            {
+              t: '7 puts succeed, exactly as in the original',
+              why: 'Seven was the edge for 8 bytes of storage. With 32 bytes it is far from the edge, so the full check is never exercised.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'note',
       title: 'What a host test cannot tell you',
@@ -1917,6 +1969,57 @@ Each row of the right-hand column is a test in \`tests/test_lock.c\`, \`tests/te
         'That test exists as `test_good_pin_resets_bad_count` in `tests/test_lock.c`. The habit to take from it: for each requirement, ask which *word* an implementation could plausibly get wrong, and then test that word.',
     },
     { t: 'widget', name: 'c-lab', props: clParseTests },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In a test, the fake clock reads 12 000 ms when the third consecutive wrong PIN arrives, so R3 starts a 30 000 ms lockout. Which pair of times probes the end of the lockout?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Refused at 41 999 ms, accepted at 42 000 ms',
+              ok: true,
+              why: 'The lockout ends at 12 000 + 30 000 = 42 000 ms. One millisecond either side of that edge is where an off-by-one error shows.',
+            },
+            {
+              t: 'Refused at 29 999 ms, accepted at 30 000 ms',
+              why: 'Those are the lockout length counted from zero. The lockout starts when the third wrong PIN arrives, so its end moves with that time.',
+            },
+            {
+              t: 'Refused at 12 000 ms, accepted at 42 001 ms',
+              why: 'Both results are on the right sides, but 42 001 is past the edge, so code that ends the lockout one millisecond late would still pass.',
+            },
+            {
+              t: 'Refused at 41 000 ms, accepted at 43 000 ms',
+              why: 'A second either side of the edge leaves room for an off-by-one error in either direction to pass unnoticed.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Choosing fake-clock times that expose a wrap bug',
+      problem: `The latch opens when the fake clock reads 4 294 965 000 ms and must close 5000 ms later (R2). The 32-bit millisecond counter wraps after 2³² = 4 294 967 296 ms, about 49.7 days. Pick test times that tell a naive check \`now >= deadline\` apart from the wrap-safe one in \`src/lock.c\`, \`(int32_t)(now - deadline) >= 0\`.`,
+      steps: [
+        {
+          ask: 'Where does the stored deadline land?',
+          md: `4 294 965 000 + 5000 = 4 294 970 000, which is past 2³². Stored in a \`uint32_t\` it wraps to 4 294 970 000 − 4 294 967 296 = **2704**. The latch opened 4 294 967 296 − 4 294 965 000 = 2296 ms before the wrap.`,
+        },
+        {
+          ask: 'One millisecond after opening, now = 4 294 965 001. What does each check say?',
+          md: `Naive: 4 294 965 001 ≥ 2704 is **true**, so the latch closes on the first tick, 4999 ms early. Wrap-safe: 4 294 965 001 − 2704 = 4 294 962 297 as a \`uint32_t\`, which read as an \`int32_t\` is **−4999**. That is negative, so the deadline has not been reached and the latch stays open. A tick at opening + 1 ms separates the two.`,
+        },
+        {
+          ask: 'Which times test the edge of the 5000 ms itself?',
+          md: `Opening + 4999 ms is now = 2703: (int32_t)(2703 − 2704) = **−1**, still open. Opening + 5000 ms is now = 2704: the difference is **0**, closed. Notice that the naive check also gets these two right (2703 ≥ 2704 is false, 2704 ≥ 2704 is true), so the edge pair alone would not find the wrap bug.`,
+        },
+        {
+          md: `So the test opens the latch at 4 294 965 000, then ticks at **4 294 965 001** (expect open), **2703** (expect open) and **2704** (expect closed). The first tick catches the wrong comparison, and the other two check the boundary across the wrap. This is the same idea as \`test_timeout_across_counter_wrap\` in \`tests/test_lock.c\`, with a different start time.`,
+        },
+      ],
+      takeaway: `A fake clock lets you put the counter 49.7 days into its life in a millisecond. Pick a start time shortly before the wrap so the deadline lands after it, then test one time right after the start as well as the two times at the edge: the edge pair finds off-by-one errors, and the early time finds the broken comparison.`,
+    },
 
     `## A regression test for every bug
 
@@ -1957,6 +2060,30 @@ That is correct behaviour for drop-newest overflow, and it's exactly what a real
 
 To guard against it, break the code on purpose once for every new test (change \`>=\` to \`>\`) and confirm the test goes red. Techniques that do this systematically are called *mutation testing*.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In a new parser module you change a `<` in a bounds check to `<=`, rebuild, and the whole suite still passes under the sanitizers. What does that tell you?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'No test exercises the value at that bound',
+              ok: true,
+              why: 'A boundary test on both sides of the limit would see the extra value get through. A green result here means the edge is untested, so you add that test and watch it fail against the changed code.',
+            },
+            {
+              t: 'The change is harmless, so either version can stay',
+              why: 'A passing suite only shows that nothing checks this case. At the bound the two versions behave differently, so at most one of them matches the requirement.',
+            },
+            {
+              t: 'The sanitizers would have caught it if it mattered',
+              why: 'Sanitizers report invalid memory accesses and undefined behaviour. An off-by-one that stays inside a larger buffer, or that only changes a decision, breaks no memory rule.',
+            },
+          ],
+        },
+      ],
+    },
 
     `## Hardware-in-the-loop, as an idea
 
@@ -1973,6 +2100,41 @@ Everything so far has run on the host. For the lower levels of the pyramid you n
 The test cases are the same ones you ran on the fake HAL ("send three wrong PINs, expect LOCKOUT, expect the LED pin high"). That's because the fake-HAL tests are a model of the HIL tests with the physics removed. HIL then adds what only hardware has: real timing (is the latch pulse 5.00 s?), real electrical behaviour, and the HAL port itself.
 
 You can design the firmware so a rig can test it well: give it a \`VERSION\` command so the rig knows what it is testing, make its responses deterministic, and leave no test-only back doors in a release build. The security section shows what happens to debug commands that ship.`,
+    {
+      t: 'worked',
+      title: 'Checking a HIL timing measurement before trusting it',
+      problem: `A HIL rig tests the requirement "the latch output stays high for 5 s ± 1 % after a valid command". Its logic analyser samples the latch pin at 1 kHz and records a rising edge at 1.204 s and a falling edge at 6.191 s. These are illustrative numbers. Does the board pass, and what has to be true before you believe the answer?`,
+      steps: [
+        {
+          ask: 'What is the acceptance window?',
+          md: `1 % of 5 s is 0.05 s, so the pulse must last between **4.950 s** and **5.050 s**.`,
+        },
+        {
+          ask: 'How long was the pin high?',
+          md: `6.191 s − 1.204 s = **4.987 s**.`,
+        },
+        {
+          ask: 'How far off can that number be, given the sample rate?',
+          md: `At 1 kHz the analyser looks at the pin once per millisecond, so each edge is placed to within 1 ms of where it really happened. With two edges, the width is uncertain by at most 2 ms: somewhere between **4.985 s** and **4.989 s**. The whole range is inside the window, 35 ms or more above its lower limit, so the resolution is good enough for this requirement.`,
+        },
+        {
+          ask: 'What else must be true before the trace means anything?',
+          md: `The probe has to be on the latch pin, its ground has to be connected to the board's ground, and the analyser's input threshold has to suit the pin's logic level. If any of these is wrong you can get a clean-looking trace that measures something else. Confirm the setup once with a known signal, for example by toggling the pin from a test command and seeing both edges where you expect them.`,
+        },
+      ],
+      takeaway: `The board passes: 4.987 s ± 2 ms is inside 4.950 s to 5.050 s. Before you accept any HIL timing result, compare the measurement resolution with the tolerance, and check the probe and ground once against a signal you already know.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: a rig that drives a real board',
+      md: `A HIL rig drives real pins, and the firmware it tests drives real outputs: in the door lock, a latch. Two things can damage hardware here.
+
+- **Mismatched connections.** The rig's outputs and the board's inputs must use compatible logic levels and share a ground. Check the voltage levels in both datasheets before you wire them, and add a level shifter where they differ. Measure an output with a meter before you connect it to an input you have not checked.
+- **Outputs left on.** A test that fails or is stopped half-way can leave an output switched on. For the first runs, replace the actuator with an LED or a dummy load and power the board from a current-limited supply. Make the rig's teardown put every output in its safe state whether the test passed or not.
+
+If the rig also flashes the board, have it write only the application's address range, check the image as in the build lesson before every flash, and keep a known-good image it can restore.`,
+    },
     {
       t: 'callout',
       kind: 'decision',

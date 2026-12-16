@@ -158,6 +158,42 @@ The condition is that the adversary controls a number that takes part in size ar
       reveal:
         'Promotion delays the wrap until the assignment to `end`. Suppose the code had compared `offset + len > 256` directly, without the 16-bit temporary. Then this particular case would have been caught on a 32-bit target, and missed again on a 16-bit one. Code that is only correct for one width of `int` is not correct.',
     },
+    {
+      t: 'figure',
+      caption:
+        'Not to scale. The check and the copy use different numbers: the 16-bit sum 65530 + 10 is stored as 4, which passes the test against 256, while the copy still starts at offset 65530, far past the buffer.',
+      svg: figWrap,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a 32-bit MCU where `size_t` is 32 bits, what value does `n` hold after this code runs?',
+          code: `uint8_t len = 2, hdr = 4;\nsize_t n = len - hdr;`,
+          lang: 'c',
+          kind: 'code',
+          choices: [
+            {
+              t: '4294967294',
+              ok: true,
+              why: 'Both operands are promoted to `int`, so `len - hdr` is the `int` -2. Converting -2 to a 32-bit unsigned type keeps the bit pattern and reads it as 2³² − 2.',
+            },
+            {
+              t: '254',
+              why: 'That would be the result of an 8-bit subtraction. Operands narrower than `int` are promoted before the arithmetic, so the subtraction is done in 32 bits.',
+            },
+            {
+              t: '65534',
+              why: 'That is the 16-bit wrap of -2. Nothing in this expression is 16 bits wide: the arithmetic is done in `int` and the result is converted to a 32-bit `size_t`.',
+            },
+            {
+              t: '-2, held as a negative size',
+              why: '`size_t` is unsigned, so it has no negative values. The conversion keeps the bits of -2 and gives them an unsigned meaning.',
+            },
+          ],
+        },
+      ],
+    },
     { t: 'callout', kind: 'sim', md: SCOPE },
     widget(
       'integer-overflow',
@@ -202,6 +238,34 @@ A natural first idea is to use a wider type. That moves the problem without remo
 **Rule 3: check multiplication by dividing the limit**, or use the compiler's checked-arithmetic builtins.
 
 The next two listings show the rules as code.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A handler allocates `count * 24` bytes. `count` is a 32-bit field from the request, and the product is computed in 32 bits. Which `count` makes the allocation only 8 bytes long?',
+          kind: 'security',
+          choices: [
+            {
+              t: '178956971',
+              ok: true,
+              why: 'The true product is 4294967304, which is 2³² + 8, so the stored product is 8. The loop that fills the records still runs 178956971 times.',
+            },
+            {
+              t: '178956970',
+              why: 'Its product, 4294967280, still fits in 32 bits, so the allocation is large and correct. A wrap needs a true product of 2³² or more.',
+            },
+            {
+              t: '357913942',
+              why: 'This product passes 2³² twice: 8589934608 − 2 × 4294967296 = 16. The allocation is small, but it is 16 bytes.',
+            },
+            {
+              t: '1',
+              why: 'One record of 24 bytes is allocated as 24 bytes. Small counts never get near the limit of a 32-bit type.',
+            },
+          ],
+        },
+      ],
+    },
     code(RANGE_OK, 'host-tested', {
       caption:
         'Range and size checks that are safe against overflow. They were tested with offsets and lengths at 0, at the boundary, and at SIZE_MAX.',

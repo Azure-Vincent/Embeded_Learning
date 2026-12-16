@@ -337,6 +337,57 @@ tick 8   High is done: response time 6 instead of 12. Only now does Medium start
         caption:
           "Watch Low's priority column change at tick 3 and again at tick 6. The task set here asks for more: High must finish by tick 7, and with a 4-tick critical section it finishes at tick 8. Inheritance can't help any further, so find what can.",
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: "Go back to the first trace (binary semaphore, no inheritance) and change one number: Medium now computes for 10 ticks instead of 6. What is High's response time?",
+            kind: 'concept',
+            choices: [
+              {
+                t: '16 ticks',
+                ok: true,
+                why: `High still asks for the lock at tick 3, and now waits for 10 ticks of Medium plus the 3 ticks left of Low's critical section. It gets the lock at tick 16 and finishes at tick 18, which is 16 ticks after its release at tick 2.`,
+              },
+              {
+                t: '12 ticks',
+                why: `That is the response time with Medium's original 6 ticks. Without inheritance every extra tick of Medium is an extra tick for High, because Low can't run to give the lock.`,
+              },
+              {
+                t: '6 ticks',
+                why: `That is the response time with inheritance, where Medium can't preempt the holder. With a binary semaphore nothing raises Low, so Medium runs first.`,
+              },
+              {
+                t: '17 ticks',
+                why: `That counts all 4 ticks of Low's critical section after tick 3. Low had already done 1 of them at tick 1, before High arrived, so only 3 are left.`,
+              },
+            ],
+          },
+          {
+            q: "Now make the same change in the second trace, where the lock is a mutex with inheritance. What is High's response time with Medium computing for 10 ticks?",
+            kind: 'concept',
+            choices: [
+              {
+                t: '6 ticks',
+                ok: true,
+                why: `Low runs at priority 3 while High waits, so Medium can't start until High has finished. Medium's run time has dropped out of High's response time altogether.`,
+              },
+              {
+                t: '10 ticks',
+                why: `That assumes Medium's extra 4 ticks still land in High's wait. With inheritance they can't, because the boosted holder outranks Medium.`,
+              },
+              {
+                t: '16 ticks',
+                why: `That is the answer without inheritance. Here the holder is raised when High blocks, which changes who runs at tick 3.`,
+              },
+              {
+                t: '8 ticks',
+                why: `8 is the tick at which High finishes, not its response time. Response time is measured from its release at tick 2.`,
+              },
+            ],
+          },
+        ],
+      },
 
       `## Where priority inheritance stops helping
 
@@ -367,6 +418,39 @@ A ceiling has a price too. It delays tasks whose priority lies between the holde
 
 FreeRTOS provides inheritance only. The harder case at the end of this lesson looks at a hand-made ceiling. The last lesson of this section removes the lock altogether by giving the resource to one owner task.`,
       {
+        t: 'figure',
+        caption:
+          'The same three tasks under an immediate priority ceiling of 3, worked out by hand from the rules above. Low runs its whole critical section at priority 3, so High waits before it starts instead of after it asks, and still finishes at tick 8.',
+        svg: figCeiling,
+      },
+      {
+        t: 'worked',
+        title: 'Blocking budget for a task that uses two mutexes',
+        problem: `A high-priority task H needs 3 ms of CPU per activation and must finish within 9 ms of its release. It takes mutex A once and mutex B once, never both at the same time. Two lower-priority tasks share them: L1 holds A for at most 2 ms, and L2 holds B for at most 5 ms. A medium-priority task uses neither mutex. No task runs above H, and no task blocks while holding a mutex. Does H meet its deadline with priority inheritance, and what can you change on FreeRTOS if it doesn't?`,
+        steps: [
+          {
+            ask: 'With inheritance, how many times can H be blocked in one activation?',
+            md: `Once for each mutex it uses. Suppose L2 took B and was then preempted by L1, which took A. H is released, blocks on A for L1's 2 ms, and later blocks on B for L2's 5 ms. Inheritance stops the medium task from stretching either wait, but both waits can still happen in the same activation. The worst-case blocking is B = 2 + 5 = **7 ms**.`,
+          },
+          {
+            ask: 'What is the response time, and does it meet 9 ms?',
+            md: `Nothing runs above H, so there is no interference term: R = C + B = 3 + 7 = **10 ms**. That misses the 9 ms deadline by 1 ms.`,
+          },
+          {
+            ask: 'What would an immediate priority ceiling give?',
+            md: `With ceilings H can be blocked at most once per activation, for one critical section, so the worst case is the longer one, 5 ms. R = 3 + 5 = **8 ms**, which meets the deadline. FreeRTOS provides inheritance only, so this shows you the size of the gap rather than a switch you can turn on.`,
+          },
+          {
+            ask: 'Which change can you make with inheritance alone?',
+            md: `Shorten the longest hold time. If L2 copies its data out under the lock and processes it after the give, as the IMU code at the start of this lesson does, and that brings its hold time down to 3 ms, then B = 2 + 3 = **5 ms** and R = 3 + 5 = **8 ms**, within 9 ms.`,
+          },
+          {
+            md: `Before you trust the 8 ms, measure L2's new hold time on the target under worst-case load, for example by setting a spare GPIO high while the lock is held. The analysis is only as good as the hold times you put into it.`,
+          },
+        ],
+        takeaway: `With inheritance, add one worst-case critical section for each mutex the task uses; with a ceiling, count only the longest. When the sum is too large on FreeRTOS, the number you control is the hold time.`,
+      },
+      {
         t: 'callout',
         kind: 'decision',
         title: 'Three ways out of the I2C problem',
@@ -375,6 +459,34 @@ FreeRTOS provides inheritance only. The harder case at the end of this lesson lo
 3. **Give the slow sensor its own bus.** Hardware removes the sharing entirely.
 
 Option 1 is right when transactions are short. Option 2 scales better, and it puts timeouts and error recovery in one place. The one choice that's never right is a binary semaphore as the lock.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A mutex has an immediate ceiling of 5. A priority-1 task takes it. While it holds it, a priority-3 task that never uses this mutex becomes ready. What happens?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'The priority-3 task waits until the lock is given.',
+                ok: true,
+                why: `The holder already runs at 5, above 3, so the priority-3 task stays Ready until the holder gives the mutex and drops back to 1. This is the price of a ceiling: it delays tasks that never wanted the lock.`,
+              },
+              {
+                t: 'It preempts the holder, as it would under inheritance.',
+                why: `Under inheritance it would, since nobody higher is waiting. A ceiling raises the holder the moment it takes the lock, whether anyone is waiting or not.`,
+              },
+              {
+                t: 'It runs, and the kernel raises it to 5 as well.',
+                why: `A ceiling applies only to tasks that take that mutex. A task that never takes it keeps its own priority.`,
+              },
+              {
+                t: 'It deadlocks with the holder.',
+                why: `There is no cycle here: the priority-3 task holds nothing and waits for no lock. It is only waiting for the CPU.`,
+              },
+            ],
+          },
+        ],
       },
 
       `## Mars Pathfinder, briefly
@@ -396,6 +508,16 @@ These are the lessons usually drawn from it:
 - Leaving tracing and patching facilities in the flight software made remote diagnosis and repair possible.
 
 Details beyond these (exact task names, how often it happened) vary between retellings. Go to Reeves's account if you need them.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: fixing a lock in a running product',
+        md: `The Pathfinder fix was a small change, and it was still reproduced on a replica before it was uploaded. Do the same on your own scale.
+
+Reproduce the missed deadline on a development unit first, with a GPIO or a trace on the high-priority task, so that you know what "fixed" looks like. Then change one thing (the lock type, or one hold time) and measure the worst response again under the same load.
+
+Before you update any device in the field, keep the known-good image and a tested way to reflash it, and roll the change out to a few units before the rest. Treat priority changes with the same care: raising one task to cure an inversion can make another task, which was meeting its deadline, start missing it.`,
+      },
 
       {
         t: 'exercise',
@@ -629,6 +751,30 @@ It helps to compare it with two failures that look similar. In starvation, some 
         save ──waits for──► flash ──held by──► restore
           ▲                                       │
           └──held by── settings ◄──waits for──────┘`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A device freezes as in the save/restore example: the save and restore tasks never run again. A trace of CPU use shows the idle task getting about 95 % of the CPU. Which failure does that fit?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'A deadlock between the two frozen tasks.',
+                ok: true,
+                why: `In a deadlock nobody in the set runs, so the CPU time they would have used goes to whatever is left, here mostly the idle task. The rest of the system carrying on fits the same picture.`,
+              },
+              {
+                t: 'Starvation by a busy higher-priority task.',
+                why: `A task hogging the CPU would show up as that task taking most of the CPU time. A mostly idle CPU means nothing is keeping the frozen tasks off the processor.`,
+              },
+              {
+                t: 'A crash of the whole firmware.',
+                why: `A crash stops everything, including the idle task and the heartbeat. Here the scheduler is still running normally.`,
+              },
+            ],
+          },
+        ],
       },
 
       `## The four Coffman conditions

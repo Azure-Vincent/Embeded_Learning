@@ -266,7 +266,7 @@ So a multimeter can prove a rail is **wrong**. It can't prove a rail is **always
             md: `Use the 10 A range. Its display has coarser resolution, so check that the reading still has enough digits for the question you're asking. If it doesn't, measure the drop across a small resistor of your own, as in the exercise above.`,
           },
         ],
-        takeaway: `Work out the burden voltage at the highest current the board draws before you connect the meter, and pick the range that keeps the rail inside the part's supply range. Measuring at the peak current, not the average, is what keeps the measurement from causing the fault.`,
+        takeaway: `Work out the burden voltage at the highest current the board draws before you connect the meter, and pick the range that keeps the rail inside the part's supply range, so the measurement can't cause the fault you're looking for.`,
       },
       `## Putting it together: a measurement plan for a dead board
 
@@ -1453,6 +1453,12 @@ Open a terminal at the rate you found and power-cycle the board. Connect adapter
         title: 'Never connect VCC unless you mean to power the board from the adapter',
         md: `The board is already powered by its own supply. If you join the adapter's VCC to the board's VCC, you connect two regulators with slightly different output voltages directly together, and each tries to drag the other to its own level.\n\nIt gets worse if the voltages differ. If the adapter's pin is 5 V and the board is 3.3 V, you put 5 V on a 3.3 V rail and can destroy every chip on it.\n\nA UART link needs a common ground and signal wires. It doesn't need a shared supply.`,
       },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: the first connection to an unknown header',
+        md: `Make every connection with the board unpowered. Attach the grabbers or solder a short header, check by eye that no wire touches a neighbouring pad, and only then switch on. Holding a jumper wire against a pad by hand while the board runs is how a slip shorts TX to the supply pin beside it.\n\nUse one power source, the board's own. Measure the adapter's TX with a meter before it goes anywhere near the board, and leave it disconnected until you need to type.\n\nIf the board runs from a supply whose ground you don't know, such as a product powered from the mains, don't join your PC's ground to it until you've found out where that ground sits. Practise the whole procedure on a cheap board you own before you try it on one you care about.`,
+      },
       `### 3.3 V and 5 V adapters
 
 A USB-to-UART adapter is built around a bridge chip (FTDI FT232, Silicon Labs CP210x, WCH CH340 and others) that appears to the computer as a serial port. What matters electrically is the voltage of its TX output and what its RX input tolerates.
@@ -1475,6 +1481,34 @@ screen /dev/ttyUSB0 115200                # exit with Ctrl-A k`,
           {
             lines: '1-3',
             md: 'All three commands open the serial device at the given baud rate with 8N1 framing, so use whichever you have installed. If you get "permission denied", your user needs access to the device node. The common way to get it is membership of the `dialout` group.',
+          },
+        ],
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: `The board's UART measured 3.3 V, and you now want to type, so the adapter's TX has to go to the board's RX. With the adapter plugged into the PC and nothing else connected, its TX pin reads 4.9 V. What do you do?`,
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'Change the I/O setting, then measure again',
+                ok: true,
+                why: `The adapter's TX idles high, so 4.9 V is its logic level. A 5 V output into a 3.3 V input can push current through the input's protection diode, so you fix the setting and confirm it with the meter before any wire goes on.`,
+              },
+              {
+                t: `Connect it, since the board's pull-up holds RX at 3.3 V`,
+                why: `A pull-up is a weak resistor. A driven output overpowers it and sets the pin to the adapter's level, which here is above the board's rail.`,
+              },
+              {
+                t: `Join the adapter's 3V3 pin to VCC first to share a reference`,
+                why: `The reference a UART needs is ground, which is already joined. Joining supplies sets two regulators against each other and does nothing to the TX level.`,
+              },
+              {
+                t: 'Connect it briefly and check that the board still works',
+                why: `Stress from an over-voltage input may not show at once. A pin that works after a short test can still have been damaged, and the test tells you nothing a meter couldn't tell you first.`,
+              },
+            ],
           },
         ],
       },
@@ -1545,6 +1579,30 @@ for (size_t i = 0; i < sizeof standard / sizeof standard[0]; i++) {
         ],
       },
       {
+        t: 'worked',
+        title: 'Trusting a baud estimate taken at a low sample rate',
+        problem: `You capture a board's TX at 1 MS/s. The shortest pulse spans 17 samples, and a pulse that looks twice as long spans 35 samples. Each width can be off by about one sample. Which standard rate is it, and how sure can you be?`,
+        steps: [
+          {
+            ask: 'How uncertain is the shortest pulse?',
+            md: `At 1 MS/s one sample is 1 µs, so 17 samples means 17 µs, give or take 1 µs: anywhere from 16 to 18 µs.`,
+          },
+          {
+            ask: 'What range of baud rates does that allow?',
+            md: `1 / 18 µs ≈ 55,556 bit/s and 1 / 16 µs = 62,500 bit/s. Of the standard rates listed in step 5, only 57600 falls in that range.`,
+          },
+          {
+            ask: 'How does the longer pulse sharpen the estimate?',
+            md: `35 samples over two bits is 17.5 µs per bit, and the one-sample error is now shared by two bits, so it's half as large per bit. 1 / 17.5 µs ≈ 57,143 bit/s, 0.8 % from 57600. The shortest pulse alone gave 1 / 17 µs ≈ 58,824 bit/s, 2.1 % away.`,
+          },
+          {
+            ask: 'How do you confirm it before you trust it?',
+            md: `At 57600 a bit lasts 1 / 57600 ≈ 17.36 µs. The two pulses are 17 / 17.36 ≈ 1.0 and 35 / 17.36 ≈ 2.0 bit times, both close to whole numbers. Then decode at 57600 8N1 and check that the text reads.`,
+          },
+        ],
+        takeaway: `A width measured in samples carries about one sample of error. Measure over the longest pulse you can identify, or capture at a higher rate, and confirm the result with the whole-number check before you decode.`,
+      },
+      {
         t: 'predict',
         q: 'A capture of the first byte after reset shows the line going low, and the shortest pulse you can find anywhere in the first 200 ms is 208 µs. The text decodes as garbage at 4800 baud (1/208 µs ≈ 4808). What is the most likely explanation?',
         choices: [
@@ -1588,6 +1646,12 @@ On the original ESP32 that output is at 115200 baud with the usual 40 MHz crysta
 ESP-IDF's second-stage bootloader then logs the partition table. This is why \`idf.py monitor\` shows text even when your application crashes immediately.`,
       {
         t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: at a bootloader prompt',
+        md: `A bootloader prompt is a tool for changing the device. Its commands can rewrite stored settings, erase flash or write a new image, and on your only unit a wrong command can leave it unable to boot.\n\nWhile you're exploring, read before you type. Save the full boot log first, and use only commands that display information until the bootloader's documentation tells you what each of the others does. Before you change anything, make sure you have a way to put the original firmware back.`,
+      },
+      {
+        t: 'callout',
         kind: 'mistake',
         title: 'TX to TX',
         md: `If you connect the board's TX to the adapter's TX, you get two outputs driving one wire and no data. It's the single most common serial wiring error.\n\nLabels make it worse, because some boards label a pin by what it *is* and some by what you should *connect to it*. Trust the measurement instead: the pin that shows activity at boot is the device's output, and it goes to the adapter's **RX**.`,
@@ -1624,6 +1688,57 @@ So here's the task from the other side. List what the console should and shouldn
 | Removing the header as a "fix" | It is not one: the pads and the chip pins remain | Probe the processor pins directly |
 
 The last row deserves a comment. Physical obscurity, such as leaving a header unpopulated or removing silkscreen, costs an attacker minutes. The real control is what the firmware and the chip's configuration do when someone connects.`,
+      {
+        t: 'worked',
+        title: 'Locking down your own console without locking yourself out',
+        problem: `Your product's production build still offers a bootloader prompt, and its ROM download mode is unrestricted. You plan to disable the prompt in firmware and to restrict download mode, which on Espressif chips is set by eFuses (one-time-programmable bits). Plan the order of work so that a mistake can't leave you with units you can no longer update.`,
+        steps: [
+          {
+            ask: 'Which change can be undone, and which cannot?',
+            md: `Disabling the prompt is a firmware change: if it's wrong, you flash a corrected build. Restricting download mode by eFuse is permanent, because an eFuse can't be returned to its unprogrammed state.`,
+          },
+          {
+            ask: 'What must already work before the permanent step?',
+            md: `Another way to install firmware. If download mode is how you reflash units today, confirm on a test unit that your field update path installs a new image end to end, so you aren't relying on the path you're about to restrict.`,
+          },
+          {
+            ask: 'Where do you try the eFuse change first?',
+            md: `On a development unit you can afford to lose. Burn it there, then repeat every check in the table: capture the full boot log, hold a key during power-up, try to enter download mode and read flash, and run your update path end to end.`,
+          },
+          {
+            md: `Only then apply it to production, to a small batch first. Check one unit from that batch the same way before you fuse the rest.`,
+          },
+        ],
+        takeaway: `Do the reversible control first, prove the recovery path, and rehearse the permanent step on a spare unit. The same order applies to any fuse-based security setting.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You plan to restrict ROM download mode by eFuse across a product line. Which step has to come before the first production unit is fused?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'Proving on a fused spare that updates still work',
+                ok: true,
+                why: `Once fused, a unit can't go back. Rehearsing on a spare shows you that the update path survives the change while a mistake still costs only one board.`,
+              },
+              {
+                t: 'Removing the debug header so nobody can reach the pads',
+                why: `The pads and chip pins stay reachable without the header. It also does nothing to show that fused units can still be updated.`,
+              },
+              {
+                t: 'Moving the console to an unusual baud rate first',
+                why: `One pulse measurement recovers the rate, and the rate has no bearing on whether fused units can still be updated.`,
+              },
+              {
+                t: 'Fusing every unit at once so that they all match',
+                why: `Fusing everything in one step lets a mistake reach every unit before you've seen its effect on one, and eFuses can't be returned to their old state.`,
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'widget',
         name: 'protocol-debug',

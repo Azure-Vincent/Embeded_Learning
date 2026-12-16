@@ -248,7 +248,7 @@ If that code is missing or the linker script is wrong, initialised globals conta
         },
         {
           ask: 'Why do this sum yourself, when the linker would complain if RAM overflowed?',
-          md: `The linker only checks what it places: \`.data\` and \`.bss\`. The stack is not a section it sizes, so an image whose static data leaves too little stack still links. On the board the stack then grows down into \`.bss\` and corrupts variables without any error message. The arithmetic above is the only check you have until you measure stack use.`,
+          md: `The linker only checks what it places: \`.data\` and \`.bss\`. The stack is not a section it sizes, so an image whose static data leaves too little stack still links. On the board a stack that runs out can then grow into the variables below it and corrupt them without any error message. The arithmetic above is the only check you have until you measure stack use.`,
         },
       ],
       takeaway: `The larger buffer fits, with 288 bytes left after the stack and the margin, and it costs no flash. The method carries over: flash is text + data, RAM is data + bss + stack (+ heap), and a successful link says nothing about the stack.`,
@@ -466,6 +466,44 @@ These are the questions you'll bring to a map file:
 - **Why is my image so big?** Look for large contributions from the C library. Pulling in \`printf\` with float support is a common multi-kilobyte surprise on an MCU.
 - **What is at this address?** A fault handler reports a PC, and the map (or \`addr2line -e image.elf <address>\`) turns it into a function.
 - **What sits next to the variable that keeps getting corrupted?** Its neighbour, overflowing, is the first suspect.`,
+    {
+      t: 'worked',
+      title: 'Turning an address into a function with the map file',
+      problem: `A crash report from the PC build above gives the address \`0x1300\`. (Treat it as illustrative: on a target this would be the faulting PC from a fault handler.) Using only the map excerpt above, find the object file, the function and the offset into that function, and say what you must confirm before you trust the answer.`,
+      steps: [
+        {
+          ask: 'Which input section of the map contains 0x1300?',
+          md: `The first \`.text\` contribution starts at \`0x1269\` with size \`0xf1\`, so it ends at 0x1269 + 0xf1 = **0x135a**, which is exactly where the next object starts. \`0x1269 ≤ 0x1300 < 0x135a\`, so the address is in that first object, the one that defines the \`rb_\` functions.`,
+        },
+        {
+          ask: 'Which symbol is the nearest one at or below 0x1300?',
+          md: `The symbols in that object, in order, are \`rb_init\` 0x1269, \`rb_put\` 0x12bb, \`rb_get\` 0x12f6, \`rb_count\` 0x132b. 0x1300 lies between \`rb_get\` (0x12f6) and \`rb_count\` (0x132b), so it is inside **\`rb_get\`**.`,
+        },
+        {
+          ask: 'How far into rb_get is it?',
+          md: `0x1300 − 0x12f6 = **0xa**, that is 10 bytes into the function. \`rb_get\` runs up to 0x132b, a length of 0x35 = 53 bytes, so offset 10 is well inside it. \`objdump -d\` on the same ELF shows which instruction sits there.`,
+        },
+        {
+          ask: 'What must be true before this answer means anything?',
+          md: `The map must come from **exactly the build that produced the report**. Change one line, a flag or the compiler version and every address after the change can move, so the same number would point into a different function. That is why you keep the ELF and map of every image you flash.`,
+        },
+      ],
+      takeaway: `0x1300 is 10 bytes into \`rb_get\` in the ring-buffer object. The method works on any map: find the input section whose range holds the address, take the nearest symbol at or below it, and subtract. \`addr2line -f -e\` with the same ELF does the same lookup and adds the source line.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: check the image before you flash it',
+      md: `The tools in this section let you check a build before it reaches a board, and that matters because a wrong image is not always harmless. Code built for the wrong core can fault at once, and an image linked for the wrong addresses can be written over a region you meant to keep, such as a bootloader. (The next lesson shows how the linker script sets those addresses.)
+
+Before you flash a new build configuration:
+
+- run \`readelf -h\` and confirm the class and machine are your target's (\`ELF32\`, \`ARM\` for a Cortex-M);
+- read the lowest address and the end of the image from \`readelf -S\` or the map file, and compare them with the flash layout your board or bootloader expects;
+- keep the ELF of the last image that worked, so you can go back to it.
+
+Try a new configuration on a development board first, not on a unit someone depends on.`,
+    },
 
     `## How optimisation levels change what you can debug
 
@@ -590,6 +628,30 @@ The standard baseline for firmware is
 The first two flags turn the warnings on. \`-Werror\` turns warnings into errors, so they can't pile up. Why does that matter? In a build with 300 warnings, nobody will notice warning 301.
 
 The example Makefile adds \`-Wshadow -Wconversion\`. The second of those is noisy, but it catches silent narrowing such as storing a \`uint32_t\` into a \`uint8_t\`.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'With `-Wconversion`, GCC warns about `uint8_t n = total;`, where `total` is a `uint32_t` length read from a received packet header. Which change deals with the cause and not only the warning?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Check `total <= 255`, then cast',
+              ok: true,
+              why: 'The warning says that values above 255 would be cut down without notice. Checking the range first decides what happens to such a packet, and the cast then only records that the narrowing is intended.',
+            },
+            {
+              t: 'Write `uint8_t n = (uint8_t)total;`',
+              why: 'The cast silences the message, but a header that claims 300 bytes still becomes 44, and the code after it trusts the wrong length.',
+            },
+            {
+              t: 'Remove `-Wconversion` from the Makefile',
+              why: 'That hides every narrowing in the project, including the ones that are real bugs, and the packet length is still truncated.',
+            },
+          ],
+        },
+      ],
+    },
 
     `## Static analysis: following paths through the code
 
@@ -699,6 +761,38 @@ So the report names the file, the line and the object. In the exercise below, yo
       md: `Out-of-bounds writes and uninitialised reads usually produce *no visible symptom* at the moment they happen. The stray byte lands in padding, or in a variable that isn't used for a while, or in one whose corruption shows up three functions later.
 
 So the fact that a program didn't crash tells you very little. When you run host tests under sanitizers, "probably fine" becomes "every access during this test was checked".`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An ASan report on another module ends with the lines below. `cmd` is a `char` array. Reading the report as in the four steps above, how big is `cmd`, and which element was written?',
+          kind: 'code',
+          code: `Address 0x7ffc5d2a1e48 is located in stack of thread T0 at offset 72 in frame
+  This frame has 1 object(s):
+    [40, 72) 'cmd' (line 12) <== Memory access at offset 72 overflows this variable`,
+          lang: 'text',
+          choices: [
+            {
+              t: '32 bytes, and the write hit `cmd[32]`',
+              ok: true,
+              why: 'The object covers frame offsets 40 up to but not including 72, which is 72 − 40 = 32 bytes. Offset 72 is index 72 − 40 = 32, one past the last valid element.',
+            },
+            {
+              t: '72 bytes, and the write hit `cmd[72]`',
+              why: '72 is the offset of the access within the whole stack frame. The object starts at offset 40, so a frame offset has to be converted before it becomes an index.',
+            },
+            {
+              t: '33 bytes, and the write hit `cmd[32]`',
+              why: 'The range [40, 72) includes 40 and excludes 72, so it holds exactly 72 − 40 bytes and not one more.',
+            },
+            {
+              t: '32 bytes, and the write hit `cmd[31]`',
+              why: 'Index 31 is the last valid element, at frame offset 71, inside the range. ASan reports only accesses outside the object.',
+            },
+          ],
+        },
+      ],
     },
 
     `## Putting it together: inspect and break the example build
@@ -923,6 +1017,34 @@ GCC isn't the only option. The 2026 eCTF reference design for the MSPM0L2228 bui
       md: `The triplet names the architecture, and that isn't specific enough. \`arm-none-eabi-gcc\` can generate code for dozens of Arm cores, and flags select one. The 2026 eCTF design passes \`-mcpu=cortex-m0plus -march=thumbv6m -mfloat-abi=soft\` for the MSPM0L2228. A Cortex-M4 with FPU, such as the MAX78000's Arm core, uses a different \`-mcpu\` and can use hardware floating point.
 
 Getting this wrong fails late. Code compiled for the wrong core may link without complaint and then fault on the first instruction the CPU doesn't have. All objects *and libraries* in a link must agree on these flags.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Your Cortex-M0+ project links a prebuilt library that was compiled with `-mcpu=cortex-m4`, with the same soft-float settings as the rest. What should you expect?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'It may link, then fault on an M4-only instruction',
+              ok: true,
+              why: 'The linker joins sections and resolves names, so the mismatch can pass unnoticed. The first instruction the M0+ does not implement raises a fault when it runs.',
+            },
+            {
+              t: 'The linker rejects it, because the cores differ',
+              why: 'The callout above warns that this mismatch is not reliably caught at link time. The linker does not check each instruction against the core you will run on.',
+            },
+            {
+              t: 'It works, because both cores run Thumb code',
+              why: 'Both run Thumb instructions, but the Cortex-M4 has many that the M0+ lacks, and code compiled for an M4 is free to use them.',
+            },
+            {
+              t: 'It runs more slowly while the M0+ emulates the extra instructions',
+              why: 'The core has no way to emulate an instruction it does not implement. Meeting one is an error that ends in a fault.',
+            },
+          ],
+        },
+      ],
     },
 
     `## What is in a firmware image besides your code

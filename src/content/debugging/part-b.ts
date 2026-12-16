@@ -263,6 +263,53 @@ That means a debugger that can read and write memory can do everything else too.
 <text x="97" y="64" font-size="10">TCP</text><text x="215" y="64" font-size="10">USB</text><text x="335" y="64" font-size="10">SWD/JTAG</text>
 <text x="493" y="140" font-size="11">inside the microcontroller</text></g></svg>`,
       },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A debugger connected over SWD wants to halt a Cortex-M core. What does it actually send through the debug port to make that happen?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'A MEM-AP write to a core debug register',
+                ok: true,
+                why: "The core's debug control registers are memory-mapped in the 0xE000_Exxx region, so halting is an ordinary bus write that the MEM-AP performs. No special halt signal is needed.",
+              },
+              {
+                t: 'A HALT instruction shifted into the instruction register',
+                why: 'SWD has no TAP state machine and no instruction register to shift into. It exchanges packets with the debug port, and everything past the DP is reached through access ports.',
+              },
+              {
+                t: 'A request that the firmware notices and answers by halting',
+                why: 'A debug interface has to work when the firmware is broken or has not started yet. Nothing in the halt path depends on the program running.',
+              },
+              {
+                t: 'A pulse on nRESET, which stops the core where it is',
+                why: 'nRESET resets the whole chip, which throws away the state you wanted to look at. Resetting and halting are separate operations.',
+              },
+            ],
+          },
+          {
+            q: 'Your probe is wired to a Cortex-M board with SWCLK on the TCK pin and SWDIO on the TMS pin, plus ground and VTref. TDI and TDO are not connected. Which setting lets the session work?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '`transport select swd`',
+                ok: true,
+                why: 'SWD needs only the clock and the one bidirectional data line, and on most Cortex-M chips those share the TCK and TMS pins. The probe sends the switching sequence and then exchanges packets over the two wires you connected.',
+              },
+              {
+                t: '`transport select jtag`',
+                why: 'JTAG needs TDI to shift data in and TDO to read data out. With those two lines unconnected, every scan reads back a constant value.',
+              },
+              {
+                t: 'JTAG with a lower `adapter speed`',
+                why: 'Slowing the clock helps marginal wiring, but it cannot stand in for a missing wire. A JTAG scan still has no path in or out.',
+              },
+            ],
+          },
+        ],
+      },
       `### SWO: an optional third pin for trace output
 
 Cortex-M3 and larger cores can have a third, optional pin: **SWO** (Serial Wire Output), a one-way trace output. Firmware writes to a block called the Instrumentation Trace Macrocell, and the bytes come out on SWO with almost no timing cost. That gives you a \`printf\` channel that needs no UART.
@@ -283,6 +330,17 @@ The MAX78000 also contains a RISC-V core, which is debugged over a separate JTAG
 **ESP32-S3, ESP32-C3, ESP32-C6.** These have a built-in **USB Serial/JTAG controller** that provides a serial console and JTAG together over the chip's USB D+/D− pins (ESP32-C3 GPIO19/18, ESP32-S3 GPIO20/19, ESP32-C6 GPIO13/12). You don't need a probe: a USB cable to those pins is the debug connection.
 
 **Connectors.** The common ones are the 10-pin 1.27 mm Cortex Debug connector and the older 20-pin 2.54 mm header. Besides the signals, they carry ground, reset and a **VTref** pin. VTref is an *input to the probe*: it's how the target tells the probe what its logic level is. It does not power the target.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: before you connect a probe',
+        md: `Most damage at a debug connector happens in the first second, so make these checks before anything is plugged together.
+
+- Measure the target's I/O rail with a multimeter and compare it with the range your probe supports. A probe that drives 3.3 V into 1.8 V pins pushes them past their rating.
+- Wire **VTref** as a sense input, and leave any probe supply pin unconnected while the target has its own supply.
+- Make the connection with both sides unpowered, ground first. Check pin 1 against the board's silkscreen or schematic, because a header fitted the wrong way round connects signals to the wrong pins.
+- On the original ESP32, two of the JTAG pins are strapping pins. Check the schematic for what the board expects on them at reset before you attach a probe that might pull them.`,
+      },
       `## Worked example: decoding an ID by hand
 
 When OpenOCD connects, it prints the ID it finds. Lines of these two forms are typical:
@@ -383,6 +441,68 @@ These settings are chip-specific, and some of them are irreversible. Here's wher
 - **MAX78000.** Check the user guide and datasheet for what debug locking the part provides. This course has not verified it, because Analog Devices' documents could not be read when the facts were checked.
 
 Whichever chip you use, always read the vendor's description of what a locked state still allows, and test it on a unit you can afford to lose.`,
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: locking a debug port',
+        md: `Debug-lock settings are the one place in this lesson where a single step can leave you with a board you can no longer program. Some of them are irreversible, and which ones depends on the chip.
+
+1. Do it first on a development unit you can afford to lose, never on the only board you have.
+2. Read the vendor's description of what the locked state still allows, and of how (or whether) you get back from it. On the MSPM0L2228, Level 1 lets you keep mass erase and factory reset available behind a password, while Level 2 disables the SW-DP entirely.
+3. Before you apply the setting, make sure you hold what the recovery path needs: the per-device password if there is one, and a known-good image.
+4. Change one setting at a time, then try to attach and read, as in the table's last column. Only after that repeat it on the next unit.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'An MSPM0L2228 has its NONMAIN boot configuration set to SWD security level 2. You connect an XDS110 and start OpenOCD. What should you expect?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'No connection: the SW-DP is fully disabled',
+                ok: true,
+                why: 'Level 2 turns the SWD debug port off entirely, so there is nothing for the probe to talk to. Your wiring checks will pass and the connection will still fail.',
+              },
+              {
+                t: 'A connection that asks for the 128-bit password',
+                why: 'Password-protected access belongs to the custom level, where each function can be enabled, protected or disabled. This level goes further than that.',
+              },
+              {
+                t: 'A normal connection, as in the factory default',
+                why: 'Unrestricted debug is level 0, the state the part leaves the factory in. Someone has changed this one.',
+              },
+              {
+                t: 'Access only after connecting under reset',
+                why: 'Connect under reset gets in ahead of firmware that remaps pins after it starts. This setting is in the boot configuration and is applied by the chip itself, and holding reset does not turn the debug port back on.',
+              },
+            ],
+          },
+          {
+            q: 'You have just enabled a debug-disable setting on a development unit. Which test tells you that the protection works?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'Attach and attempt a read with two tools',
+                ok: true,
+                why: 'Trying to connect and read with OpenOCD and with the vendor tool tests what the chip actually enforces. If either one still reads memory, the protection is not doing its job.',
+              },
+              {
+                t: 'Read the setting back from your build configuration',
+                why: 'That shows what you asked for, not what the chip enforces. A setting that failed to program looks the same in your configuration file.',
+              },
+              {
+                t: 'Check that the debug header is no longer fitted',
+                why: 'An unfitted header stops casual connection only. Anyone with probes on the pads is unaffected, so it tests nothing about the chip.',
+              },
+              {
+                t: 'Confirm the firmware still boots and runs normally',
+                why: 'Normal operation is worth checking, but a device with debug fully open also boots normally. It tells you nothing about what the port allows.',
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'refs',
         items: [
@@ -582,6 +702,34 @@ Here are the ones you're most likely to meet:
 | **TI XDS110** | Texas Instruments' probe; supports IEEE 1149.1 JTAG, 1149.7 cJTAG and SWD, with an auxiliary UART and EnergyTrace | Code Composer Studio, UniFlash, OpenOCD |
 | **FTDI FT2232H-based** | A general USB-to-serial chip used in MPSSE mode to generate JTAG. Espressif's **ESP-Prog** is one | OpenOCD |
 | **Built-in USB Serial/JTAG** | Not a separate box: logic inside ESP32-S3/C3/C6 that appears on USB as a serial port and a JTAG adapter | Espressif's OpenOCD |`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Two probes run at the same SWD clock on the same target. Reading 64 kB of RAM takes far longer through probe X than through probe Y. Which difference between them best explains it?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'X only carries out "shift these bits" commands',
+                ok: true,
+                why: 'With a simple probe, the host software sends every transfer over USB and waits for each reply. A probe that runs a whole memory read by itself saves most of those USB round trips.',
+              },
+              {
+                t: "X does not support the target's I/O voltage",
+                why: 'A voltage mismatch makes a connection fail or damages pins. It does not turn a working connection into a slow one.',
+              },
+              {
+                t: 'X stores a smaller table of supported chips',
+                why: 'Probes do not hold knowledge of chips; that lives in the host software. No such table affects transfer speed.',
+              },
+              {
+                t: 'X reads through a different access port',
+                why: 'The access ports belong to the target chip, and both probes reach the same MEM-AP on it. The difference has to be in the probes themselves.',
+              },
+            ],
+          },
+        ],
+      },
       `## Which probe each course platform uses
 
 Now let's match that table to the boards in this course.

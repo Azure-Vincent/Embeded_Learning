@@ -2273,6 +2273,63 @@ Question 3 listed several kinds of check. They aren't equally strong, and the ta
 | Hash compared with a value in protected storage | Yes | Yes, for that one image | No |
 | MAC (HMAC, CMAC) | Yes | Yes | **Yes**, a symmetric key, which must be unreadable |
 | Digital signature | Yes | Yes | No: only a public key, which need not be secret but must be unmodifiable |`,
+      {
+        t: 'figure',
+        caption:
+          'The same three stages with two kinds of check (illustrative). In the top chain the reference values sit in writable flash; in the bottom chain, which follows the ESP32 Secure Boot V2 pattern described below, every check traces back to the eFuse anchor.',
+        svg: `<svg viewBox="0 0 700 262" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Two boot chains compared: one checked with a CRC stored beside the image, one with signatures anchored in eFuse">
+<defs>
+<marker id="dbgc-f4-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--bad)"/></marker>
+<marker id="dbgc-f4-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker>
+</defs>
+<text x="20" y="24" font-weight="600" fill="currentColor">Checked against values stored beside the image</text>
+<rect x="20" y="38" width="130" height="56" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="85" y="71" text-anchor="middle" fill="currentColor">Mask ROM</text>
+<rect x="240" y="38" width="180" height="56" rx="4" fill="var(--bad-soft)" stroke="var(--bad)"/>
+<text x="330" y="71" text-anchor="middle" fill="currentColor">Bootloader in flash</text>
+<rect x="520" y="38" width="170" height="56" rx="4" fill="var(--bad-soft)" stroke="var(--bad)"/>
+<text x="605" y="71" text-anchor="middle" fill="currentColor">Application in flash</text>
+<line x1="150" y1="66" x2="234" y2="66" stroke="var(--bad)" stroke-width="2" marker-end="url(#dbgc-f4-bad)"/>
+<line x1="420" y1="66" x2="514" y2="66" stroke="var(--bad)" stroke-width="2" marker-end="url(#dbgc-f4-bad)"/>
+<text x="195" y="116" text-anchor="middle" fill="currentColor">no check</text>
+<text x="470" y="116" text-anchor="middle" fill="currentColor">CRC in app header</text>
+<text x="20" y="156" font-weight="600" fill="currentColor">Each check traced to an anchor in eFuse</text>
+<rect x="20" y="170" width="130" height="56" rx="4" fill="var(--surface)" stroke="currentColor"/>
+<text x="85" y="203" text-anchor="middle" fill="currentColor">Mask ROM</text>
+<rect x="240" y="170" width="180" height="56" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/>
+<text x="330" y="203" text-anchor="middle" fill="currentColor">Bootloader in flash</text>
+<rect x="520" y="170" width="170" height="56" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/>
+<text x="605" y="203" text-anchor="middle" fill="currentColor">Application in flash</text>
+<line x1="150" y1="198" x2="234" y2="198" stroke="var(--ok)" stroke-width="2" marker-end="url(#dbgc-f4-ok)"/>
+<line x1="420" y1="198" x2="514" y2="198" stroke="var(--ok)" stroke-width="2" marker-end="url(#dbgc-f4-ok)"/>
+<text x="195" y="248" text-anchor="middle" fill="currentColor">signature, eFuse digest</text>
+<text x="470" y="248" text-anchor="middle" fill="currentColor">signature, same anchor</text>
+</svg>`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A bootloader hashes the image in external flash and verifies its signature. Then it reads the image from flash a second time to copy it into RAM and run it. Which chain-wide question does this design fail?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'Is the checked data the executed data?',
+                ok: true,
+                why: `Between the check and the second read, the flash contents can change. The bytes that run need not be the bytes that were verified.`,
+              },
+              {
+                t: 'Can an old, validly signed image be installed again?',
+                why: `Rollback depends on a version record, and nothing in the description mentions one either way. The flaw described is the second read.`,
+              },
+              {
+                t: 'Can an attacker rewrite the trust anchor itself?',
+                why: `The description doesn't say where the public key lives. The flaw shown is in what happens after a successful check.`,
+              },
+            ],
+          },
+        ],
+      },
       `## On real hardware: the course platforms
 
 Let's put those questions to the chips you're working with.
@@ -2320,6 +2377,42 @@ In each case your firmware is a **second stage** behind code you do not control.
 
 The rules describe the bootloader's outside behaviour. In 2026, for example, the attack-phase bootloader loads encrypted \`.prot\` images and "functions as a CSC". What it verifies internally is not published.`,
       {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Enabling secure boot on a board you can lose',
+        md: `On an ESP32, Secure Boot V2 depends on a public-key digest held in eFuse, and an eFuse can't be un-burned. From then on the ROM accepts only a bootloader signed with the matching private key. As the previous lesson noted, enabling secure boot also sets the JTAG-disable eFuses.
+
+- Back up the private signing key before you enable anything. Without it you can never sign another bootloader that this chip will run.
+- Enable it first on a development board. Confirm that a signed update boots and that an unsigned one is refused.
+- Plan how you will update the device without JTAG before you enable it.
+- Read the ESP-IDF Secure Boot V2 guide for your exact chip and revision. The scheme and the revisions that support it differ, as listed above.
+- On an MSPM0, treat NONMAIN writes with the same care. The previous lesson's warning about closing every path applies.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A product enables Secure Boot V2 on an ESP32 but not flash encryption. Someone reads its external flash chip with a clip. What do they get?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'Plaintext firmware and data',
+                ok: true,
+                why: `Secure boot decides what is allowed to run; it hides nothing. Confidentiality comes from flash encryption, which is off here, so the stored bytes are readable.`,
+              },
+              {
+                t: 'Ciphertext, since secure boot encrypts each stage',
+                why: `Secure boot checks signatures. Encrypting the stored bytes is the job of flash encryption, a separate feature.`,
+              },
+              {
+                t: 'Nothing: secure boot blocks reads of the flash chip',
+                why: `The clip talks to the flash chip directly. No setting inside the processor takes part in that path.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'widget',
         name: 'boot-sequence',
         props: { platform: 'esp32' },
@@ -2350,6 +2443,40 @@ Let's apply the five questions to a small updater, using only what an image and 
 Three things are still open. We don't know whether the signature covers the header fields (a signed body with an unsigned length field is a classic flaw). We don't know whether there's rollback protection (no version comparison message appears). And we don't know whether the verify function is correct.
 
 Strings describe intent. Only the code and tests establish behaviour.`,
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'Suppose this updater keeps a single application slot. Power is cut halfway through writing a new application. What happens at the next boot?',
+            kind: 'security',
+            choices: [
+              {
+                t: 'The check fails and the device stops',
+                ok: true,
+                why: `Half an image doesn't match its signature, and the strings show no fallback or recovery mode. The updater halts, and the device needs another way in.`,
+              },
+              {
+                t: 'The old application runs again as a fallback',
+                why: `With a single slot, the update was overwriting the old application. The strings show no second image to fall back to.`,
+              },
+              {
+                t: 'The partial image boots, since its header is still intact',
+                why: `The signature covers the image body, so a partly written image fails verification whatever the header says.`,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Updating devices in the field',
+        md: `An updater that halts on failure turns every interrupted update into a device someone has to recover by hand.
+
+- Test the failure paths on a development unit: cut power during a write, send a truncated image, send one with a bad signature. Each should leave a device you can still recover.
+- Prefer a design that keeps the old image until the new one has verified, such as two slots, and switch only after the check passes.
+- Roll an update out to a few devices first, and widen it only when they come back healthy.`,
+      },
       {
         t: 'predict',
         q: "A bootloader computes a CRC-32 over the application and compares it with a CRC stored in the application's header. An attacker with flash write access modifies the application. What happens at the next boot?",
@@ -2397,6 +2524,34 @@ A signature needs only a public key on the device. If someone extracts it, they 
 Prefer signatures for firmware authenticity whenever the chip can afford the verification. Use MACs where both ends are trusted and the key is per-device and hardware-protected.`,
       },
       {
+        t: 'worked',
+        title: 'Finding the weak hand-off in a three-stage chain',
+        problem: `A design on a board you own: the mask ROM verifies the bootloader's signature against a key digest in eFuse. The bootloader then checks the application with a CRC-32 stored in the application's header. The application holds the device's cloud credentials, and flash is writable over the update interface. Apply the five questions and find where the chain breaks.`,
+        steps: [
+          {
+            ask: 'Is the ROM to bootloader hand-off sound?',
+            md: `It checks a signature (question 3) against a digest in eFuse (question 4), which nobody can rewrite. This hand-off is sound.`,
+          },
+          {
+            ask: 'And the bootloader to application hand-off?',
+            md: `It checks a CRC whose reference value sits in the application header, in writable flash. Anyone who can write the application can recompute the CRC, so this hand-off detects corruption only.`,
+          },
+          {
+            ask: 'So what can an attacker with flash write access do?',
+            md: `Replace the application and its CRC with their own. The bootloader, although it was verified itself, accepts the new application, and the attacker's code runs on the device that holds the credentials.`,
+          },
+          {
+            ask: 'What is the smallest fix?',
+            md: `Make the bootloader verify a signature on the application, using a public key built into the bootloader image. The ROM already verifies the bootloader, so that key is anchored too: changing it means getting a modified bootloader past the ROM's check.`,
+          },
+          {
+            ask: 'How do you confirm the fix without risking a product?',
+            md: `On a development unit, flash an application with a correct CRC and no valid signature, and check that the bootloader refuses it. Then check that a correctly signed update still boots.`,
+          },
+        ],
+        takeaway: `The chain breaks at the CRC between bootloader and application, and a signature check with a key inside the verified bootloader closes it. A key embedded in a stage is a valid anchor only when something the attacker can't change has verified that stage. The exercise below shows the opposite case.`,
+      },
+      {
         t: 'widget',
         name: 'secure-boot-chain',
         props: { platform: 'generic' },
@@ -2422,6 +2577,34 @@ The signature check itself is sound. The weakness is its trust anchor, which isn
 There are two fixes. Have the ROM verify the bootloader against a key or digest in immutable storage (this is what ESP32 Secure Boot V2 does with eFuse). Or make the bootloader region permanently write-protected and lock the debug port.
 
 Then verify the fix by attempting the replacement on a production-configured unit.`,
+      },
+      {
+        t: 'worked',
+        title: 'The five questions for an ESP32 second-stage bootloader',
+        problem: `Using only what this lesson states about the ESP32 family, answer the five questions for the second-stage bootloader on an original ESP32 (revision v3.0 or later) with Secure Boot V2 enabled. Mark anything you would still have to confirm on your own board.`,
+        steps: [
+          {
+            ask: 'Where does it live, and who can change it?',
+            md: `In flash at offset 0x1000. Anyone with flash write access can change the bytes, but the ROM verifies the bootloader before running it, so a changed bootloader is refused.`,
+          },
+          {
+            ask: 'What does it load next, and from where?',
+            md: `It reads the partition table at 0x8000 and picks an application partition: factory or an OTA slot.`,
+          },
+          {
+            ask: 'What does it check, and against what?',
+            md: `The application's signature (RSA-PSS with an RSA-3072 key on this chip), verified the same way the ROM verified the bootloader. The trust anchor is the public-key digest in eFuse.`,
+          },
+          {
+            ask: 'What happens on failure?',
+            md: `This lesson doesn't say. Record it as unknown, then look it up in the ESP-IDF Secure Boot V2 guide or observe it on a development board with a deliberately unsigned image.`,
+          },
+          {
+            ask: 'What about the chain as a whole?',
+            md: `Whether rollback is prevented, and which download and debug paths remain open (the previous lesson's table), don't follow from secure boot alone. Mark both as still to be established.`,
+          },
+        ],
+        takeaway: `Four answers come from documented behaviour, and the failure path and the chain-wide questions are open. Marking such gaps explicitly, with where you'll find the answer, is what turns a list of features into a boot analysis.`,
       },
       `## Harder application: write the boot analysis for a design
 

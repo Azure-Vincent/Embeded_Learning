@@ -1100,6 +1100,30 @@ int _write(int fd, const char *buf, int len)
         },
       ],
     },
+    {
+      t: 'worked',
+      title: 'Can a status line stay in a 10 ms control loop?',
+      problem: `A control loop runs every 10 ms. You would like it to print a 40-character status line, ending in \`\\n\`, on every pass, through the blocking \`_write\` above. The UART runs at 115 200 baud with 8 data bits, no parity and one stop bit, so each character takes 10 bits on the wire. How much of each period does the print take, and what should you do about it?`,
+      steps: [
+        {
+          ask: 'How many characters does the UART actually send?',
+          md: `The line is 40 characters including the \`\\n\`. The \`_write\` above sends a \`\\r\` before each \`\\n\`, so the UART sends **41** characters.`,
+        },
+        {
+          ask: 'How long does one character take?',
+          md: `10 bits ÷ 115 200 bit/s = **86.8 µs** per character.`,
+        },
+        {
+          ask: 'How long does the whole line take, and what share of the period is that?',
+          md: `41 × 86.8 µs = **3.56 ms**. The period is 10 ms, so the loop spends 3.56 ÷ 10 = **36 %** of its time waiting for the UART. (The same arithmetic gives the 7 ms quoted above for 80 characters: 80 × 10 ÷ 115 200 = 6.9 ms.)`,
+        },
+        {
+          ask: 'What would you change?',
+          md: `More than a third of the period is too much, and the cost changes with the length of each line, so the loop's timing would wander with its own output. Either print less often (every 100th pass, once a second, costs 0.36 % on average but still delays that one pass by 3.56 ms), or put the bytes in a ring buffer that the UART interrupt drains, so the loop only pays for copying them.`,
+        },
+      ],
+      takeaway: `Blocking output costs characters × bits per character ÷ baud rate, paid by the caller. Work it out before you put a \`printf\` in timed code, and move output to an interrupt-driven buffer when the number is a noticeable share of the period.`,
+    },
     `If you use an SDK, it does this for you. ESP-IDF routes \`stdout\` to its console UART (or USB Serial/JTAG) before \`app_main\` runs. One thing to know there: ESP-IDF v6.1 links **picolibc** by default, not newlib (the \`LIBC_PICOLIBC\` choice in its Kconfig), so a \`_write\` you add to an IDF project is not what its \`printf\` calls.
 
 The MSDK's board support code initialises the console UART (UART0 at 115200 on the MAX78000FTHR, per the \`FTHR_RevA\` board files). When you start from an empty project with a bare toolchain, retargeting is your job.
@@ -1197,6 +1221,77 @@ There's one more thing to recognise in a linker script. When an image must coexi
 
 TI's own linker uses **linker command files** (\`.cmd\`), which express the same ideas in a different syntax. The MSPM0 SDK ships them per device and compiler.`,
     {
+      t: 'figure',
+      caption:
+        "The test link from this lesson: .data is stored in flash right after .text and copied to RAM at every reset, while .bss exists only in RAM. Box heights are not to scale.",
+      svg: `<svg viewBox="0 0 720 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<text x="240" y="34" text-anchor="middle" font-weight="bold">Flash: what is programmed</text>
+<text x="510" y="34" text-anchor="middle" font-weight="bold">RAM: what the code addresses</text>
+<rect x="150" y="50" width="180" height="80" fill="var(--surface)" stroke="currentColor"/>
+<text x="240" y="86" text-anchor="middle">.text and .rodata</text>
+<text x="240" y="108" text-anchor="middle" fill="var(--muted)">VMA = LMA</text>
+<rect x="150" y="130" width="180" height="44" fill="var(--copper-soft)" stroke="currentColor"/>
+<text x="240" y="157" text-anchor="middle">.data initial values</text>
+<rect x="150" y="174" width="180" height="56" fill="none" stroke="var(--line)" stroke-dasharray="4 4"/>
+<text x="240" y="207" text-anchor="middle" fill="var(--muted)">unused flash</text>
+<text x="142" y="64" text-anchor="end">0x10000000</text>
+<text x="142" y="144" text-anchor="end">0x10000098</text>
+<rect x="420" y="50" width="180" height="44" fill="var(--copper-soft)" stroke="currentColor"/>
+<text x="510" y="77" text-anchor="middle">.data (run copy)</text>
+<rect x="420" y="94" width="180" height="44" fill="var(--sunk)" stroke="currentColor"/>
+<text x="510" y="121" text-anchor="middle">.bss, zeroed at reset</text>
+<rect x="420" y="138" width="180" height="92" fill="none" stroke="var(--line)" stroke-dasharray="4 4"/>
+<text x="510" y="189" text-anchor="middle" fill="var(--muted)">unused RAM</text>
+<text x="608" y="64" text-anchor="start">0x20000000</text>
+<text x="608" y="108" text-anchor="start">0x20000008</text>
+<path d="M330 152C375 152 375 72 410 72" stroke="var(--copper)" stroke-width="2" fill="none"/>
+<path d="M408 66L420 72L408 78Z" fill="var(--copper)"/>
+<text x="375" y="176" text-anchor="middle" fill="var(--muted)">copy</text>
+<text x="375" y="194" text-anchor="middle" fill="var(--muted)">at reset</text>
+<text x="360" y="258" text-anchor="middle" fill="var(--muted)">.data: LMA 0x10000098 (stored), VMA 0x20000000 (used by the code), 8 bytes</text>
+<text x="360" y="280" text-anchor="middle" fill="var(--muted)">.bss: 4 bytes at 0x20000008, nothing stored in flash</text>
+</svg>`,
+    },
+    {
+      t: 'worked',
+      title: 'Placing an image after a bootloader',
+      problem: `Take the linker script sketch above, but suppose the bottom of flash belongs to a bootloader, as in the 2024 and 2025 eCTF designs: it occupies \`0x10000000\` to \`0x1000E000\`, and team firmware starts at \`0x1000E000\`. So the \`FLASH\` region's \`ORIGIN\` becomes \`0x1000E000\`. After linking, \`.text\` (with \`.rodata\`) is \`0x2A50\` bytes, \`.data\` is \`0x40\` bytes and \`.bss\` is \`0x1C8\` bytes; RAM still starts at \`0x20000000\`. Work out every address the startup code uses, the flash range the image occupies, and how to confirm it before flashing.`,
+      steps: [
+        {
+          ask: 'Where does .text start and end?',
+          md: `It is placed at the start of the region: \`0x1000E000\` up to 0x1000E000 + 0x2A50 = **\`0x10010A50\`** (exclusive). VMA and LMA are equal.`,
+        },
+        {
+          ask: 'What are _sidata, _sdata and _edata?',
+          md: `The initial values of \`.data\` follow \`.text\` in flash, so \`_sidata\` = **\`0x10010A50\`**. In RAM, \`_sdata\` = **\`0x20000000\`** and \`_edata\` = 0x20000000 + 0x40 = **\`0x20000040\`**. The startup loop copies 0x40 = 64 bytes.`,
+        },
+        {
+          ask: 'What are _sbss and _ebss?',
+          md: `\`.bss\` follows \`.data\` in RAM: \`_sbss\` = **\`0x20000040\`**, \`_ebss\` = 0x20000040 + 0x1C8 = **\`0x20000208\`**. The startup loop clears 0x1C8 = 456 bytes. All three sizes are multiples of 4, so the \`ALIGN(4)\` lines add nothing here.`,
+        },
+        {
+          ask: 'Which flash bytes does the image occupy, and does it stay clear of the bootloader?',
+          md: `It holds \`.text\` plus the \`.data\` initial values: 0x2A50 + 0x40 = 0x2A90 = **10 896 bytes**, from \`0x1000E000\` to \`0x10010A8F\` inclusive. The lowest address is the region's origin, which is the first byte after the bootloader's range, so nothing overlaps.`,
+        },
+        {
+          ask: 'How do you confirm this on the real ELF before you flash?',
+          md: `Run \`objdump -h\` and read the LMA column: the lowest LMA must be \`0x1000E000\`, and LMA + size of the last loaded section must not pass the end of the region. Then check \`nm\` for \`_sidata\`, \`_sdata\` and \`_ebss\`. If the lowest LMA were \`0x10000000\`, a tool that writes the image at its link address would write over the bootloader.`,
+        },
+      ],
+      takeaway: `With the origin moved, every flash address shifts by the same amount and the RAM addresses do not change. The check that carries over is to read the lowest and highest load addresses from the linked ELF and compare them with the flash layout before anything is written.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: linking and flashing next to a bootloader',
+      md: `A wrong \`MEMORY\` origin does not show up as a build error. The image links cleanly for the wrong addresses, and the damage happens when it is written: on a board that shares flash with a bootloader, it can overwrite the bootloader, and without a bootloader you may have no ordinary way to load the next image.
+
+- Take the origin and length from the vendor's or the bootloader's linker file for your part, never from memory or from another chip's project.
+- Before the first flash of a changed linker script, read the load addresses from \`objdump -h\` and compare them with the flash layout, as in the worked example above.
+- Know your recovery path before you need it: how to reach the chip through its debug port and restore a known-good bootloader and application. Try that once on a development board.
+- Change one thing at a time. A new linker script and new startup code in the same flash leave you two suspects when the board does not start.`,
+    },
+    {
       t: 'widget',
       name: 'memory-map',
       props: { platform: 'max78000' },
@@ -1222,6 +1317,34 @@ TI's own linker uses **linker command files** (\`.cmd\`), which express the same
       ],
       reveal:
         'Without `AT > FLASH`, the load address of `.data` equals its run address. The linker records "these bytes belong at 0x20000000". A flash programmer cannot put them there. And `_sidata` now equals `_sdata`, so the startup loop copies RAM onto itself.\n\nThe symptom is distinctive: `const` data and code are fine, zero-initialised variables are fine, but every variable with a non-zero initialiser is wrong.\n\nThere is a second sign, and it appears at build time. `objcopy -O binary` fills the gap between the flash and RAM addresses, so the `.bin` balloons (in the test link behind this lesson\'s sketch, from 160 bytes to 256 MB). If you see either sign during bring-up, read the linker script and the startup file before anything else.',
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'To save flash you add `-Wl,--gc-sections` to a project whose linker script says `.text : { *(.isr_vector) *(.text*) *(.rodata*) } > FLASH`. The link succeeds. What can happen at the next reset?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'The table can be dropped, so boot fails',
+              ok: true,
+              why: 'Without `KEEP`, the vector table looks unused to the garbage collector, because no code refers to it. Only the CPU reads it, at reset, and by then it is gone.',
+            },
+            {
+              t: 'Nothing changes: only unused functions are removed',
+              why: 'The garbage collector decides what is unused by following references in the code, and nothing in the code refers to the vector table.',
+            },
+            {
+              t: 'The link fails, since the table is required',
+              why: 'The linker has no idea that the hardware needs the table. An unreferenced section is discarded without an error.',
+            },
+            {
+              t: 'Only `.data` is collected, so code is safe',
+              why: 'Section garbage collection applies to every input section, code included. Removing unused code is how it saves flash.',
+            },
+          ],
+        },
+      ],
     },
 
     `## How SDK build systems wrap all this

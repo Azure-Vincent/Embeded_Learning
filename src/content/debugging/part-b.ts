@@ -755,6 +755,44 @@ Development boards arrive without a bootloader. The 2026 flow flashes MITRE's in
 
 **ESP32-S3 / C3 / C6.** These use the built-in USB Serial/JTAG controller. Connect USB to the chip's own USB pins. Many boards have a second connector for this, separate from the one that goes to a USB-UART bridge.`,
       {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Without breaking anything: the DAPLINK drive and the board buttons',
+        md: `The DAPLINK drive looks like a USB stick, and it's easy to forget that the files you drop on it act on the target.
+
+- Copying a binary to the drive reprograms the target, and copying \`erase.act\` mass-erases it. A mass erase removes everything in flash, including a bootloader such as the eCTF one, which you would then have to install again by the procedure in that year's rules.
+- Holding SW5 while you plug in puts the *adapter* into MAINTENANCE mode, which is for updating the adapter's own firmware. Load only the image the board's vendor publishes for that adapter, so you don't lose the on-board probe you depend on.
+- Before you do any of these, keep a copy of what is on the target now. The next lesson shows how to read the whole flash into a file with OpenOCD.`,
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'You have a MAX78000FTHR and want to update the firmware of its on-board MAX32625PICO adapter. Which action is the right one?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'Hold SW5 while plugging the board in',
+                ok: true,
+                why: "That puts the adapter, not the MAX78000, into MAINTENANCE mode, which exists to update the adapter's own firmware.",
+              },
+              {
+                t: 'Copy erase.act to the DAPLINK drive',
+                why: "That file tells the adapter to mass-erase the target. It wipes the MAX78000's flash and leaves the adapter as it was.",
+              },
+              {
+                t: 'Hold SW1 while resetting the board',
+                why: "In the eCTF flows that enters the bootloader's update mode on the target. It concerns the MAX78000's firmware, not the adapter's.",
+              },
+              {
+                t: 'Copy the adapter image to DAPLINK',
+                why: 'In normal mode, a binary copied to the drive is programmed into the target. The adapter takes new firmware of its own only in a separate mode.',
+              },
+            ],
+          },
+        ],
+      },
+      {
         t: 'ascii',
         text: `  Probe side                         Target side
   ----------                         -----------
@@ -776,6 +814,35 @@ Let's apply all of this to three targets and see what each one needs.
 **A bare Cortex-M0+ on your own PCB, 1.8 V I/O.** Here the voltage decides it. You need a probe whose I/O follows VTref down to 1.8 V, so check the probe's specification for its supported target voltage range. Several low-cost probes are fixed at 3.3 V and must not be used here. On the board, route a 10-pin header with GND, VTref, SWCLK, SWDIO and nRESET.
 
 **An ESP32-C3 module on a breadboard.** Wire a USB connector to GPIO18 (D−) and GPIO19 (D+), and you have console, flashing and JTAG with no probe at all. One caution: if the application reconfigures those two pins, the connection is lost until the next reset into download mode.`,
+      {
+        t: 'worked',
+        title: 'Bringing up an external probe on a 1.8 V board, one check at a time',
+        problem: `A custom board has a Cortex-M0+ with 1.8 V I/O and its own supply. Your CMSIS-DAP probe supports targets from 1.65 V to 5.5 V, and it also has a 3.3 V supply output pin. Plan the connection so that nothing is overdriven or back-powered, and so that you would notice a mistake before it does harm.`,
+        steps: [
+          {
+            ask: 'What do you measure first, and how?',
+            md: "With the board powered on its own and nothing connected to it, measure the voltage on the VTref pin of the board's debug header with a multimeter. Suppose it reads 1.8 V. That is the level the probe's outputs must match.",
+          },
+          {
+            ask: "Is this probe's range suitable?",
+            md: 'The probe supports 1.65 V to 5.5 V, and 1.8 V lies inside that range, 1.8 − 1.65 = 0.15 V above the bottom. So this probe can follow the target down. A probe fixed at 3.3 V would drive its outputs 3.3 − 1.8 = 1.5 V above the target\'s rail, into pins not rated for it, so that kind is ruled out here.',
+          },
+          {
+            ask: "What happens to the probe's 3.3 V supply pin?",
+            md: 'It stays unconnected. The board has its own supply, and joining a 3.3 V output to a board whose rail is regulated elsewhere connects two supplies together. VTref is the wire that tells the probe about the target.',
+          },
+          {
+            ask: 'In what order do you connect?',
+            md: 'Power both sides off. Connect GND first, then VTref, then SWCLK, SWDIO and nRESET, the minimum SWD wiring shown earlier. Check each one against the schematic before you power up.',
+          },
+          {
+            ask: 'How do you confirm it before you trust the link?',
+            md: 'Power the board and measure VTref again, this time at the probe end of the cable: it should still read 1.8 V. Then start the host software at a low adapter speed and check that it reads a sensible ID. All zeros or all ones means stop and recheck the wiring, not raise the speed.',
+          },
+        ],
+        takeaway:
+          "Measure the target, compare it with the probe's range, leave the supply pin open, and connect unpowered with ground first. The same checks apply to any probe and any board.",
+      },
       {
         t: 'predict',
         q: "A board has an on-board DAPLink probe. You connect an external J-Link to the same target's SWD header and leave the board's USB plugged in. Both probes are idle. What is the likely result when the J-Link tries to connect?",
@@ -842,6 +909,113 @@ Here's a situation you'll meet sooner or later: a development board is plugged i
 5. Only now: **is the target answering?** That's the wiring, power and reset checklist from the previous lesson.
 
 Write down which step failed. "It doesn't connect" is five different problems with five different fixes, and you can only pick the right fix once you know which of the five you have.`,
+      {
+        t: 'figure',
+        caption:
+          'The five checks for "no probe found", in order from the computer outwards. Each "no" has its own fix, and only the last one involves the target.',
+        svg: `<svg viewBox="0 0 680 320" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Decision flow: USB, permissions, other programs, probe firmware, target">
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="20" y="16" width="340" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="20" y="78" width="340" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="20" y="140" width="340" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="20" y="202" width="340" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="20" y="264" width="340" height="44" rx="6" fill="var(--surface)"/>
+    <rect x="420" y="16" width="240" height="44" rx="6" fill="var(--warn-soft)"/>
+    <rect x="420" y="78" width="240" height="44" rx="6" fill="var(--warn-soft)"/>
+    <rect x="420" y="140" width="240" height="44" rx="6" fill="var(--warn-soft)"/>
+    <rect x="420" y="202" width="240" height="44" rx="6" fill="var(--warn-soft)"/>
+    <rect x="420" y="264" width="240" height="44" rx="6" fill="var(--warn-soft)"/>
+    <path d="M360 38h52M360 100h52M360 162h52M360 224h52M360 286h52" fill="none"/>
+    <path d="M190 60v12M190 122v12M190 184v12M190 246v12" fill="none"/>
+  </g>
+  <g fill="currentColor">
+    <polygon points="412,33 420,38 412,43"/><polygon points="412,95 420,100 412,105"/>
+    <polygon points="412,157 420,162 412,167"/><polygon points="412,219 420,224 412,229"/>
+    <polygon points="412,281 420,286 412,291"/>
+    <polygon points="185,72 195,72 190,78"/><polygon points="185,134 195,134 190,140"/>
+    <polygon points="185,196 195,196 190,202"/><polygon points="185,258 195,258 190,264"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="190" y="43">1. Does lsusb list the probe?</text>
+    <text x="190" y="105">2. May your user open it?</text>
+    <text x="190" y="167">3. Is nothing else holding it?</text>
+    <text x="190" y="229">4. Does its firmware suit the tool?</text>
+    <text x="190" y="291">5. Does the target answer?</text>
+  </g>
+  <g fill="currentColor" text-anchor="middle" font-size="13">
+    <text x="540" y="43">try another cable and port</text>
+    <text x="540" y="105">install the udev rule</text>
+    <text x="540" y="167">close the IDE or other OpenOCD</text>
+    <text x="540" y="229">match the interface file</text>
+    <text x="540" y="291">check power, wiring and reset</text>
+    <text x="386" y="32">no</text><text x="386" y="94">no</text><text x="386" y="156">no</text>
+    <text x="386" y="218">no</text><text x="386" y="280">no</text>
+  </g>
+  <g fill="currentColor" font-size="13">
+    <text x="200" y="74">yes</text><text x="200" y="136">yes</text>
+    <text x="200" y="198">yes</text><text x="200" y="260">yes</text>
+  </g>
+</svg>`,
+      },
+      {
+        t: 'worked',
+        title: 'Sorting out "no probe found", one layer at a time',
+        problem: `On a Linux machine, a development board with an on-board CMSIS-DAP probe is plugged in, and OpenOCD reports that it cannot find a matching CMSIS-DAP device. Here is what you find as you work through the checks:
+
+- \`lsusb\` lists nothing with the first cable, and lists the probe with a second cable.
+- OpenOCD then prints \`LIBUSB_ERROR_ACCESS\`.
+- After you install OpenOCD's udev rules and replug, OpenOCD opens the probe and reports an ID of all ones.
+
+Work out which layer failed at each stage, and what to do about it.`,
+        steps: [
+          {
+            ask: 'The first cable shows nothing in lsusb. Which step is that, and what is the likely cause?',
+            md: 'Step 1, USB. Nothing above it can work until the computer sees the device. A second cable fixes it, so the first was most likely a charge-only cable. Label it or throw it away so it does not cost you the same time again.',
+          },
+          {
+            ask: 'LIBUSB_ERROR_ACCESS: which step now?',
+            md: "Step 2, permissions. The device is visible, but your user isn't allowed to open it. Installing OpenOCD's udev rules and replugging is the fix, and nothing on the target changes.",
+          },
+          {
+            ask: 'OpenOCD now opens the probe. Which steps does that clear?',
+            md: 'Steps 3 and 4. If another program were holding the probe, or its firmware did not match the interface file, OpenOCD could not have opened it and talked to it. The problem has moved past the probe.',
+          },
+          {
+            ask: 'An ID of all ones: where now, and what do you check, in what order?',
+            md: 'Step 5, the target. All ones means the probe is reading a line that is never driven low. Check target power and VTref, then ground, then each signal, and only after that lower the adapter speed. This is the first point at which touching the target\'s wiring is the right move.',
+          },
+        ],
+        takeaway:
+          "Each fix made sense only at its own layer. Writing down which step failed keeps you from reworking the target's wiring for a problem that was a USB cable.",
+      },
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A colleague says the target must be faulty, because the debug tool reports "no probe found". What is the strongest reason to doubt that?',
+            kind: 'concept',
+            choices: [
+              {
+                t: 'No probe means no target access yet',
+                ok: true,
+                why: "Finding the probe happens on the computer's side of the USB cable. The host software has not sent anything to the target yet, so the target's condition cannot be the cause.",
+              },
+              {
+                t: 'Faulty targets always report an ID of all zeros',
+                why: 'A faulty or unpowered target can read as zeros or as ones, and only once the probe has been opened. Neither pattern is a rule for every faulty target.',
+              },
+              {
+                t: 'The probe would show a target error on its LED',
+                why: 'Probes differ in what their LEDs show, and nothing in this lesson relies on them. The message itself tells you which layer it comes from.',
+              },
+              {
+                t: 'Targets cannot fail while a probe is attached',
+                why: 'Targets can fail whether or not a probe is attached. What matters here is which layer the message comes from.',
+              },
+            ],
+          },
+        ],
+      },
       {
         t: 'refs',
         items: [

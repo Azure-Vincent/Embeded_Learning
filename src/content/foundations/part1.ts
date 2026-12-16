@@ -671,7 +671,7 @@ your eyes: band colours are easy to misread under warm light (red, orange and br
             {
               t: 'The third band is red, not brown: it is 4.7 kΩ.',
               ok: true,
-              why: `Yellow, violet, red is 47 × 100 = 4700 Ω, and 4.68 kΩ is well inside a normal tolerance of that. Brown and red are among the colours that are easy to confuse under warm light, so the meter settles it.`,
+              why: `Yellow, violet, red is 47 × 100 = 4700 Ω, and 4.68 kΩ is well inside a normal tolerance of that. Brown and red are often confused under warm light, so the meter settles it.`,
             },
           ],
         },

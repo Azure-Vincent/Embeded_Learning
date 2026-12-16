@@ -67,6 +67,34 @@ atomic. A read-modify-write is not, because it's three instructions with gaps be
 What you saw in the trace is a **race condition**: the result depends on timing. That's also why bugs like this
 survive testing. The window is only a few instructions wide, and the interrupt has to land inside it.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a 32-bit Cortex-M, an ISR uses the same variable as each of these statements in main. Which statement needs no protection?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`ready = 1;` on a `uint32_t` that only main writes',
+              ok: true,
+              why: 'That is a single aligned word store, which is atomic, and with main as the only writer no update can be lost. The ISR sees either the old value or 1.',
+            },
+            {
+              t: '`count += 2;` on a `uint32_t` the ISR also changes',
+              why: "This is a load, an add and a store. The ISR can run between the load and the store, and main's store then overwrites the ISR's change.",
+            },
+            {
+              t: '`level--;` on a `uint16_t` that the ISR increments',
+              why: 'A 16-bit value is loaded in one instruction, but the decrement is still a read-modify-write, and the increment can land between the read and the write.',
+            },
+            {
+              t: '`total += s;` on a `uint64_t` the ISR also updates',
+              why: 'On a 32-bit CPU this takes several loads and stores, and the ISR writes the same variable, so both a lost update and a torn value are possible.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'widget',
       name: 'race-condition',
       props: { scenario: 'counter' },
@@ -158,6 +186,38 @@ uint32_t take_pending(void)
           'This is the Cortex-M form, using the CMSIS-Core functions __get_PRIMASK, __disable_irq and __set_PRIMASK. It was not compiled here (it needs a CMSIS device header) and not run on hardware. Other architectures and RTOSes give you equivalents, such as portENTER_CRITICAL in FreeRTOS-based SDKs.',
       },
     ),
+    {
+      t: 'figure',
+      caption:
+        'Illustrative timing, not to scale: a request that arrives while interrupts are masked stays pending and is served as soon as the previous state is restored. The time it waits is the latency that the critical section adds.',
+      svg: `<svg viewBox="0 0 680 232" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+<defs><marker id="ec5-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g fill="currentColor">
+<text x="20" y="62">main</text>
+<text x="20" y="125">request</text>
+<text x="20" y="180">ISR</text>
+</g>
+<g fill="var(--muted)" text-anchor="middle" font-size="13">
+<text x="300" y="30">save, mask</text>
+<text x="450" y="30">restore</text>
+</g>
+<rect x="130" y="42" width="170" height="30" fill="none" stroke="currentColor"/>
+<rect x="300" y="42" width="150" height="30" fill="var(--warn)" fill-opacity="0.25" stroke="var(--warn)"/>
+<rect x="450" y="42" width="70" height="30" fill="none" stroke="var(--muted)" stroke-dasharray="4 4"/>
+<rect x="520" y="42" width="140" height="30" fill="none" stroke="currentColor"/>
+<text x="375" y="62" text-anchor="middle" fill="currentColor">masked</text>
+<polyline points="130,132 340,132 340,110 455,110 455,132 660,132" fill="none" stroke="var(--sig2)" stroke-width="2"/>
+<text x="397" y="102" text-anchor="middle" fill="currentColor" font-size="13">pending</text>
+<rect x="455" y="160" width="65" height="30" fill="var(--surface)" stroke="var(--copper)" stroke-width="2"/>
+<text x="487" y="180" text-anchor="middle" fill="currentColor">ISR</text>
+<g stroke="var(--muted)" stroke-dasharray="3 3">
+<line x1="340" y1="110" x2="340" y2="208"/>
+<line x1="455" y1="110" x2="455" y2="208"/>
+</g>
+<line x1="344" y1="204" x2="451" y2="204" stroke="currentColor" stroke-width="1.5" marker-start="url(#ec5-arrow)" marker-end="url(#ec5-arrow)"/>
+<text x="397" y="226" text-anchor="middle" fill="currentColor" font-size="13">added latency</text>
+</svg>`,
+    },
     `A critical section isn't free. Its price is **interrupt latency**: an event that occurs while interrupts are masked
 has to wait until you unmask them. So keep critical sections to a few statements, and never call anything slow
 inside one.
@@ -192,6 +252,34 @@ data:   |     |     | 'a' | 'b' | 'c' |     |     |     |
                   then advances)     then advances)
 
 count = (head - tail) mod 8        next(i) = (i + 1) mod 8`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In the 8-slot ring buffer drawn above, `tail` is 2 and `head` is 5. How many more bytes can the producer add before it finds the buffer full?',
+          kind: 'concept',
+          choices: [
+            {
+              t: '4',
+              ok: true,
+              why: 'The buffer holds `(5 − 2) mod 8 = 3` bytes. One slot always stays unused, so the capacity is 7, and 7 − 3 = 4 more bytes fit.',
+            },
+            {
+              t: '5',
+              why: 'That counts every empty slot. Filling the last one would make `head` equal `tail`, which is how the buffer says empty.',
+            },
+            {
+              t: '3',
+              why: 'Three is the number of bytes already stored. The question asks how many more fit.',
+            },
+            {
+              t: '7',
+              why: 'Seven is the capacity of an empty buffer. Three of those slots are already in use.',
+            },
+          ],
+        },
+      ],
     },
     `With exactly **one producer and one consumer** (written **SPSC**, for single-producer, single-consumer), this
 needs no critical section on a CPU where storing an index is atomic. Three things make that true:
@@ -242,6 +330,19 @@ The symptom is a device that appears frozen, while a debugger shows it's always 
 There's an opposite mistake too: clearing *all* flags with \`|=\`. That discards events that arrived in the meantime.`,
     },
     {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Trying interrupt changes on a real board',
+      md: `On hardware, interrupt bugs look like a board frozen inside a handler, or one that answers everything late because a
+critical section is too long. If the board is driving something, its outputs stay in whatever state they were in when
+the firmware stopped responding.
+
+- Make interrupt changes on a development board with a debugger attached, so you can halt it and see which handler it is stuck in.
+- Keep outputs that can move or heat something disconnected, or replaced by an LED, until the new code has run cleanly.
+- Change one thing at a time (a new handler, a new critical section, a new priority) and test each before adding the next.
+- Keep a known-good image that you can flash back if the board stops responding.`,
+    },
+    {
       t: 'predict',
       q: 'A 32-bit Cortex-M program shares `volatile uint32_t ms_ticks` between a timer ISR, which does `ms_ticks++`, and main, which only reads it with `uint32_t now = ms_ticks;`. Is a critical section needed around the read?',
       choices: [
@@ -265,6 +366,44 @@ There's an opposite mistake too: clearing *all* flags with \`|=\`. That discards
       ],
       reveal:
         'The answer rests on three conditions, and if you change any one of them it flips. A `uint64_t` counter, an 8-bit MCU, or main also writing the variable would each need protection.',
+    },
+    {
+      t: 'worked',
+      title: 'Reading a 16-bit tick count on an 8-bit CPU',
+      problem:
+        "Take the 8-bit model from earlier in this lesson: the counter is split into `volatile` bytes `tick_hi` and `tick_lo`, it holds `0x00FF`, and the timer ISR increments it. This routine is not allowed to mask interrupts, so it uses the read-twice pattern: read the high byte, the low byte, then the high byte again, and retry if the two high bytes differ. The interrupt fires once, right after the first read of `tick_lo`. Trace the routine.",
+      code: C`
+uint16_t read_ticks(void)
+{
+    uint8_t hi1, lo, hi2;
+    do {
+        hi1 = tick_hi;
+        lo  = tick_lo;
+        hi2 = tick_hi;
+    } while (hi1 != hi2);
+    return (uint16_t)((hi2 << 8) | lo);
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'What do `hi1` and `lo` hold after the first two reads?',
+          md: '`hi1 = 0x00` and `lo = 0xFF`, the two halves of `0x00FF`.',
+        },
+        {
+          ask: 'The ISR runs now. What does the counter become, and what does `hi2` read?',
+          md: 'The low byte wraps from `0xFF` to `0x00` and carries into the high byte, so the counter is `0x0100` and `hi2 = 0x01`.',
+        },
+        {
+          ask: 'What does the loop do next, and what does the second pass read?',
+          md: '`hi1` (`0x00`) differs from `hi2` (`0x01`), so the loop runs again. With no interrupt this time it reads `hi1 = 0x01`, `lo = 0x00`, `hi2 = 0x01`.',
+        },
+        {
+          ask: 'What does it return, and why can you trust that value?',
+          md: "The high bytes now agree, so it returns `(0x01 << 8) | 0x00` = `0x0100`, the real count. If the high byte is the same before and after the low byte is read, no carry happened in between, so `lo` belongs with that high byte. The torn value `0x01FF` from the earlier model can't come out.",
+        },
+      ],
+      takeaway:
+        'Read-twice works when the other side is the only writer and the reader can afford to retry. If the reader also writes the value, or a retry is not acceptable, use a critical section.',
     },
     clab({
       title: 'Debug: pulses that go missing',
@@ -749,6 +888,32 @@ int main(void)
       explain: `The ISR does the one urgent thing, emptying the receiver before the next byte arrives, and defers everything else. The slow part (waiting for \`TX_READY\`) happens in \`main\`, where being interrupted is harmless. The ISR is the only writer of \`head\` and \`main\` the only writer of \`tail\`, so no critical section is needed. Counting dropped bytes instead of silently discarding them gives you a number to check when sizing the buffer. The burst test shows why polling from the main loop is not an alternative: while \`main\` is busy, nobody empties the receiver. Here the interrupt moved 15 bytes to the ring and counted 5 it had no room for; a polling design would have left the bytes in the UART's own small FIFO and lost the overflow without any count.`,
     }),
     {
+      t: 'worked',
+      title: 'Sizing a receive ring buffer',
+      problem:
+        'A UART receives at 115 200 baud with 8 data bits, no parity and 1 stop bit, so each byte takes 10 bit times on the wire. The receive ISR puts each byte into a ring buffer like the one in this lesson: its size `RB_SIZE` is a power of two and its capacity is `RB_SIZE - 1`. Suppose the longest time the main loop can go without draining the ring is 5 ms. Choose `RB_SIZE` so that no byte is dropped when data arrives back to back.',
+      steps: [
+        {
+          ask: 'How many bytes per second can arrive?',
+          md: '115 200 bits per second ÷ 10 bits per byte = 11 520 bytes per second, which is one byte about every 86.8 µs.',
+        },
+        {
+          ask: 'How many bytes can arrive while main is away?',
+          md: '11 520 bytes/s × 0.005 s = 57.6, so up to 58 bytes can arrive before main drains the ring.',
+        },
+        {
+          ask: 'Which `RB_SIZE` holds that many?',
+          md: 'A size of 32 gives a capacity of 31, which is too small. A size of 64 gives 63, which holds 58 with 5 to spare.',
+        },
+        {
+          ask: 'How do you check the choice on a running system?',
+          md: 'Keep the `dropped` counter from the lab, run a long test at the full data rate, and read it afterwards. Any value above 0 means the 5 ms figure was wrong or the ring is too small. A margin of 5 bytes is thin, so if RAM allows, a size of 128 removes the doubt.',
+        },
+      ],
+      takeaway:
+        'Ring size = arrival rate × the longest gap before the consumer runs, rounded up to the next size the design allows. Then confirm it with a drop counter instead of assuming it.',
+    },
+    {
       t: 'exercise',
       prompt:
         'An ISR updates a `struct { int16_t x, y, z; }` accelerometer sample in a global variable. The main loop copies the struct with `sample_t s = latest;` and computes the vector magnitude. Occasionally the magnitude is implausible. Explain why, and give two different fixes.',
@@ -774,6 +939,34 @@ ones in this lesson: mask the interrupt around main's access, or give the ISR it
 flag "lock" also has a race in the test-then-set itself.)
 
 The RTOS section extends this to tasks, where waiting *is* possible and brings its own problems.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Main and a UART ISR both need to add lines to one shared log. Which design can neither deadlock nor lose a line?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'The ISR writes to its own queue, which main drains',
+              ok: true,
+              why: 'The ISR never waits for anything, and each index of the queue has a single writer. Main moves the queued lines into the log at its own pace.',
+            },
+            {
+              t: 'Both take a `busy` flag and spin until it clears',
+              why: 'If the ISR interrupts main while main holds the flag, the ISR spins for ever, because main cannot run again to clear it.',
+            },
+            {
+              t: 'The ISR masks interrupts before writing the log',
+              why: "Masking inside the ISR doesn't protect anything from main, which cannot run during the ISR anyway. Main's own writes stay exposed to the ISR.",
+            },
+            {
+              t: 'Both write freely, since each line is a single call',
+              why: "A call is many instructions. If the ISR runs in the middle of main's write, their updates to the log's index can interleave and one line is lost.",
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'refs',
       items: [

@@ -411,7 +411,7 @@ value goes at the lowest address. There are two choices:
           },
         ],
         takeaway:
-          'When a number makes no sense, print its bytes in memory order. Text, RAM addresses and fill patterns are easy to recognise as bytes, and the map file tells you which neighbour could have written them.',
+          'When a number makes no sense, print its bytes in memory order. Text, RAM addresses and fill patterns stand out once you see them as bytes, and the map file tells you which neighbour could have written them.',
       },
 
       `When does byte order matter? While you treat a value as a whole, it's invisible, because
@@ -906,7 +906,7 @@ Two details matter when you decode a frame by hand:
   </g>
   <text x="20" y="75">priority</text>
   <rect x="120" y="50" width="100" height="40" fill="var(--surface)" stroke="var(--sig1)" stroke-width="2"/>
-  <rect x="220" y="50" width="300" height="40" fill="var(--mask)" stroke="currentColor"/>
+  <rect x="220" y="50" width="300" height="40" fill="var(--surface)" stroke="currentColor" stroke-dasharray="4 3"/>
   <path d="M170 50 V90 M270 50 V90 M320 50 V90 M370 50 V90 M420 50 V90 M470 50 V90" stroke="currentColor" fill="none"/>
   <g text-anchor="middle">
     <text x="145" y="75">L</text><text x="195" y="75">L</text>
@@ -1246,6 +1246,17 @@ useful. Four questions will shape your design. Each comes with the direction the
   core up.`,
 
       {
+        t: 'callout',
+        kind: 'safe',
+        title: 'A fault handler that resets must not reset forever',
+        md: `Logging the fault and resetting is a sound default. But a fault that happens at every boot then becomes a reset loop, and the device never reaches a state where it can be updated.
+
+- Count consecutive fault resets in the no-init record, and after a small number stop restarting the application: stay in the bootloader or a minimal mode that can still accept an update.
+- Put anything the device drives (a motor, a heater, a relay) into its safe state before the handler resets or halts.
+- Test the handler on a development board with a fault you trigger on purpose, and watch what the device does on the second and third boot.`,
+      },
+
+      {
         t: 'refs',
         items: [
           {
@@ -1549,6 +1560,90 @@ Two consequences follow from this design:
   first: 4 for \`ecall\`, but 2 for a compressed instruction.`,
 
       {
+        t: 'figure',
+        caption:
+          'What the hardware does on entry, and what is left to software, on the two architectures. The Cortex-M side assumes no floating-point context.',
+        svg: `<svg viewBox="0 0 640 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <text x="165" y="24" text-anchor="middle" font-weight="bold">Cortex-M exception entry</text>
+  <text x="475" y="24" text-anchor="middle" font-weight="bold">RISC-V machine-mode trap</text>
+  <g fill="var(--surface)" stroke="var(--sig1)" stroke-width="1.5">
+    <rect x="20" y="40" width="290" height="130"/><rect x="330" y="40" width="290" height="130"/>
+  </g>
+  <g fill="var(--surface)" stroke="var(--sig2)" stroke-width="1.5">
+    <rect x="20" y="185" width="290" height="100"/><rect x="330" y="185" width="290" height="100"/>
+  </g>
+  <g fill="var(--muted)">
+    <text x="32" y="60">hardware</text><text x="342" y="60">hardware</text>
+    <text x="32" y="205">software</text><text x="342" y="205">software</text>
+  </g>
+  <text x="32" y="86">pushes r0-r3, r12, LR, PC, xPSR</text>
+  <text x="32" y="110">loads PC from the vector table</text>
+  <text x="32" y="134">sets LR to an EXC_RETURN code</text>
+  <text x="32" y="158">switches to handler mode, MSP</text>
+  <text x="342" y="86">mepc = PC; mcause (and mtval)</text>
+  <text x="342" y="110">MPIE = MIE, then MIE = 0</text>
+  <text x="342" y="134">MPP = previous mode</text>
+  <text x="342" y="158">PC = address from mtvec</text>
+  <text x="32" y="232">handler is a plain C function</text>
+  <text x="32" y="256">returns like any C function</text>
+  <text x="342" y="232">stub saves ra, t0-t6, a0-a7</text>
+  <text x="342" y="256">restores them, then mret</text>
+</svg>`,
+      },
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'In machine mode, `mstatus.MIE` is 1 when an interrupt is taken. Inside the handler, before it changes anything, what do MIE and MPIE read?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'MIE = 0, MPIE = 1',
+                ok: true,
+                why: 'Entry copies MIE into MPIE and then clears MIE, so the old enable is saved and interrupts are off while the handler runs.',
+              },
+              {
+                t: 'MIE = 1, MPIE = 1',
+                why: 'The hardware turns interrupts off on entry. If they stayed on, a second trap could overwrite mepc and mcause straight away.',
+              },
+              {
+                t: 'MIE = 0, MPIE = 0',
+                why: 'MPIE is where the previous enable is kept so that mret can restore it. Clearing both would lose that information.',
+              },
+              {
+                t: 'MIE = 1, MPIE = 0',
+                why: "This swaps the two bits' roles. The previous state goes into MPIE, and the live enable is the one cleared.",
+              },
+            ],
+          },
+          {
+            q: '`mtvec` holds `0x0001_0001` (vectored mode, base `0x0001_0000`). An illegal-instruction exception (cause 2) is taken. Where does execution continue?',
+            kind: 'arch',
+            choices: [
+              {
+                t: '`0x0001_0000`',
+                ok: true,
+                why: 'Vectored mode spreads only interrupts across slots. Every exception goes to the base, and the handler reads mcause to tell them apart.',
+              },
+              {
+                t: '`0x0001_0008`',
+                why: 'That is base + 4 × 2, the rule for interrupts. This trap is an exception, which vectored mode does not spread out.',
+              },
+              {
+                t: '`0x0001_0002`',
+                why: 'Slots are 4 bytes apart, and in any case exceptions do not get a slot of their own.',
+              },
+              {
+                t: '`0x0001_0001`',
+                why: 'The low two bits are the mode field. They are not part of the address the core jumps to.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
         t: 'widget',
         name: 'interrupt-flow',
         props: { arch: 'riscv' },
@@ -1635,6 +1730,73 @@ Which RV32 variant and extensions it implements is a user-guide item that this c
 Devices' documents could not be read when the facts were checked). Look it up before writing code for it.`,
 
       {
+        t: 'check',
+        questions: [
+          {
+            q: 'A machine-timer handler increments a tick counter and returns with `mret`, but never writes a new value to `mtimecmp`. What happens next?',
+            kind: 'arch',
+            choices: [
+              {
+                t: 'The interrupt is taken again at once, without end',
+                ok: true,
+                why: 'The CLINT raises the timer interrupt when time reaches the compare value, and time is still past it. As soon as mret sets MIE again, the interrupt is taken again, and the main code never runs.',
+              },
+              {
+                t: 'The next tick arrives one period later as usual',
+                why: 'Nothing has moved the compare point. Time is still past it, so the condition that raised the interrupt is still true.',
+              },
+              {
+                t: 'The CLINT clears it, so no more ticks arrive',
+                why: 'The interrupt follows the comparison of time with the compare value. Returning from the handler does not change either of them.',
+              },
+              {
+                t: 'mret fails, because the interrupt is still pending',
+                why: 'mret returns normally. The trouble comes right after it, when MIE is set again and the request is still there.',
+              },
+            ],
+          },
+        ],
+      },
+
+      {
+        t: 'worked',
+        title: 'Setting up a vectored trap table in a safe order',
+        problem:
+          'You are bringing up interrupts on a RISC-V core with the standard machine-mode trap scheme. Your vector table is at `0x0002_0000`, and each slot holds one 4-byte jump instruction. You need the machine timer and machine external interrupts. Work out the value for `mtvec`, the slot address for each source, and the order of the CSR writes so that no interrupt can arrive before its handler is in place.',
+        steps: [
+          {
+            ask: 'What value goes into mtvec?',
+            md: 'Base `0x0002_0000` with mode 1 (vectored) in the low two bits: **`0x0002_0001`**.',
+          },
+          {
+            ask: 'Which slot does each interrupt use?',
+            md: "Base + 4 × cause. Machine timer (7): `0x0002_0000` + 28 = **`0x0002_001C`**. Machine external (11): `0x0002_0000` + 44 = **`0x0002_002C`**. Each slot must hold a jump to that handler's entry stub.",
+          },
+          {
+            ask: 'Where do exceptions go?',
+            md: 'Every exception goes to the base, **`0x0002_0000`**, because vectored mode spreads only interrupts. So the first slot has to jump to a general exception handler that reads mcause.',
+          },
+          {
+            ask: 'In what order do you write the CSRs?',
+            md: 'First fill the table, then write `mtvec`, then set the per-source enables in `mie` (bits 7 and 11), and set `mstatus.MIE` **last**. While MIE is 0, nothing can trap through a half-built table. Program the timer compare value before you enable bit 7, so the first timer interrupt comes when you expect it.',
+          },
+        ],
+        takeaway:
+          'Vectored mode sends interrupt i to base + 4 × i and every exception to the base. Whatever the scheme, enable interrupts globally last, after every vector and handler they can reach is in place.',
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        title: 'Testing trap handlers without hanging a working system',
+        md: `A trap-handler bug rarely damages hardware, but it can stop a working device: a handler that never advances \`mepc\` traps forever, and one that returns with the wrong registers corrupts whatever it interrupted.
+
+- Try a new handler on a development board under the debugger, with a breakpoint in the handler, before it goes near a device that controls anything.
+- Trigger each cause on purpose (an \`ecall\`, an illegal instruction, a timer compare) and check that execution resumes where you expect.
+- Keep a watchdog running during these tests if your chip has one, so a handler that loops brings the board back through a reset instead of leaving it stuck.`,
+      },
+
+      {
         t: 'predict',
         q: 'A RISC-V trap handler written in C is declared as an ordinary function (no interrupt attribute, no assembly stub) and installed directly in `mtvec`. It increments a counter and returns. What happens?',
         choices: [
@@ -1692,6 +1854,33 @@ Start with \`mcause\`, because it tells you how to read the rest.
 One warning about step one. Had \`mcause\` been \`0x8000_0007\`, the top bit would mark an interrupt, and code 7
 would mean the machine timer. The same number means different things depending on that bit, so always check the
 bit first.`,
+
+      {
+        t: 'worked',
+        title: 'Returning from an ecall handler',
+        problem:
+          'A small system-call handler runs in machine mode. On entry it reads `mcause = 0x0000_000B`, `mepc = 0x4200_0A10` and `mstatus = 0x0000_1880`. The `ecall` at `mepc` is the full-size 32-bit instruction. What happened, what was the state before the trap, and what must the handler write before `mret` so the program carries on after the call?',
+        steps: [
+          {
+            ask: 'Interrupt or exception, and which one?',
+            md: 'The top bit is 0, so it is an exception. Code 0xB = 11 is **ecall from M mode**.',
+          },
+          {
+            ask: 'What does mstatus say about the moment before the trap?',
+            md: '`0x1880` has bits 12, 11 and 7 set. MIE (bit 3) is 0, as the hardware left it. MPIE (bit 7) is 1, so interrupts **were enabled** before the trap. MPP (bits 12:11) is 0b11, so the code was running in **machine mode**, which agrees with the cause.',
+          },
+          {
+            ask: 'Where should execution resume?',
+            md: '`mepc` points at the ecall itself, and returning there would run it again and trap forever. The instruction is 4 bytes long, so the handler writes **`mepc = 0x4200_0A14`**.',
+          },
+          {
+            ask: 'What does mret then do?',
+            md: 'MIE ← MPIE = 1 (interrupts back on), MPIE ← 1, the mode comes from MPP (machine), and PC ← `0x4200_0A14`, the instruction after the call.',
+          },
+        ],
+        takeaway:
+          'Decode mcause first, then read mstatus for the state before the trap, then decide where to resume. To step over an exception, add the length of the trapping instruction: 4 for a full-size instruction, 2 for a compressed one.',
+      },
 
       {
         t: 'exercise',

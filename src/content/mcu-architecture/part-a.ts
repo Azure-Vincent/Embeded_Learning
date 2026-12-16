@@ -540,7 +540,7 @@ branches cost more than straight-line code.`,
   <text x="16" y="102" fill="currentColor" font-weight="600">handler</text>
   <text x="16" y="152" fill="currentColor">r0 (main)</text>
   <text x="16" y="202" fill="currentColor">count in RAM</text>
-  <rect x="266" y="22" width="272" height="200" fill="var(--mask)" stroke="var(--warn)" stroke-dasharray="4 3"/>
+  <rect x="266" y="22" width="272" height="200" fill="var(--mask-soft)" stroke="var(--warn)" stroke-dasharray="4 3"/>
   <text x="402" y="246" text-anchor="middle" fill="var(--warn)">gap between load and store</text>
   <rect x="145" y="32" width="110" height="30" rx="4" fill="var(--surface)" stroke="currentColor"/>
   <text x="200" y="52" text-anchor="middle" fill="currentColor">load r0</text>
@@ -1088,7 +1088,7 @@ is the skill you're practising here.`,
   <text x="20" y="232" fill="var(--muted)">offsets 0x00, 0x04, 0x08, 0x0C</text>
   <line x1="330" y1="60" x2="380" y2="90" stroke="var(--link)" stroke-width="1.5"/>
   <text x="380" y="26" font-weight="600" fill="currentColor">TIM_CTRL bits</text>
-  <rect x="380" y="70" width="150" height="40" fill="var(--mask)" stroke="currentColor"/>
+  <rect x="380" y="70" width="150" height="40" fill="var(--sunk)" stroke="currentColor"/>
   <rect x="530" y="70" width="50" height="40" fill="var(--surface)" stroke="currentColor"/>
   <rect x="580" y="70" width="50" height="40" fill="var(--surface)" stroke="currentColor"/>
   <rect x="630" y="70" width="50" height="40" fill="var(--surface)" stroke="currentColor"/>

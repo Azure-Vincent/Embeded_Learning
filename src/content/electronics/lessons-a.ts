@@ -1278,7 +1278,7 @@ export default [
             md: `The board would get −5.1 V across its supply input: reverse polarity. Unless the board has reverse-polarity protection (the lesson on diodes shows a circuit that provides it), that can destroy it. Don't connect it.`,
           },
           {
-            ask: 'A centre-positive adapter reads 5.1 V unloaded. What test load draws about the board\'s current, and how big must it be?',
+            ask: "A centre-positive adapter reads 5.1 V unloaded. What test load draws about the board's current, and how big must it be?",
             md: `100 Ω draws 5.1 V / 100 Ω = **51 mA** and dissipates 5.1² / 100 = **0.26 W**. That's over half of a 0.5 W rating, so use a **1 W** resistor.`,
           },
           {
@@ -2523,6 +2523,35 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       lets a 3.3 V GPIO switch a 12 V or 24 V load. The load supply and the logic supply may be different voltages.
       Their grounds must be connected.`,
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A transistor switches a 12 V, 1 A load. Fully on, it drops 0.2 V. During a slow transition it spends time with 6 V across it and 0.5 A through it. How much does the transistor dissipate in each state?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '0.2 W fully on, 3 W halfway',
+                ok: true,
+                why: `P = V × I for the transistor itself: 0.2 V × 1 A = 0.2 W, and 6 V × 0.5 A = 3 W. Halfway is fifteen times hotter, even with half the current.`,
+              },
+              {
+                t: '12 W fully on, 3 W halfway',
+                why: `Fully on, almost all of the 12 V is across the load. The transistor itself has only 0.2 V across it, and that's the voltage its own power depends on.`,
+              },
+              {
+                t: '0.2 W fully on, 0.1 W halfway',
+                why: `This multiplies the on-state drop by the halfway current. Halfway, the voltage across the transistor has risen to 6 V, so that's the voltage to use.`,
+              },
+              {
+                t: 'Both near zero, since a switch wastes nothing',
+                why: `An ideal switch wastes nothing. A real one has a small voltage across it when on, and both voltage and current at once in between.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `## The BJT (NPN) switch
 
       The first of the two transistor types is the bipolar junction transistor, or **BJT**. It has three terminals: a
@@ -2565,6 +2594,35 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       - Transistor check: IC must be below the part's maximum collector current with margin, and the collector must
         withstand the supply voltage.
       - Flyback diode across the coil: required. The load is a coil, as in the previous lesson.`,
+
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'The relay in the worked example is replaced by a 5 V relay with a 35 Ω coil. The 680 Ω base resistor stays. Is the transistor still driven correctly?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: 'No: refit about 330 Ω',
+                ok: true,
+                why: `IC = 5 V / 35 Ω ≈ 143 mA, and 143 / 3.8 ≈ 37, outside the forced ratio of 10 to 20. IC / 20 ≈ 7.1 mA needs about 364 Ω, and 330 Ω gives 7.9 mA, a ratio of 18. Then check 7.9 mA against the GPIO's limit.`,
+              },
+              {
+                t: 'Yes: IB is unchanged',
+                why: `The base current is the same, but the collector current has doubled. The forced ratio that guarantees saturation now sits well outside the design range.`,
+              },
+              {
+                t: 'No: refit about 1.4 kΩ',
+                why: `A heavier load needs more base current, which means a smaller base resistor. A larger one moves the transistor further from saturation.`,
+              },
+              {
+                t: 'Yes: an hFE of 100 covers it',
+                why: `Gain varies strongly with current, temperature and the individual part. Designing to a forced ratio of 10 to 20 is what removes that uncertainty.`,
+              },
+            ],
+          },
+        ],
+      },
 
       {
         t: 'widget',
@@ -2638,6 +2696,35 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         reveal: `There is only 0.8 V of drive beyond a worst-case threshold. With that little, the channel resistance might be several ohms, and it varies widely between individual parts. At 2 A, even 1 Ω means 4 W in a small package. The MOSFET overheats, and the load sees a reduced voltage. The fix is a part with RDS(on) specified at VGS = 2.5 V, or a gate driver that provides a higher gate voltage.`,
       },
 
+      {
+        t: 'check',
+        questions: [
+          {
+            q: 'A datasheet gives RDS(on) = 0.03 Ω at VGS = 4.5 V and 0.05 Ω at VGS = 2.5 V. The MOSFET switches 2 A from a 3.3 V GPIO. What conduction loss should you design for?',
+            kind: 'circuit',
+            choices: [
+              {
+                t: '0.2 W',
+                ok: true,
+                why: `Use the figure at a gate voltage you can guarantee, 2.5 V. P = I² × RDS(on) = 2² × 0.05 = 0.2 W.`,
+              },
+              {
+                t: '0.12 W',
+                why: `This uses the 4.5 V figure. The GPIO can't supply 4.5 V, so that resistance isn't promised in your circuit.`,
+              },
+              {
+                t: '0.1 W',
+                why: `This multiplies the current by the resistance once. Conduction loss goes with the square of the current.`,
+              },
+              {
+                t: 'Unknown at 3.3 V',
+                why: `The datasheet gives a figure at 2.5 V, which is below what the pin supplies, so a safe estimate is available.`,
+              },
+            ],
+          },
+        ],
+      },
+
       `### The other two resistors around the gate
 
       A working MOSFET switch has two more resistors, and each one solves a specific problem.
@@ -2657,8 +2744,45 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
 
       {
         t: 'figure',
+        caption: `Illustrative timeline, not to scale: while the pin is undriven during reset and boot, only the gate pull-down gives the MOSFET a defined off level.`,
+        svg: figGateTiming,
+      },
+
+      {
+        t: 'figure',
         svg: figLowSide,
         caption: `The complete low-side MOSFET switch. Rg limits the gate charging current, Rpd holds the gate low while the GPIO isn't driven, and the diode handles the inductive kick from the motor.`,
+      },
+
+      {
+        t: 'worked',
+        title: 'Checking the gate resistors against the pin',
+        problem: `A low-side MOSFET switch uses **Rg = 100 Ω** from a **3.3 V** GPIO to the gate and **Rpd = 10 kΩ** from the gate to ground. Find the steady current the pin supplies while the switch is on, the gate voltage the MOSFET actually gets, and the peak current at the moment the pin switches high.`,
+        steps: [
+          {
+            ask: 'With the gate charged, what steady current flows from the pin?',
+            md: `No steady current enters the gate, so the pin feeds Rg and Rpd in series: 3.3 V / 10.1 kΩ = **0.33 mA**.`,
+          },
+          {
+            ask: 'What voltage reaches the gate?',
+            md: `Rg and Rpd form a divider: 3.3 × 10 / 10.1 = **3.27 V**. Only 33 mV is lost in Rg.`,
+          },
+          {
+            ask: 'At the instant the pin switches high, what limits the current?',
+            md: `The gate is a capacitor at 0 V, and a capacitor's voltage can't jump, so at that instant the whole 3.3 V is across Rg: 3.3 V / 100 Ω = **33 mA**. It falls away as the gate charges.`,
+          },
+          {
+            ask: 'What happens if you make Rg much larger to cut that peak?',
+            md: `The gate charges more slowly (a larger RC time constant), so the MOSFET spends longer partly on at every switch. That costs heat, which matters most for fast PWM. 100 Ω keeps the peak brief and limited without slowing an on/off switch noticeably.`,
+          },
+        ],
+        takeaway: `The pull-down sets a small steady current and barely lowers the gate voltage. The series resistor sets the peak at each switch. Check both against the pin's limits before you build.`,
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        md: `**Bringing up a new switch stage.** Try it first with a load that can't do harm if it switches unexpectedly, such as a resistor or a small lamp in place of the motor, and from a current-limited supply if you have one. Hold the microcontroller in reset and check that the load stays off, then check again while you program it: those are the windows when only the pull-down holds the gate. Connect the real motor only when the stage behaves through reset, programming and normal running.`,
       },
 
       {
@@ -2706,6 +2830,31 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       | Ground of the load | Lifted slightly by the switch drop | Solid |
       | Use when | Motors, relays, LED strips, most loads | Powering down modules and sensors, grounded loads |`,
 
+      {
+        t: 'worked',
+        title: 'Driving a P-channel switch on a 12 V rail',
+        problem: `A 12 V module is switched on the high side by a P-channel MOSFET, source to **12 V**, with a **10 kΩ** pull-up from gate to source. A small NPN, driven from a **3.3 V** GPIO through a base resistor, pulls the gate down to turn the module on. Its VCE(sat) is about **0.2 V**, and VBE is about **0.7 V**. Find the NPN's collector current, a base resistor for a forced ratio of 10, and the P-MOSFET's VGS when it is on and off.`,
+        steps: [
+          {
+            ask: 'When the NPN is on, what collector current flows?',
+            md: `The pull-up has 12 − 0.2 = 11.8 V across it: 11.8 V / 10 kΩ = **1.18 mA**.`,
+          },
+          {
+            ask: 'What base resistor gives IC / IB = 10?',
+            md: `IB = 1.18 mA / 10 = 0.118 mA. RB = (3.3 − 0.7) V / 0.118 mA = **22 kΩ**, which is a standard value. The GPIO supplies only 0.12 mA.`,
+          },
+          {
+            ask: "What is the P-MOSFET's VGS when it is on?",
+            md: `Gate at 0.2 V, source at 12 V: VGS = 0.2 − 12 = **−11.8 V**. Before you build, check that against the maximum VGS in the P-MOSFET's datasheet. A part rated for less is overstressed every time it turns on.`,
+          },
+          {
+            ask: 'And when the GPIO is low?',
+            md: `The NPN is off, and the pull-up holds the gate at the source voltage: VGS = **0 V**, so the P-MOSFET is off and the module is unpowered.`,
+          },
+        ],
+        takeaway: `The drive currents are tiny. The check that matters is the gate-to-source voltage: on a 12 V rail the full swing appears across the P-MOSFET's gate, so its maximum VGS rating decides whether this circuit is safe.`,
+      },
+
       `## Harder application: how hot does the MOSFET get?`,
 
       {
@@ -2717,6 +2866,12 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         ],
         solution: `P = 3² × 0.045 = **0.405 W**. The voltage lost is 3 A × 0.045 Ω = 0.135 V, about 1 % of the supply. Is 0.4 W acceptable? That depends on the package. Take the junction-to-ambient thermal resistance from the datasheet and estimate the temperature rise (rise = P × θJA). In a small SOT-23 package this could be a rise of the order of 100 °C, which is too much, so you'd need a larger package or a lower-resistance part. RDS(on) also increases as the part heats, so leave margin.`,
         answer: { type: 'number', value: 0.405, tol: 0.01, unit: 'W' },
+      },
+
+      {
+        t: 'callout',
+        kind: 'safe',
+        md: `**Confirm "fully on" by measurement before you trust a MOSFET at full load.** With the load running, measure the voltage from drain to source. It should be close to I × RDS(on): for the LED strip above, 3 A × 0.045 Ω = 0.135 V. A reading of a volt or more means the part is only partly on and is dissipating many times the calculated power, so switch off before it overheats and check the gate voltage and the part choice. Take the reading at the start and again after a few minutes, because RDS(on) rises as the part warms.`,
       },
 
       {

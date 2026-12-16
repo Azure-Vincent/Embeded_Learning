@@ -973,7 +973,7 @@ Which should it jump to, and what should it do with the rest?`,
         t: 'callout',
         kind: 'safe',
         title: 'Before you reflash a board that will not start',
-        md: "When a board stops starting, the flash still holds the evidence. Read the reset cause and the first eight bytes of the image before you erase or reprogram anything, and keep a copy of a known-good image you can restore. On the 2026 eCTF boards, leave `0x0000_0000` to `0x0000_5FFF` alone unless you are reloading the bootloader through UniFlash: without it the board has no update mode.",
+        md: 'When a board stops starting, the flash still holds the evidence. Read the reset cause and the first eight bytes of the image before you erase or reprogram anything, and keep a copy of a known-good image you can restore. On the 2026 eCTF boards, leave `0x0000_0000` to `0x0000_5FFF` alone unless you are reloading the bootloader through UniFlash: without it the board has no update mode.',
       },
 
       {

@@ -274,6 +274,48 @@ Two more things make the 32-bit figure acceptable in practice. First, the receiv
       { defence: 'counter' },
       'This is the counter model from the Replay lesson. Read the fob as a CAN sender and the lock as a receiver. Capture a message and replay it, then send the next genuine one and check that it is still accepted.',
     ),
+    {
+      t: 'worked',
+      title: 'Switching on authenticated contactor commands without stopping the machines',
+      problem: `The machine controller sends the contactor command on identifier 0x120 every 10 ms (an assumption for this example) with 2 data bytes. You want to move it to the authenticated format of the code above: data, 1 counter byte and 4 tag bytes, an acceptance window of 16, and a receiver that refuses everything once its counter is within 0x100 of the 32-bit maximum.
+
+The pack and the machine controller are updated separately, and some machines in the field will run old controller firmware for months. Work out whether the format fits, what could stop a machine once authentication is enforced, and in which order to switch it on.`,
+      steps: [
+        {
+          ask: 'Does the command still fit in a classical CAN frame once it is authenticated?',
+          md: 'Add the overhead to the data: 2 data bytes + 1 counter byte + 4 tag bytes = 7 bytes, which is within the 8 bytes of a classical frame. The code allows at most 8 − 5 = 3 data bytes, so 2 is fine, with one byte to spare.',
+        },
+        {
+          ask: 'How much loss can the acceptance window absorb at this rate?',
+          md: 'The window is 16 frames, and a frame is sent every 10 ms, so 16 × 10 ms = 160 ms of lost frames. A sender whose counter falls further out of step, for example a controller that restarts and forgets its counter, has its frames refused until the two sides resynchronise. So the sender\'s counter needs the same non-volatile care as the receiver\'s `last_ctr`, and the resynchronisation procedure has to exist before anything is enforced.',
+        },
+        {
+          ask: 'When does the receiver stop accepting anything on this key?',
+          md: 'A 32-bit counter allows about 2³² = 4 294 967 296 frames. At 100 frames per second that is 42 949 673 s, and 42 949 673 ÷ 86 400 ≈ 497 days. After that the pack refuses every command, which stops the machine as surely as an attack would. Key replacement has to be planned, tested and done well before then, and the counter value is worth reporting in telemetry.',
+        },
+        {
+          ask: 'In which order do you switch authentication on across the fleet?',
+          md: `1. Provision keys to packs and controllers (the key management lesson).
+2. Update the packs to an **observe** mode: they run \`auth_frame_accept\` on every frame and count passes and failures, but still act on the command as before. The frame length (2 bytes or 7) tells the old and new formats apart. Observe mode protects nothing; it gives you data.
+3. Update the machine controllers to send the authenticated format. A genuine sender should now produce zero failures; any machine that doesn't is one that enforcement would stop.
+4. Enforce on a small group of machines first, then widen once they run normally.`,
+        },
+        {
+          ask: 'What is the way back if enforcement stops a machine?',
+          md: 'Switching from enforce back to observe must not depend on the link you just protected. Make it a setting changed through the signed update path, which doesn\'t need the contactor command, and keep the previous pack image available. Test that way back on the small group before you widen.',
+        },
+      ],
+      takeaway:
+        'The format fits (7 of 8 bytes), the window covers 160 ms of loss at this rate, and the key must be replaced within about 497 days. Switch authentication on in the order observe, update senders, enforce on a few, widen, with a way back that does not need the link you are protecting.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Practise on a bench bus, not on a running machine',
+      md: `A frame sent onto a CAN bus that controls a machine can actuate it: a contactor, a motor. Try the authentication code, the window and the counter handling on a bench bus you own (two development boards with CAN transceivers and correct termination) or in the simulation above. Never connect a test tool to a machine in operation.
+
+Keep the error counters in view while you test. A wiring or bit-timing mistake on your bench shows up as error frames and bus-off, and you want to fix that before you read anything into the security counters.`,
+    },
     `### 2. Segment the bus with a gateway
 
 Authentication needs a key in every participating node, and older or cheaper nodes can't hold one. What can you do for those? The structural defence is to stop arbitrary traffic reaching the bus at all.
@@ -345,6 +387,42 @@ On the host side you have four defences:
       caption:
         'This is the Linux kernel\'s USB authorisation interface in sysfs, written against the kernel documentation ("Authorizing (or not) your USB devices to connect to the system"). It was not run here. Bus and port numbers differ from system to system, and the behaviour for internal hubs depends on the kernel version.',
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'After step 1 of the fragment, a device is plugged into port 1-1 and nobody has written to its `authorized` file yet. Which exposure is still there?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Its descriptors have already been parsed',
+              ok: true,
+              why: 'Enumeration reads and parses the descriptors before any authorisation decision is made, so a length-field bug in the host USB stack can still be reached by whatever is plugged in.',
+            },
+            {
+              t: 'It can type commands as a keyboard',
+              why: 'Typing needs the HID driver bound to the interface, and the device is not configured or bound to any driver until it is authorised.',
+            },
+            {
+              t: 'It can become the default network route',
+              why: 'A network interface only appears once a class driver binds to the device, and binding waits for the authorisation write.',
+            },
+            {
+              t: 'The host trusts it because of its vendor ID',
+              why: 'Nothing in the fragment grants trust on the vendor ID. Reading it tells you what the device claims, and the decision is still yours.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Do not lock yourself out of the host',
+      md: `If you reach the device through something that is itself a USB device on that host controller (a USB network adapter, a USB serial adapter, a keyboard), turning off default authorisation can leave it unconfigured the next time it enumerates, and your way in is gone.
+
+Try it first on a development unit that has a second way in, such as the UART console. Use the runtime sysfs write, which lasts only until the next reboot, before you make the setting permanent, and check how your kernel version treats internal hubs.`,
+    },
     `You might think of allowing only known vendor and product IDs. Those IDs are part of the same self-declared descriptors, so an allow-list of IDs filters out accidents and doesn't authenticate anything.
 
 There is a way to get real evidence. USB-IF publishes an authentication specification for USB Type-C that lets a host verify a device certificate. Where it's supported, it replaces a claim with a proof. Check the USB-IF document library for its current status and scope.
@@ -375,6 +453,34 @@ Put the two answers together and you get this table.
 | Status, telemetry, logs | No secrets in them; otherwise leave in the clear | Acceptable |
 
 One caution about encrypting a link between two chips: the encryption is only as good as the place where the two keys live. If the key sits in external flash next to the bus it protects, the adversary reads the key by the same method as the traffic.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "An external EEPROM holds a calibration table that sets the pack's over-current trip point. The table is not secret, and the EEPROM and the MCU are separate chips. Using the table above, what does this link need?",
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Authenticity, checked by the MCU',
+              ok: true,
+              why: 'The content drives a safety reaction and crosses outside the tamper boundary, so the MCU should verify a MAC or signature over it before using it. Nothing in it is secret, so encryption adds nothing.',
+            },
+            {
+              t: 'Encryption of the EEPROM contents',
+              why: 'Encryption hides values, and there is nothing secret here to hide. Unless something checks the data, a party who rewrites the chip still chooses the trip point.',
+            },
+            {
+              t: 'Nothing, because the board is enclosed',
+              why: 'For most products the tamper boundary is the chip package. A plastic enclosure only delays someone who has the board in hand.',
+            },
+            {
+              t: 'A CRC over the table',
+              why: 'A CRC catches corruption. Whoever edits the table can recompute it, because it contains no secret.',
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'exercise',
       prompt: `Return to the battery pack controller. Its links are:

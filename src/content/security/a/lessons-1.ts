@@ -2,7 +2,7 @@
 import { CT_EQUAL, CLAB_CT_STARTER, CLAB_CT_SOLUTION } from './code.ts';
 import type { Lesson } from '../../../core/types.ts';
 
-const figThreatFlow = `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="The four threat-model questions in order, with a loop back from threat rows to assets at every design review">
+const figThreatFlow = `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="The four threat-model questions in order, with a loop back from threat rows to assets at every design review">
 <g fill="var(--surface)" stroke="currentColor" stroke-width="1.5">
 <rect x="10" y="20" width="150" height="110" rx="6"/><rect x="180" y="20" width="150" height="110" rx="6"/>
 <rect x="350" y="20" width="150" height="110" rx="6"/><rect x="520" y="20" width="150" height="110" rx="6"/>
@@ -20,7 +20,7 @@ const figThreatFlow = `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/
 </g>
 </svg>`;
 
-const figGuarantees = `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Which of confidentiality, integrity, authenticity and freshness each of hash, MAC, signature and AEAD provides">
+const figGuarantees = `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="Which of confidentiality, integrity, authenticity and freshness each of hash, MAC, signature and AEAD provides">
 <g fill="currentColor" text-anchor="middle" font-weight="600">
 <text x="197" y="26">Confidentiality</text><text x="332" y="26">Integrity</text><text x="467" y="26">Authenticity</text><text x="602" y="26">Freshness</text>
 </g>
@@ -42,7 +42,7 @@ const figGuarantees = `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/
 <text x="10" y="226" fill="currentColor">Freshness comes from the protocol (counter, nonce, challenge), never from a primitive.</text>
 </svg>`;
 
-const figBootChain = `<svg viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Mask ROM checks the bootloader against a digest in OTP, the bootloader checks the application, and any failed check stops the boot">
+const figBootChain = `<svg viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="Mask ROM checks the bootloader against a digest in OTP, the bootloader checks the application, and any failed check stops the boot">
 <g stroke="currentColor" stroke-width="1.5">
 <rect x="20" y="30" width="150" height="70" rx="6" fill="var(--copper-soft)"/>
 <rect x="265" y="30" width="150" height="70" rx="6" fill="var(--surface)"/>
@@ -65,7 +65,7 @@ const figBootChain = `<svg viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/s
 </g>
 </svg>`;
 
-const figSignedImage = `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="The signed file from the espsecure experiment, 8192 bytes of data plus a 4 KB signature block, and the start of ESP32-S3 flash with the bootloader at 0x0 and the partition table at 0x8000">
+const figSignedImage = `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="The signed file from the espsecure experiment, 8192 bytes of data plus a 4 KB signature block, and the start of ESP32-S3 flash with the bootloader at 0x0 and the partition table at 0x8000">
 <g stroke="currentColor" stroke-width="1.5">
 <rect x="10" y="32" width="440" height="40" fill="var(--surface)"/>
 <rect x="450" y="32" width="220" height="40" fill="var(--copper-soft)"/>
@@ -88,7 +88,7 @@ const figSignedImage = `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000
 </g>
 </svg>`;
 
-const figStation = `<svg viewBox="0 0 680 235" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Provisioning station order: write keys, verify them, quarantine on failure, then burn protect bits, lock debug and read back the final state">
+const figStation = `<svg viewBox="0 0 680 235" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="Provisioning station order: write keys, verify them, quarantine on failure, then burn protect bits, lock debug and read back the final state">
 <g stroke="currentColor" stroke-width="1.5">
 <rect x="10" y="30" width="200" height="60" rx="6" fill="var(--surface)"/>
 <rect x="240" y="30" width="200" height="60" rx="6" fill="var(--surface)"/>
@@ -119,7 +119,7 @@ const figStation = `<svg viewBox="0 0 680 235" xmlns="http://www.w3.org/2000/svg
 </g>
 </svg>`;
 
-const figRevokeSlots = `<svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Three key-digest slots before and after retiring key 0: slot 0 moves from in use to revoked and slot 1 moves from spare to in use">
+const figRevokeSlots = `<svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="Three key-digest slots before and after retiring key 0: slot 0 moves from in use to revoked and slot 1 moves from spare to in use">
 <g stroke="currentColor" stroke-width="1.5">
 <rect x="120" y="20" width="170" height="56" rx="6" fill="var(--ok-soft)"/>
 <rect x="300" y="20" width="170" height="56" rx="6" fill="var(--surface)"/>
@@ -2152,7 +2152,7 @@ Here's how that table maps onto the hardware you'll meet in this course.
       t: 'check',
       questions: [
         {
-          q: "A provisioning station has just written a device's storage key into an eFuse key block. Which step comes next?",
+          q: "A provisioning station has written a device's storage key into an eFuse key block. Which step comes next?",
           kind: 'security',
           choices: [
             {

@@ -326,6 +326,39 @@ The encoding below uses the one-way property of fuses. Each transition burns one
         },
       ],
     }),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A developer "simplifies" the debug permission function as shown. Which consequence breaks the lifecycle rule?',
+          kind: 'code',
+          code: `bool lc_debug_allowed(lc_state_t s)
+{
+    return s != LC_SECURED;
+}`,
+          lang: 'c',
+          choices: [
+            {
+              t: 'A provisioned unit gets debug while its keys are usable',
+              ok: true,
+              why: `\`LC_PROVISIONED\` is not \`LC_SECURED\`, so debug is now granted, and \`lc_device_keys_usable\` still returns true for it. Debug and keys now coexist in one state. \`LC_INVALID\` also gets debug, so a disturbed fuse pattern opens the port.`,
+            },
+            {
+              t: 'A returned unit loses debug, so failure analysis stops',
+              why: `\`LC_RETURNED\` is not \`LC_SECURED\`, so the new test still grants it debug. Work through the comparison for each state in the enum.`,
+            },
+            {
+              t: 'A secured unit gets debug, as the test is now inverted',
+              why: `\`LC_SECURED\` is the one state the new line still refuses. The damage is in the states it now lets through.`,
+            },
+            {
+              t: 'Nothing, as lc_decode still rejects the bad patterns',
+              why: `The decoder maps bad patterns to \`LC_INVALID\`, but that only helps if the permission functions deny it. A function that grants by default lets it through.`,
+            },
+          ],
+        },
+      ],
+    },
     `Now let's test the decoder against an adversary. Suppose they can cause extra fuse bits to be programmed on a secured unit, which reads \`0011\`. Bits can only be added, so the patterns they can reach are \`0111\`, \`1011\` and \`1111\`. Take them in turn:
 
 - \`0111\` is the returned state. Debug opens, and the keys are unusable.
@@ -343,6 +376,35 @@ To see how the anchor in fuses relates to the chain it supports, go back to the 
       'Swap the key that the first stage trusts, and watch which stages can no longer detect anything. Everything the chain proves is relative to that one stored value. That value, together with the code that reads it, is the root. This simulation models a generic chain and does not represent any particular chip.',
       'Chain of trust: what the root anchors',
     ),
+    {
+      t: 'worked',
+      title: 'Ordering the return transition so a power cut is safe',
+      problem: `A secured unit (fuse pattern \`0011\` in this lesson's encoding) comes back for failure analysis. The routine that moves it to the returned state has two irreversible steps:
+
+- **E**: destroy the device secrets (burn a key-revoke bit, overwrite the key slot);
+- **R**: burn \`LC_BIT_RETURNED\`, so the pattern becomes \`0111\`.
+
+Power can be lost at any moment. Using the decoder above, decide the order of the two steps, and what the next boot must do if the routine was interrupted.`,
+      steps: [
+        {
+          ask: 'Suppose R runs first and power is lost before E. What state is the unit in?',
+          md: `The pattern reads \`0111\`, so \`lc_decode\` returns \`LC_RETURNED\` and \`lc_debug_allowed\` returns true. E never ran, so the key material is still in its slot. \`lc_device_keys_usable\` returns false, but that is a check in firmware, and a debugger on an open port is not bound by it. This is the state the lifecycle rule forbids: debug open with secrets present.`,
+        },
+        {
+          ask: 'Now suppose E runs first and power is lost before R.',
+          md: `The pattern still reads \`0011\`, so the unit is \`LC_SECURED\`: debug closed. The secrets are gone. The unit can no longer do anything that needs its keys, but nothing is exposed. The intermediate state fails closed, so E goes first.`,
+        },
+        {
+          ask: 'What must the next boot do when it finds that half-finished state?',
+          md: `It sees "secured, but key-revoke bit set" and finishes the job: repeat E (overwriting an already erased slot changes nothing), then burn R. That is the lesson's requirement to tolerate losing power by repeating the erase on the next boot. Each step has to be safe to run twice.`,
+        },
+        {
+          ask: 'How do you test the routine before a real unit comes back?',
+          md: `In a host build, simulate a reset after each step, and at each point check what the decoder returns and whether secrets are present. Only then run it on a development unit you own and can afford to consume, with a throwaway key, because both steps burn fuses and cannot be undone.`,
+        },
+      ],
+      takeaway: `Destroy, then open. With a one-way medium, order the irreversible steps so that every intermediate state fails closed, make each step safe to repeat, and test every power-cut point on a host build before you spend a chip.`,
+    },
     `## How you detect a weak root
 
 You can find most problems with a root on paper, before any hardware exists. These are the review questions that do it:
@@ -370,6 +432,34 @@ You can find most problems with a root on paper, before any hardware exists. The
 You can combine these. A common arrangement is MCU-internal secure boot anchoring everything, with a secure element holding only the identity key.
 
 Do not add a chip to compensate for an open debug port or unverified boot. An external root does nothing while the host firmware can be replaced.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "A product's only secret is a per-device network key. Its debug port is open and its boot is unverified. The team proposes adding a secure element to hold the key. What does the element change?",
+          kind: 'security',
+          choices: [
+            {
+              t: 'Little, while anyone can replace the host firmware',
+              ok: true,
+              why: `The key can no longer be copied out, but replaced host firmware can still ask the element to use it, and any pairing secret on the host is readable through the open port. Closing debug and verifying boot come first.`,
+            },
+            {
+              t: 'The key is now safe, as the element never exports it',
+              why: `Extraction is only one threat. The lesson showed that whoever controls the host can request operations with the key, and here anyone can take control of the host.`,
+            },
+            {
+              t: 'Debug lock is now unneeded, as the key left the MCU',
+              why: `The debug port gives control of the host, and the host is what talks to the element and makes the decisions. Moving the key does not make that control harmless.`,
+            },
+            {
+              t: 'Only the bus is left to fix, and pairing will fix it',
+              why: `A pairing secret has to be stored in the host, and with debug open it can be read out. The bus is not the only remaining weakness.`,
+            },
+          ],
+        },
+      ],
     },
     {
       t: 'exercise',
@@ -410,6 +500,14 @@ Redesign the return path as a lifecycle. Your answer should state:
 - what must happen before a repaired unit goes back into service.
 
 Then identify the residual risk your design accepts.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: negative tests that lock the unit',
+      md: `Some of the negative tests above need a unit in its secured state, and getting there is permanent: once debug is closed, the probe that would have let you reflash a mistake is gone. Run those tests on a development unit you own and can afford to leave in that state, and only after the signed update path has been shown to work on it, because that path is then the only way to change its firmware.
+
+Keep the failure paths (a failed TRNG health test, an invalid lifecycle pattern) in a host build, so that you exercise them without spending a chip. Never run any of these tests on a unit that someone else depends on.`,
+    },
     {
       t: 'refs',
       items: [

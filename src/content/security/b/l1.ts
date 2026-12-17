@@ -54,7 +54,7 @@ bool line_rx_put(line_rx_t *rx, char ch)
 }
 `;
 
-const figRedZones = `<svg viewBox="0 0 640 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Top: name and unlocked as separate objects with red zones between them; byte 17 lands in a red zone and is reported. Bottom: name and unlocked as fields of one struct; byte 17 lands on unlocked and is not reported">
+const figRedZones = `<svg viewBox="0 0 640 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor" role="img" aria-label="Top: name and unlocked as separate objects with red zones between them; byte 17 lands in a red zone and is reported. Bottom: name and unlocked as fields of one struct; byte 17 lands on unlocked and is not reported">
 <defs><marker id="secb1-arrow-rz" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
 <text x="20" y="22" font-weight="600" fill="currentColor">Two separate objects</text>
 <g stroke="currentColor" stroke-width="1.5">

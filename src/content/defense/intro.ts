@@ -39,7 +39,7 @@ There are three separate ideas packed into that definition, so let's take them o
       t: 'figure',
       caption:
         'The five verbs in the order an incident meets them. The spacing is illustrative: only the first verb acts before an attack, and the other four are what a design offers once prevention has failed.',
-      svg: `<svg viewBox="0 0 660 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Prevent, detect, investigate, contain, mitigate along a timeline"><text x="70" y="26" text-anchor="middle" fill="var(--muted)">before an attack</text><text x="400" y="26" text-anchor="middle" fill="var(--muted)">on the day prevention fails</text><path d="M8 38H132M140 38H652" stroke="var(--muted)" fill="none"/><path d="M8 34V42M132 34V42M140 34V42M652 34V42" stroke="var(--muted)" fill="none"/><rect x="8" y="54" width="124" height="70" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/><rect x="140" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="272" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="404" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="536" y="54" width="116" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="70" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Prevent</text><text x="202" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Detect</text><text x="334" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Investigate</text><text x="466" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Contain</text><text x="594" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Mitigate</text><text x="70" y="108" text-anchor="middle" fill="currentColor" font-size="13">stop it</text><text x="202" y="108" text-anchor="middle" fill="currentColor" font-size="13">notice it</text><text x="334" y="108" text-anchor="middle" fill="currentColor" font-size="13">work out how</text><text x="466" y="108" text-anchor="middle" fill="currentColor" font-size="13">limit its reach</text><text x="594" y="108" text-anchor="middle" fill="currentColor" font-size="13">recover trust</text><path d="M8 150H640" stroke="currentColor" fill="none"/><path d="M652 150L638 144V156Z" fill="currentColor"/><text x="652" y="172" text-anchor="end" fill="var(--muted)">time</text><text x="8" y="190" fill="currentColor">A design that can only prevent has nothing for the four on the right.</text></svg>`,
+      svg: `<svg viewBox="0 0 660 200" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="Prevent, detect, investigate, contain, mitigate along a timeline"><text x="70" y="26" text-anchor="middle" fill="var(--muted)">before an attack</text><text x="400" y="26" text-anchor="middle" fill="var(--muted)">on the day prevention fails</text><path d="M8 38H132M140 38H652" stroke="var(--muted)" fill="none"/><path d="M8 34V42M132 34V42M140 34V42M652 34V42" stroke="var(--muted)" fill="none"/><rect x="8" y="54" width="124" height="70" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/><rect x="140" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="272" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="404" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="536" y="54" width="116" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="70" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Prevent</text><text x="202" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Detect</text><text x="334" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Investigate</text><text x="466" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Contain</text><text x="594" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Mitigate</text><text x="70" y="108" text-anchor="middle" fill="currentColor" font-size="13">stop it</text><text x="202" y="108" text-anchor="middle" fill="currentColor" font-size="13">notice it</text><text x="334" y="108" text-anchor="middle" fill="currentColor" font-size="13">work out how</text><text x="466" y="108" text-anchor="middle" fill="currentColor" font-size="13">limit its reach</text><text x="594" y="108" text-anchor="middle" fill="currentColor" font-size="13">recover trust</text><path d="M8 150H640" stroke="currentColor" fill="none"/><path d="M652 150L638 144V156Z" fill="currentColor"/><text x="652" y="172" text-anchor="end" fill="var(--muted)">time</text><text x="8" y="190" fill="currentColor">A design that can only prevent has nothing for the four on the right.</text></svg>`,
     },
     {
       t: 'check',
@@ -243,6 +243,52 @@ So far each finding has landed in one domain, or two at most. Here's one that do
 - **Response:** if some are, what do you do with them?
 
 That single report touched six domains. The rest of this section builds the skill of walking a finding around the map like this.`,
+    {
+      t: 'worked',
+      title: 'Fixing the gateway in a safe order',
+      problem: `Go back to the gateway from the start of this lesson. It has three findings:
+
+1. a maintenance shell on a serial header that runs with full privileges;
+2. a shell password that is the same on every unit and can be read out of an image of the flash;
+3. no record of anything the device does.
+
+Its update path verifies a signature before every update, and that part is sound. Field technicians use the shell today to diagnose units. Plan the fix so that no unit loses its service path, and so that you can tell afterwards whether the fix worked.`,
+      steps: [
+        {
+          ask: 'Which domain does each finding belong to?',
+          md: `As the lesson placed them: the privileged shell is an **operating system** finding (nothing contains it), the shared password is a **secure development** finding (a default credential shipped on every unit), and the missing record is a **monitoring and response** finding. The update check needs no change.`,
+        },
+        {
+          ask: 'Which finding do you fix first?',
+          md: `The shell and its shared password. That weakness is known, and anyone who holds one unit and reads its flash can reach every other unit's shell with full privileges. The missing record matters, but it limits the damage of weaknesses you haven't found yet, so it comes second, as in the prediction earlier in this lesson.`,
+        },
+        {
+          ask: 'What has to be in place before you change the shell, so that no unit is stranded?',
+          md: `Two things. First, a recovery path: the signed update is sound, so it is your way to ship a correction if the new build misbehaves. Confirm on a development unit you own that the new build can still receive and apply a signed update, and keep the current known-good image. Second, an answer for the technicians: either a per-unit credential for the shell, or a production build without the shell and a separate, authenticated service procedure. Decide which before you take the old path away.`,
+        },
+        {
+          ask: 'In what order do you roll the change out, and what does each stage check?',
+          md: `Change one thing per release: the shell credential first, the event record in the next release, so that a new fault has one cause.
+
+- **Development unit:** the old shared password is refused, the new service path works, and a signed update still applies.
+- **A small group of field units:** they keep taking updates, and technicians can still diagnose them.
+- **The rest of the fleet**, only after the small group has run cleanly.`,
+        },
+        {
+          ask: 'How will you know afterwards that the fix holds?',
+          md: `This is the job of the third finding's fix. Once the next release records failed shell logins and update attempts, you can see attempts to use the old password, and fleet data shows which units still run the old build.`,
+        },
+      ],
+      takeaway: `Place each finding, fix the known and reachable one first, prove the recovery path before you remove anything, change one thing per release, and roll out in stages. Then add the record that tells you the fix is holding. Every control in this section is applied in that order.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: fixing findings on a working product',
+      md: `A security fix is still a change to a product that works. Removing a shell or tightening a credential can strand units that technicians reach only through that interface, and a faulty update can take down units that were running fine. Before you change anything, confirm on a development unit you own that the new build still accepts a signed update, keep the last known-good image, change one thing per release, and roll out to a small group first.
+
+Throughout this section, practise only on simulations, on paper, or on hardware you own.`,
+    },
     {
       t: 'refs',
       items: [

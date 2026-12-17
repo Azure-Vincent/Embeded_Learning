@@ -211,7 +211,7 @@ There is a third way, and you should avoid it: \`#ifdef TARGET_ESP32\` scattered
       t: 'figure',
       caption:
         'The two techniques side by side, using the names from the examples above. Link-time substitution puts one implementation in each build; a table of function pointers lets several live in one image, chosen by the pointer passed in.',
-      svg: `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+      svg: `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
   <defs><marker id="fwhal-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
   <path d="M340,10 V230" stroke="var(--line)" stroke-width="2" fill="none"/>
   <g stroke="currentColor" stroke-width="1.5">
@@ -798,6 +798,102 @@ int main(void)
         },
       ],
     },
+    {
+      t: 'figure',
+      caption:
+        'ADC_CTRL as this driver uses it, filled in for adc_read(3, …). Bits 1 to 3 are not used by this driver, and bit 8 is drawn only to show where an unchecked channel of 16 would land.',
+      svg: `<svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="100" y="50" width="60" height="44" fill="none" stroke-dasharray="5 4"/>
+    <rect x="160" y="50" width="60" height="44" fill="var(--sig2)" fill-opacity="0.2"/>
+    <rect x="220" y="50" width="60" height="44" fill="var(--sig2)" fill-opacity="0.2"/>
+    <rect x="280" y="50" width="60" height="44" fill="var(--sig2)" fill-opacity="0.2"/>
+    <rect x="340" y="50" width="60" height="44" fill="var(--sig2)" fill-opacity="0.2"/>
+    <rect x="400" y="50" width="60" height="44" fill="var(--surface)"/>
+    <rect x="460" y="50" width="60" height="44" fill="var(--surface)"/>
+    <rect x="520" y="50" width="60" height="44" fill="var(--surface)"/>
+    <rect x="580" y="50" width="60" height="44" fill="var(--sig1)" fill-opacity="0.2"/>
+    <path d="M164,104 H396 M404,104 H576 M584,104 H636" fill="none"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="130" y="40">8</text>
+    <text x="190" y="40">7</text>
+    <text x="250" y="40">6</text>
+    <text x="310" y="40">5</text>
+    <text x="370" y="40">4</text>
+    <text x="430" y="40">3</text>
+    <text x="490" y="40">2</text>
+    <text x="550" y="40">1</text>
+    <text x="610" y="40">0</text>
+    <text x="130" y="78">0</text>
+    <text x="190" y="78">0</text>
+    <text x="250" y="78">0</text>
+    <text x="310" y="78">1</text>
+    <text x="370" y="78">1</text>
+    <text x="430" y="78">0</text>
+    <text x="490" y="78">0</text>
+    <text x="550" y="78">0</text>
+    <text x="610" y="78">1</text>
+    <text x="280" y="126">CHANNEL, bits 7 to 4</text>
+    <text x="490" y="126">not used here</text>
+    <text x="610" y="126">START</text>
+    <text x="340" y="160">adc_read(3, …) writes (3 &lt;&lt; 4) | 1 = 0x31.</text>
+    <text x="340" y="184">A channel of 16 would spill into bit 8.</text>
+  </g>
+  <text x="10" y="78" font-weight="bold">ADC_CTRL</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Using the driver above, what value does `adc_read(5u, &raw)` write to `ADC_CTRL`?',
+          kind: 'code',
+          choices: [
+            {
+              t: '0x51',
+              ok: true,
+              why: `The channel goes into bits 4 to 7, so 5 << 4 = 0x50, and START is bit 0, giving 0x50 | 0x01 = 0x51.`,
+            },
+            {
+              t: '0x15',
+              why: `That puts the channel in the low bits and START at bit 4, which is the layout reversed. Check which field the shift moves the channel into.`,
+            },
+            {
+              t: '0x50',
+              why: `That selects channel 5 but leaves START clear, so no conversion would begin and the poll budget would run out.`,
+            },
+            {
+              t: '0x06',
+              why: `That adds 1 to the unshifted channel number, which sets bits 1 and 2 and leaves the channel field at zero.`,
+            },
+          ],
+        },
+        {
+          q: 'On one board the ADC never sets DONE. What does the caller of `adc_read` get back, and what is in its `raw` variable afterwards?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`ADC_ERR_TIMEOUT`, and `raw` keeps its old value',
+              ok: true,
+              why: `The poll budget runs out, so the driver counts the timeout, clears \`s_busy\` and returns \`ADC_ERR_TIMEOUT\`. It never reaches the line that writes \`*out\`, so \`raw\` is unchanged.`,
+            },
+            {
+              t: '`ADC_OK`, and `raw` holds whatever ADC_DATA reads',
+              why: `The success return is reached only after DONE has been seen. With DONE never set, the loop leaves through its other exit.`,
+            },
+            {
+              t: '`ADC_ERR_BUSY`, and `raw` is set to 0',
+              why: `BUSY is returned when another call already holds the guard. Here the guard was free, and the driver never writes \`*out\` on a failure path.`,
+            },
+            {
+              t: 'Nothing: the call loops until DONE is set',
+              why: `The loop has a second exit. When the poll budget runs out, it counts the timeout, clears the guard and returns.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `### Three driver styles: blocking, interrupt-driven and DMA
 
@@ -842,6 +938,34 @@ bool uart0_read_byte(uint8_t *out)
         {
           lines: '6-9',
           md: 'The ISR drains in a loop because several bytes may be waiting. On some UARTs, leaving one behind can mean you get no further interrupt.',
+        },
+      ],
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In the receive path above, the overrun counter keeps rising while the FIFO drop counter stays at zero. Where should you look first?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Code that keeps interrupts masked too long',
+              ok: true,
+              why: `An overrun means a byte was lost in the hardware before the ISR ran, while the ring buffer still had room. Something delayed the ISR, and long critical sections are the usual cause.`,
+            },
+            {
+              t: 'A main loop too slow to drain the FIFO',
+              why: `A slow main loop fills the ring buffer, and that shows up as FIFO drops. Those are zero here.`,
+            },
+            {
+              t: 'A ring buffer too small for the burst',
+              why: `A buffer that is too small also loses bytes as FIFO drops, which are counted separately. These losses happen before the byte reaches the buffer.`,
+            },
+            {
+              t: 'A baud-rate mismatch with the sender',
+              why: `A wrong baud rate corrupts bytes, but it does not make them arrive faster than the ISR can collect them.`,
+            },
+          ],
         },
       ],
     },
@@ -896,6 +1020,70 @@ On a failed read, \`t\` is whatever was there before. Often that's a plausible o
 
 To catch this, build with \`-Wall -Wextra\`, mark status-returning functions \`__attribute__((warn_unused_result))\` (GCC and Clang), and treat the warning as an error.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A driver waits on an RTOS semaphore that the I2C interrupt gives when a transfer finishes. Which wait follows rule 2?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Wait at most 10 ms, then return a timeout status',
+              ok: true,
+              why: `The wait now has a second exit, and the caller learns that the transfer failed. Choose the limit from the expected transfer time plus a margin.`,
+            },
+            {
+              t: 'Take it with `portMAX_DELAY`, as the ISR always gives it',
+              why: `\`portMAX_DELAY\` waits for ever. If the device never answers, the ISR never runs, and the task hangs as surely as the empty polling loop did.`,
+            },
+            {
+              t: 'Poll the semaphore in a loop until the ISR gives it',
+              why: `A loop with no second exit has the same flaw as a blocking wait, and it also burns CPU time the RTOS could give to other tasks.`,
+            },
+            {
+              t: 'Take it with a timeout and ignore the return value',
+              why: `The timeout gives the wait an exit, but the caller then carries on as if the transfer had worked and uses whatever is in the buffer.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Choosing a timeout for an I2C register read',
+      problem: `Your sensor driver reads two data bytes from a register at 100 kbit/s. On the bus that is five bytes: address + write, register number, address + read, and two data bytes, each taking 9 clock periods including its acknowledge bit. Time comes from \`hal_millis()\`, which counts whole milliseconds. Choose \`I2C_TIMEOUT_MS\` for the wait below, and decide what the driver does when it expires. (The code is a sketch: the register, counter and status names stand for your driver's own.)`,
+      code: C`status_t i2c_wait_done(void)
+{
+    uint32_t start = hal_millis();
+    while ((I2C_STATUS & I2C_DONE) == 0u) {
+        if ((uint32_t)(hal_millis() - start) >= I2C_TIMEOUT_MS) {
+            s_timeouts++;
+            return STATUS_TIMEOUT;
+        }
+    }
+    return STATUS_OK;
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'How long should the transaction take on a healthy bus?',
+          md: `One clock period at 100 kHz is 10 µs, so a byte with its acknowledge takes 9 × 10 = 90 µs. Five bytes take 5 × 90 = **450 µs**, about 0.5 ms, plus short gaps for the start, repeated start and stop conditions.`,
+        },
+        {
+          ask: 'How much margin should the timeout give?',
+          md: `Enough that a healthy device never hits it. A few times the expected time is a common choice: here **2 ms**, about 4.4 times 0.45 ms. If the device's datasheet allows it to stretch the clock, add the stated maximum.`,
+        },
+        {
+          ask: 'With a counter that ticks once per millisecond, does a test of `>= 2` guarantee 2 ms?',
+          md: `No. If the read starts just before a tick, the counter reaches start + 1 almost at once and start + 2 after little more than 1 ms. A difference of N ticks guarantees only N − 1 ms of real time, so to wait at least 2 ms you compare with **3**: \`I2C_TIMEOUT_MS\` = 3.`,
+        },
+        {
+          ask: 'What must the driver do when the timeout fires?',
+          md: `Count it, return a status that the caller can tell apart from a bad argument, and leave the caller's buffer untouched. The caller decides whether to retry. Meanwhile the main loop keeps running, so the watchdog is fed and the rest of the product carries on without that reading.`,
+        },
+      ],
+      takeaway: `Work out the expected time from the bus rate, multiply by a margin, and add one tick for the counter's resolution. The timeout turns a stuck bus from a dead product into one counted, reported failure.`,
+    },
 
     `## A bus-device driver layered on an I2C HAL
 
@@ -918,6 +1106,12 @@ The visualizer below shows a register read on the wire: start, address + write, 
       md: `It belongs in the device driver. Raw counts only mean something together with the device's datasheet, and the driver is the one place that has read it. The application should see \`int32_t\` milli-degrees. It shouldn't see a 12-bit left-justified two's-complement value.
 
 Use integers scaled to the smallest unit you need (m°C, mV, µA). Floating point costs code size. On cores without an FPU, it also costs considerable time. One such core is the Cortex-M0+ in the MSPM0L2228, which the 2026 eCTF reference design builds with \`-mfloat-abi=soft\`.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: connecting a new bus device',
+      md: `Before you wire an external chip to an I2C bus, read its datasheet for the supply voltage and the highest voltage its pins accept, and compare them with your board's. A device built for a lower supply can be damaged by pull-ups to a higher rail. Make the connections with the board unpowered, and check that the bus has pull-up resistors (I2C needs them, and modules often bring their own). Then let the driver's ID check at init confirm that the device answers before any other access.`,
     },
 
     {

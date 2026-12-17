@@ -74,7 +74,7 @@ int store_write(const uint8_t *msg, size_t msg_len)
 }
 `;
 
-const figWrap = `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="A 16-bit number line from 0 to 65535. The buffer occupies 0 to 255. The copy starts at 65530. The sum 65530 plus 10 wraps past 65535 back to 4, which is what the check compares with 256">
+const figWrap = `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor" role="img" aria-label="A 16-bit number line from 0 to 65535. The buffer occupies 0 to 255. The copy starts at 65530. The sum 65530 plus 10 wraps past 65535 back to 4, which is what the check compares with 256">
 <defs><marker id="secb2-arrow-wrap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
 <text x="340" y="26" text-anchor="middle" font-weight="600" fill="currentColor">16-bit values, 0 to 65535</text>
 <g stroke="currentColor" stroke-width="1.5">

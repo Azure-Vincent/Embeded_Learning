@@ -218,6 +218,34 @@ Minimal systems based on BusyBox provide the same information with fewer options
     }),
     `Let's apply the audit to the gateway. It gives findings you can rank at once: an unauthenticated root shell on telnet, a debugger listening on the network, and five services with no reason to be root. Commands 6 and 7 (output not shown) add two more: a root account with the vendor's default password, and a writable root filesystem.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'On your test unit, `ss -tulpn` lists `gdbserver` on `0.0.0.0:2345` and a helper of the web interface on `127.0.0.1:8080`. Which finding do you rank first?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'gdbserver, since it listens on every interface',
+              ok: true,
+              why: '`0.0.0.0` means any network interface, so anyone who can reach the device can talk to a debugger server that controls processes on it. The helper on `127.0.0.1` answers only processes on the device itself.',
+            },
+            {
+              t: 'The helper, because a port above 1024 means it has no access control',
+              why: 'A port number says nothing about authentication. What limits the helper is the address it listens on, which is local only.',
+            },
+            {
+              t: 'Both equally, because any listening socket is reachable from the network',
+              why: 'The address column is the point of the check. `127.0.0.1` is the loopback address, which other machines cannot reach.',
+            },
+            {
+              t: 'Neither, because `ss` only lists sockets that root opened itself',
+              why: 'Run as root, the command lists every socket with its owning process, whoever opened it. Two real entry points were found.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'predict',
       q: "The web interface has a command-injection defect. Consider two builds. In build A it runs as root, as shipped. In build B it runs as user `webui`, which owns only `/var/lib/webui`; no other change is made. In which build can the injected command read the cloud agent's credential file, which is owned by root with mode 0600?",
       choices: [
@@ -305,9 +333,111 @@ On images that use systemd as the init system, each of these mechanisms is a lin
         },
       ],
     }),
+    {
+      t: 'figure',
+      caption:
+        'What each part of the webui unit file refuses a hijacked webui process. The layers are independent checks, each applied to the operations it covers. The MAC row applies only if the image has a mandatory access control policy (next section). All of them are enforced by the kernel.',
+      svg: `<svg viewBox="0 0 700 470" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <text x="20" y="26" fill="currentColor">layer (from the unit file)</text>
+  <text x="300" y="26" fill="currentColor">what a hijacked webui process is refused</text>
+  <line x1="20" y1="38" x2="680" y2="38" stroke="var(--line)"/>
+  <rect x="20" y="50" width="260" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="150" y="73" text-anchor="middle" fill="currentColor">User=webui</text>
+  <text x="300" y="73" fill="currentColor">reading the agent's 0600 credential file</text>
+  <rect x="20" y="96" width="260" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="150" y="119" text-anchor="middle" fill="currentColor">capability bounding set</text>
+  <text x="300" y="119" fill="currentColor">root powers other than binding port 80</text>
+  <rect x="20" y="142" width="260" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="150" y="165" text-anchor="middle" fill="currentColor">NoNewPrivileges</text>
+  <text x="300" y="165" fill="currentColor">gaining rights through setuid programs</text>
+  <rect x="20" y="188" width="260" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="150" y="211" text-anchor="middle" fill="currentColor">ProtectSystem, ReadWritePaths</text>
+  <text x="300" y="211" fill="currentColor">writing anywhere but /var/lib/webui</text>
+  <rect x="20" y="234" width="260" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="150" y="257" text-anchor="middle" fill="currentColor">PrivateDevices</text>
+  <text x="300" y="257" fill="currentColor">opening the sensor's device node</text>
+  <rect x="20" y="280" width="260" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="150" y="303" text-anchor="middle" fill="currentColor">RestrictAddressFamilies</text>
+  <text x="300" y="303" fill="currentColor">raw packet sockets, exotic protocols</text>
+  <rect x="20" y="326" width="260" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="150" y="349" text-anchor="middle" fill="currentColor">SystemCallFilter</text>
+  <text x="300" y="349" fill="currentColor">system calls outside @system-service</text>
+  <rect x="20" y="372" width="260" height="36" rx="4" fill="var(--sunk)" stroke="currentColor" stroke-dasharray="5 3"/>
+  <text x="150" y="395" text-anchor="middle" fill="currentColor">MAC policy (if used)</text>
+  <text x="300" y="395" fill="currentColor">anything outside the policy, even as root</text>
+  <rect x="20" y="420" width="660" height="38" rx="4" fill="var(--copper-soft)" stroke="currentColor"/>
+  <text x="350" y="444" text-anchor="middle" fill="currentColor">the kernel enforces every one of these checks</text>
+</svg>`,
+    },
     `What if your image doesn't use systemd? Many embedded images don't, and BusyBox init or another small init system is common. The kernel mechanisms are the same, and other tools apply them. The service can drop privileges itself at start-up (bind the port, then change user and install its filter), a small launcher can do it on its behalf, or a container runtime can.
 
-What matters is that the image has *some* documented place where each service's user, capabilities and filter are stated.
+What matters is that the image has *some* documented place where each service's user, capabilities and filter are stated.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Confining a service without stopping it',
+      md: `Every directive in a unit file takes something away, and taking away something the service really uses stops it working: a write to a directory that is now read-only, a device node hidden by a private \`/dev\`, a system call outside the filter. Often the service starts and then fails later, on the first code path that needs the missing access.
+
+So confine one service at a time, on a test unit or an image you own. Check \`systemd-analyze security\` for what is in effect, then exercise the service's real function (not only "it started") and read its log for refused operations. Keep the previous unit file so that you can put it back, and ship the change in a release image through the A/B update scheme, so the previous slot is the way back if something was missed.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You copy the `webui` sandbox lines, including `PrivateDevices=yes`, into the unit for `sensord`, which reads `/dev/acme_sensor`. What happens when you restart `sensord` on the test unit?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'It cannot open the sensor node, so readings stop',
+              ok: true,
+              why: 'The directive gives the service a private `/dev` with only harmless pseudo-devices, so the sensor node is not there to open. That is right for the web interface and breaks the one service that needs the hardware.',
+            },
+            {
+              t: 'Nothing changes, because the directive only affects network devices',
+              why: 'The directive is about device nodes under `/dev`, and hardware nodes such as the sensor\'s are among what it hides.',
+            },
+            {
+              t: 'It can open the node without belonging to the device\'s group',
+              why: 'A private `/dev` narrows what the service can see. It never grants access that the service\'s user identity lacks.',
+            },
+            {
+              t: 'The sensor driver is unloaded for every other process as well',
+              why: 'The directive changes one service\'s private view of the filesystem. The driver and its node stay as they were for every other process.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Moving sensord off root',
+      problem: `On the gateway, \`sensord\` runs as root (PID 241 in the process list). Suppose its documentation and a check on your test unit show that it needs exactly three things: read and write access to \`/dev/acme_sensor\`, a state directory \`/var/lib/sensord\`, and a Unix-domain socket to hand readings to the other services. It binds no network port. Plan the change and roll it out so that readings never stop on a unit in service.`,
+      steps: [
+        {
+          ask: 'Which identity should it run as, and how does it keep access to the device node?',
+          md: 'Create a user and group `sensor` at image build time, with no password and no login shell. Change the node from mode 0666 to 0660 with group `sensor`, through the device manager\'s rules (the next lesson shows the rule). Now `sensord` can open the node and other services cannot.',
+        },
+        {
+          ask: 'Which capabilities does it need?',
+          md: 'None. It binds no low port and configures nothing in the kernel, so it gets no capabilities at all, and `NoNewPrivileges=yes` stops it gaining any through a setuid program.',
+        },
+        {
+          ask: 'Which of the webui lines carry over, and which must change?',
+          md: '`ProtectSystem=strict`, `ProtectHome=yes` and `PrivateTmp=yes` carry over, with `ReadWritePaths=/var/lib/sensord`. `PrivateDevices=yes` must **not** carry over, because it would hide the sensor node. `RestrictAddressFamilies=AF_UNIX` is enough, since it only uses a local socket. `SystemCallFilter=@system-service` is a reasonable start.',
+        },
+        {
+          ask: 'How do you test it before it ships?',
+          md: 'On a test unit: restart the service, check `systemd-analyze security sensord.service`, confirm that readings still arrive at the other services, and read the log for refused operations. Then check the negative cases: as `webui`, opening `/dev/acme_sensor` fails; from `sensord`\'s context, writing outside `/var/lib/sensord` fails. Reboot once and repeat, because the node\'s permissions are applied at every boot.',
+        },
+        {
+          ask: 'What is the way back if a unit in the field misbehaves?',
+          md: 'The change ships in a release image through the A/B update scheme, so the previous slot, with the old unit, is still there to fall back to. On the bench you can restore the previous unit file. Roll it out to a few units first and watch for missing readings before the rest.',
+        },
+      ],
+      takeaway:
+        'Start from what the service really needs, grant exactly that (here, a group on one device node and one writable directory), copy only the sandbox lines that do not remove a need, and test the real function and the refusals before a staged rollout with the old slot as the way back.',
+    },
+    \`## Mandatory access control: a policy root can't override
 
 ## Mandatory access control: a policy root can't override
 

@@ -45,16 +45,16 @@ Two properties of this arrangement shape everything else in the lesson:
       t: 'figure',
       caption:
         'Where transparent flash encryption sits. The CPU sees plaintext, the external flash chip holds only ciphertext, and the key never leaves the microcontroller. Illustrative block diagram, not to scale.',
-      svg: `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
-  <defs><marker id="feArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+      svg: `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="seca2-fe-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
   <rect x="10" y="20" width="520" height="200" rx="8" fill="none" stroke="var(--muted)" stroke-dasharray="6 4"/>
   <text x="22" y="42" fill="var(--muted)">inside the microcontroller</text>
   <rect x="160" y="55" width="100" height="40" rx="5" fill="var(--copper-soft)" stroke="currentColor"/>
   <text x="210" y="80" text-anchor="middle" fill="currentColor">key (OTP)</text>
   <rect x="275" y="55" width="120" height="40" rx="5" fill="var(--surface)" stroke="currentColor"/>
   <text x="335" y="80" text-anchor="middle" fill="currentColor">tweak: offset</text>
-  <line x1="210" y1="95" x2="210" y2="128" stroke="currentColor" stroke-width="1.5" marker-end="url(#feArr)"/>
-  <line x1="335" y1="95" x2="335" y2="128" stroke="currentColor" stroke-width="1.5" marker-end="url(#feArr)"/>
+  <line x1="210" y1="95" x2="210" y2="128" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-fe-arrow)"/>
+  <line x1="335" y1="95" x2="335" y2="128" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-fe-arrow)"/>
   <rect x="25" y="130" width="80" height="56" rx="5" fill="var(--surface)" stroke="currentColor"/>
   <text x="65" y="163" text-anchor="middle" fill="currentColor">CPU</text>
   <rect x="175" y="130" width="220" height="56" rx="5" fill="var(--mask-soft)" stroke="currentColor"/>
@@ -66,9 +66,9 @@ Two properties of this arrangement shape everything else in the lesson:
   <rect x="575" y="130" width="110" height="56" rx="5" fill="var(--sunk)" stroke="currentColor"/>
   <text x="630" y="153" text-anchor="middle" fill="currentColor">flash chip</text>
   <text x="630" y="174" text-anchor="middle" fill="currentColor">ciphertext</text>
-  <line x1="107" y1="158" x2="173" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#feArr)" marker-end="url(#feArr)"/>
-  <line x1="397" y1="158" x2="418" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#feArr)" marker-end="url(#feArr)"/>
-  <line x1="522" y1="158" x2="573" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#feArr)" marker-end="url(#feArr)"/>
+  <line x1="107" y1="158" x2="173" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#seca2-fe-arrow)" marker-end="url(#seca2-fe-arrow)"/>
+  <line x1="397" y1="158" x2="418" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#seca2-fe-arrow)" marker-end="url(#seca2-fe-arrow)"/>
+  <line x1="522" y1="158" x2="573" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#seca2-fe-arrow)" marker-end="url(#seca2-fe-arrow)"/>
   <text x="140" y="208" text-anchor="middle" fill="var(--muted)">plaintext</text>
   <text x="548" y="120" text-anchor="middle" fill="var(--muted)">ciphertext</text>
   <text x="350" y="252" text-anchor="middle" fill="currentColor">A clip on the flash pins reads ciphertext; the key stays on the left of the line.</text>
@@ -790,8 +790,8 @@ The bootloader's rule is short. If it finds a slot still in *trial* at boot, the
       t: 'figure',
       caption:
         'The life of one slot in an A/B design. A new image gets exactly one trial boot; only a confirmed image may raise the anti-rollback floor, and anything that leaves a slot in trial sends the bootloader back to the other slot.',
-      svg: `<svg viewBox="0 0 700 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
-  <defs><marker id="abArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+      svg: `<svg viewBox="0 0 700 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="seca2-ab-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
   <rect x="20" y="50" width="130" height="50" rx="6" fill="var(--surface)" stroke="currentColor"/>
   <text x="85" y="80" text-anchor="middle" fill="currentColor">new</text>
   <rect x="270" y="50" width="130" height="50" rx="6" fill="var(--warn-soft)" stroke="currentColor"/>
@@ -805,15 +805,15 @@ The bootloader's rule is short. If it finds a slot still in *trial* at boot, the
   <rect x="520" y="135" width="170" height="56" rx="6" fill="var(--copper-soft)" stroke="currentColor"/>
   <text x="605" y="158" text-anchor="middle" fill="currentColor">floor may rise</text>
   <text x="605" y="179" text-anchor="middle" fill="currentColor">here, and only here</text>
-  <line x1="150" y1="75" x2="267" y2="75" stroke="currentColor" stroke-width="1.5" marker-end="url(#abArr)"/>
+  <line x1="150" y1="75" x2="267" y2="75" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-ab-arrow)"/>
   <text x="208" y="40" text-anchor="middle" fill="currentColor">first boot</text>
-  <line x1="400" y1="75" x2="527" y2="75" stroke="currentColor" stroke-width="1.5" marker-end="url(#abArr)"/>
+  <line x1="400" y1="75" x2="527" y2="75" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-ab-arrow)"/>
   <text x="465" y="40" text-anchor="middle" fill="currentColor">self-test passes</text>
   <line x1="605" y1="100" x2="605" y2="133" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <line x1="335" y1="100" x2="335" y2="212" stroke="currentColor" stroke-width="1.5" marker-end="url(#abArr)"/>
+  <line x1="335" y1="100" x2="335" y2="212" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-ab-arrow)"/>
   <text x="347" y="145" fill="currentColor">reset before confirm,</text>
   <text x="347" y="166" fill="currentColor">or app rejects itself</text>
-  <line x1="270" y1="240" x2="193" y2="240" stroke="currentColor" stroke-width="1.5" marker-end="url(#abArr)"/>
+  <line x1="270" y1="240" x2="193" y2="240" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-ab-arrow)"/>
 </svg>`,
     },
 
@@ -1387,8 +1387,8 @@ There's one general idea to carry between chips: **the route back to an open dev
       t: 'figure',
       caption:
         'Two places to put a debug lock, on the same time line from reset. A lock in OTP or boot configuration is in force before any code runs; a lock written by main() leaves a window for a probe connecting under reset. Illustrative, not to scale.',
-      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
-  <defs><marker id="dbArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="seca2-db-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
   <text x="30" y="40" fill="currentColor">Lock held in OTP or boot configuration</text>
   <rect x="30" y="50" width="650" height="36" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
   <text x="355" y="73" text-anchor="middle" fill="currentColor">debug closed from reset onward</text>
@@ -1397,7 +1397,7 @@ There's one general idea to carry between chips: **the route back to an open dev
   <text x="230" y="155" text-anchor="middle" fill="currentColor">window: a probe can connect and halt</text>
   <rect x="430" y="132" width="250" height="36" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
   <text x="555" y="155" text-anchor="middle" fill="currentColor">closed</text>
-  <line x1="30" y1="195" x2="685" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#dbArr)"/>
+  <line x1="30" y1="195" x2="685" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-db-arrow)"/>
   <line x1="30" y1="188" x2="30" y2="202" stroke="currentColor" stroke-width="1.5"/>
   <line x1="430" y1="188" x2="430" y2="202" stroke="currentColor" stroke-width="1.5"/>
   <text x="30" y="224" fill="var(--muted)">reset released</text>
@@ -1578,7 +1578,7 @@ void mpu_setup(void)
       t: 'figure',
       caption:
         'The three regions set up by the code above. Region 2 overlaps the bottom of region 1 and wins because it has the higher number. The addresses are the placeholders from the code, and sizes are not to scale.',
-      svg: `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+      svg: `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
   <text x="140" y="30" text-anchor="middle" fill="var(--muted)">flash</text>
   <rect x="40" y="40" width="200" height="190" rx="4" fill="var(--surface)" stroke="currentColor"/>
   <text x="140" y="110" text-anchor="middle" fill="currentColor">region 0</text>
@@ -1929,11 +1929,11 @@ One thing ties all the phases together, and it's the threat table from the threa
       t: 'figure',
       caption:
         'One threat row followed through the lifecycle, using the rollback threat from the update lesson. Each box is something a person can check.',
-      svg: `<svg viewBox="0 0 700 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
-  <defs><marker id="lcArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+      svg: `<svg viewBox="0 0 700 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="seca2-lc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
   <rect x="20" y="12" width="660" height="40" rx="6" fill="var(--copper-soft)" stroke="currentColor"/>
   <text x="350" y="37" text-anchor="middle" fill="currentColor">Threat row: an old, validly signed image is installed (rollback)</text>
-  <line x1="120" y1="52" x2="120" y2="86" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
+  <line x1="120" y1="52" x2="120" y2="86" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-lc-arrow)"/>
   <rect x="20" y="90" width="200" height="72" rx="6" fill="var(--surface)" stroke="currentColor"/>
   <text x="120" y="112" text-anchor="middle" fill="currentColor" font-weight="600">Requirement</text>
   <text x="120" y="133" text-anchor="middle" fill="currentColor">an image below the</text>
@@ -1946,9 +1946,9 @@ One thing ties all the phases together, and it's the threat table from the threa
   <text x="580" y="112" text-anchor="middle" fill="currentColor" font-weight="600">Verification</text>
   <text x="580" y="133" text-anchor="middle" fill="currentColor">test: an older signed</text>
   <text x="580" y="152" text-anchor="middle" fill="currentColor">image is refused</text>
-  <line x1="220" y1="126" x2="247" y2="126" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
-  <line x1="450" y1="126" x2="477" y2="126" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
-  <path d="M580 162 V182 H235 V202" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
+  <line x1="220" y1="126" x2="247" y2="126" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-lc-arrow)"/>
+  <line x1="450" y1="126" x2="477" y2="126" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-lc-arrow)"/>
+  <path d="M580 162 V182 H235 V202" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-lc-arrow)"/>
   <rect x="135" y="205" width="200" height="72" rx="6" fill="var(--surface)" stroke="currentColor"/>
   <text x="235" y="227" text-anchor="middle" fill="currentColor" font-weight="600">Release</text>
   <text x="235" y="248" text-anchor="middle" fill="currentColor">checklist: floor at the</text>
@@ -1957,7 +1957,7 @@ One thing ties all the phases together, and it's the threat table from the threa
   <text x="465" y="227" text-anchor="middle" fill="currentColor" font-weight="600">Field</text>
   <text x="465" y="248" text-anchor="middle" fill="currentColor">a security fix raises</text>
   <text x="465" y="267" text-anchor="middle" fill="currentColor">the security version</text>
-  <line x1="335" y1="241" x2="362" y2="241" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
+  <line x1="335" y1="241" x2="362" y2="241" stroke="currentColor" stroke-width="1.5" marker-end="url(#seca2-lc-arrow)"/>
 </svg>`,
     },
 
@@ -2093,6 +2093,36 @@ out:
       md: '`crypto_verify(img, len, sig); boot(img);` compiles without complaint. So does `if (verify(...) == OK);` with a stray semicolon. In both, the image boots whatever the check said. There are three things to do about it. Turn on warnings as errors. Mark verification functions so the compiler warns when their result is unused. And include a negative test (a bad signature must not boot) that would catch either one.',
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Here `count`, `total` and `i` are 32-bit unsigned values, and a message sets `count` to 0x40000001. What does this code do?',
+          code: 'uint32_t total = count * 4u;           /* count comes from the message */\nif (total > 64u) return -1;            /* dst holds 64 bytes */\nfor (uint32_t i = 0; i < count; i++)\n    memcpy(&dst[4u * i], &src[4u * i], 4u);',
+          kind: 'code',
+          choices: [
+            {
+              t: 'total becomes 4, so the loop writes far past dst',
+              ok: true,
+              why: '0x40000001 × 4 = 0x100000004, and only the low 32 bits are kept, which is 4. The check passes, but the loop still runs count times. A checked multiply would have reported the overflow before the comparison.',
+            },
+            {
+              t: 'total is 0x100000004, so the check returns -1',
+              why: 'A 32-bit unsigned variable cannot hold a 33-bit result. The product is reduced modulo 2^32 before the comparison ever sees it.',
+            },
+            {
+              t: 'The multiply traps at run time and the task stops',
+              why: 'Unsigned arithmetic in C wraps silently. Nothing traps, which is why the rules ask you to check before you compute.',
+            },
+            {
+              t: 'total becomes 0, so the check passes and nothing is copied',
+              why: 'Work out the low 32 bits of 0x100000004: they are not zero. And the loop is bounded by count, not by total.',
+            },
+          ],
+        },
+      ],
+    },
+
     `## Static analysis and fuzzing on host builds
 
 Rules help, but people break rules without noticing. So the verification phase uses tools to find what the rules missed.
@@ -2182,6 +2212,72 @@ Here's a reasonable starting list:
 **Records**
 - Test evidence stored with the release. Sign-off by a second person. Known residual risks listed.`,
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A release candidate passes every Build and Secrets item. On a unit from the production flow, a probe still attaches to the debug port. What does the checklist tell you to do?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Stop the release: a device-state item failed',
+              ok: true,
+              why: 'Each item is a gate, and the debug item says a probe attach must fail. Firmware items passing says nothing about the state the factory left the unit in.',
+            },
+            {
+              t: 'Ship it, because all the firmware items passed',
+              why: 'The device-state items exist because a correct image can still sit on a unit configured wrongly. Passing one group does not excuse another.',
+            },
+            {
+              t: 'Ship it and plan to close the port in a later update',
+              why: 'That puts open units in the field now on a promise. The checklist is there so a failed item blocks the release, not so it gets scheduled.',
+            },
+            {
+              t: 'Record the open port as a residual risk and ship',
+              why: 'Residual risks are decisions made and recorded during design. A failed test of a control the specification requires is a defect, not an accepted risk.',
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: factory provisioning',
+      md: `Provisioning burns one-way settings into every unit it touches, so a mistake in the script is repeated across a whole batch. Change the script only through review, run the changed version on development units first and read back every setting, and keep the old and new versions side by side in the records. On the line, read back each unit's state and quarantine any unit that does not match; don't correct it by hand with ad hoc eFuse or configuration writes, which turn one wrong unit into an unknown one.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Writing the lifecycle trail for a factory-configuration threat',
+      problem: `Take this threat row: "Units leave the factory with flash encryption still in development mode, so anyone with a USB-serial cable can flash their own plaintext program and read the flash decrypted." It is one of the typical failures at the start of this lesson. Write one item per phase, from requirement to field, each something a person can check.`,
+      steps: [
+        {
+          ask: 'What is the testable requirement?',
+          md: 'For example: "Every shipped unit reads back flash encryption in release mode: counter eFuse write-protected, download-mode encrypt disabled, and the firmware\'s own start-up check returning true." It names the condition and how to observe it, and it points at the threat row.',
+        },
+        {
+          ask: 'What design element meets it?',
+          md: 'Scripted provisioning that selects release mode, plus an end-of-line test that reads the mode back and refuses to pass any unit that is not in release mode. The data-at-rest lesson showed the start-up check a factory test can call.',
+        },
+        {
+          ask: 'How do you verify the test itself, without risking a good unit?',
+          md: 'Run the end-of-line test against a development board deliberately left in development mode: it must fail. Run it against a release-mode development unit: it must pass. A test that has never been seen to fail has not been shown to work.',
+        },
+        {
+          ask: 'What does the release and production record hold?',
+          md: 'A checklist line "flash encryption in its production mode", ticked by a second person with evidence from units out of the production flow, and factory test records showing every unit\'s read-back. Units that fail are quarantined, not reworked on the line.',
+        },
+        {
+          ask: 'What is the plan if it still happens in the field?',
+          md: 'Triage with the factory records to find which serial numbers passed without a valid read-back, rate the exposure with the threat model, and decide how those units are handled. Then the review step asks which phase should have caught it, and changes that phase.',
+        },
+      ],
+      takeaway:
+        'A threat row is handled only when every phase has an item someone can check, and the check itself has been seen to fail on a unit made wrong on purpose. Use reversible development units for that negative test, never production stock.',
+    },
+
     `## Incident response and updates in the field
 
 The product has shipped. Assume a vulnerability report will arrive, and prepare the path before it does. The path has eight steps.
@@ -2196,6 +2292,39 @@ The product has shipped. Assume a vulnerability report will arrive, and prepare 
 8. **Review.** Ask which phase should have caught it, and what changes there.
 
 Two questions decide how well all this goes, and both are answered at design time: *can you update the devices?* and *can you stop the old version coming back?* The update lesson was about exactly those two.`,
+
+    {
+      t: 'worked',
+      title: 'Staging a security release across a fleet',
+      problem: `A security fix, release 3.2 with security version 3, is ready for a fleet of 2,000 units currently on 3.1 (security version 2). The devices use signed A/B updates with trial boot, and the floor rises when an image confirms. You have four development units. Plan the rollout so that a problem found part-way through costs as little as possible. The stage sizes below are an example, not a rule.`,
+      steps: [
+        {
+          ask: 'What happens before any customer unit receives 3.2?',
+          md: 'The full hardening checklist, however urgent the fix. On the development units: update from 3.1, confirm, read the floor back as 3, check that 3.1 is now refused, and check that an interrupted update recovers to a bootable image.',
+        },
+        {
+          ask: 'How big are the stages?',
+          md: 'For example 2%, then 20%, then the rest: 2,000 × 0.02 = 40 units, 2,000 × 0.20 = 400 units, and 2,000 − 40 − 400 = 1,560 units. Small first stages limit how many units meet a problem you did not find on the bench.',
+        },
+        {
+          ask: 'What decides whether the next stage goes ahead?',
+          md: 'The confirm rate from trial boots, and where the failures fall. A unit that fails its trial is back on 3.1 with its floor still at 2, so it is not stranded. If confirmations drop, or cluster on one hardware revision, pause and fix before the next stage. The back end tracks which units have not updated yet.',
+        },
+        {
+          ask: 'What can you no longer take back after each stage?',
+          md: 'Every unit that confirmed now has a floor of 3, and 3.1 can never return to it. If 3.2 shows a fault after confirming, the only way out is forward: a new release with security version 3 or higher. Keep the release pipeline ready for that before you start.',
+        },
+      ],
+      takeaway:
+        'A staged rollout works because the floor moves only on units that confirmed. Prove the update and the fallback on development units, grow the stages only while confirmations stay healthy, and remember that each confirmed unit can only move forward.',
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: shipping a fix in a hurry',
+      md: `An urgent fix is the release most likely to take working devices down, because it is the one where steps get skipped. Run the whole checklist, rehearse the update on development units, and roll out in stages while watching trial-boot confirmations. Don't sign an old, vulnerable image with a new security version to "roll back" a bad release: that makes the floor protect the flaw. If a release goes wrong after confirming, fix forward with a new release.`,
+    },
 
     {
       t: 'exercise',

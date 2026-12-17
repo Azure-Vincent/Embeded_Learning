@@ -135,6 +135,57 @@ That's smaller. It also removes every other CA from the set of parties that coul
 
 The cost is operational, and it has two parts. You must be able to replace the anchor before it expires, or if it's compromised, through the signed update path. And the store itself must be integrity-protected (covered by secure boot, or in protected storage), because whoever can rewrite the anchor store chooses whom the device trusts.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: "A device's anchor store holds only the vendor's private CA. Someone obtains a certificate from a public CA for the vendor's exact server name and presents it. What happens?",
+          kind: 'security',
+          choices: [
+            {
+              t: 'The chain check fails at the device',
+              ok: true,
+              why: "The certificate verifies up to a public root, and that root isn't in this device's store. A correct name doesn't rescue a chain that ends at an anchor the device never trusted.",
+            },
+            {
+              t: 'It is accepted, because the name matches',
+              why: 'The name check is one of four. A matching name only means something once the chain has been shown to end at a stored anchor.',
+            },
+            {
+              t: 'It is accepted, because public CAs are trusted',
+              why: 'Public CAs are trusted by devices that carry their roots. Storing one private anchor removes them from the set of issuers this device accepts.',
+            },
+            {
+              t: 'It fails only once the certificate expires',
+              why: "Expiry is a separate check. A fresh certificate from an issuer the device doesn't trust is refused before dates matter.",
+            },
+          ],
+        },
+        {
+          q: 'Over DTLS, a record arrives with a sequence number the receiver has already accepted. What does the receiver do?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Drops it and keeps the connection',
+              ok: true,
+              why: 'The replay window remembers which sequence numbers were seen. Ordinary networks duplicate datagrams without any attack, so a duplicate is discarded and the session carries on.',
+            },
+            {
+              t: 'Closes the connection, as TLS does',
+              why: 'Over UDP, duplicates happen with nobody attacking. Tearing down the session for each one would make the link unusable, which is why DTLS handles them differently.',
+            },
+            {
+              t: 'Accepts it, since its tag is valid',
+              why: 'The tag is valid because the record is a genuine copy. Freshness comes from the sequence number, and that is what the receiver checks here.',
+            },
+            {
+              t: 'Asks the sender for a fresh cookie',
+              why: 'The cookie belongs to the handshake, where it stops a forged source address from making the server do work. It plays no part in record replay.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'exercise',
       prompt: `A device stores one root certificate. A server presents a chain of two certificates: its own (the leaf) and one intermediate issued by that root. Counting only public-key signature verifications the device performs during a TLS 1.3 handshake with server authentication, **how many are there?**`,
       hints: [
@@ -150,6 +201,36 @@ The cost is operational, and it has two parts. You must be able to replace the a
 3. The server's CertificateVerify signature over the handshake transcript, verified with the leaf's public key.
 
 This count is a design input. On a microcontroller without a public-key accelerator, each verification takes noticeable time. That's one reason to keep chains short and to prefer elliptic-curve keys. Measure it on your target.`,
+    },
+    {
+      t: 'worked',
+      title: 'Replacing the trust anchor without cutting off the fleet',
+      problem: `The 20 000 sensors from the start of this lesson, now fixed, hold one private root, R1, in their anchor store. R1 has to be replaced by a new root, R2, well before it expires. The sensors receive firmware, anchor store included, through the signed update path, and they download that update over the same TLS channel.
+
+Assume a firmware campaign reaches 99.5 % of the fleet, and that the rest are units that are switched off or out of coverage. Plan the order of the changes.`,
+      steps: [
+        {
+          ask: 'What happens if the server switches to a certificate issued under R2 first?',
+          md: 'Every sensor still holds only R1, so the chain check fails on all 20 000 and none of them can connect. The update that would add R2 travels over that same channel, so the fleet has lost the path that would fix it.',
+        },
+        {
+          ask: 'What must the devices hold before the server changes anything?',
+          md: 'Both anchors. Ship an update whose store holds R1 and R2. The server keeps presenting its R1 chain, so nothing changes yet for units that haven\'t updated, and the updated units accept either chain.',
+        },
+        {
+          ask: 'How many sensors still hold only R1 when the campaign stops?',
+          md: '20 000 × 0.5 % = 20 000 × 0.005 = 100 sensors. Switching the server cuts each of them off when it next comes online. Decide for them in advance: wait longer, or plan a service visit with a local update, and write the decision down.',
+        },
+        {
+          ask: 'How do you switch the server so that you can go back?',
+          md: 'Move one server endpoint to the R2 chain first, keep the R1 certificate and key installed so you can switch back, and watch for connection failures from units that report the dual-anchor firmware. There should be none. Widen only then.',
+        },
+        {
+          md: 'Remove R1 from the store last, in a later update, once the server has served R2 long enough that you won\'t switch back. Removing it is what ends R1\'s ability to vouch for anyone, and it is also what removes your way back, so it comes at the end.',
+        },
+      ],
+      takeaway:
+        "Add the new anchor, then change the server, then remove the old anchor, and count units at each step. A device's channel is usually also its update path, so any change that breaks the channel must be preceded by an update that prepares for it.",
     },
     `## Mutual authentication with a per-device identity
 

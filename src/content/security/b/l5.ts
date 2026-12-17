@@ -150,6 +150,57 @@ For each weakness, here's what it gives an adversary and what they need in order
 - From **rollback**: the vulnerabilities of an old version, with a genuine signature. Condition: a copy of the old image, which update servers and archives provide.
 - From an **open debug port or serial bootloader**: the whole image and the RAM contents, including keys, and the ability to alter them. Condition: physical access to pads on the board.
 - From a **readable image**: every embedded secret, and a map of where to look for the other weaknesses in this half of the section.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A teammate notes that the MSPM0L2228 boot configuration routine checks the application with a 32-bit CRC, and concludes that the part will only run images your team built. What is wrong with that conclusion?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Anyone who modifies the image can compute a new CRC for it',
+              ok: true,
+              why: 'A CRC has no key. It catches accidental corruption, and whoever changes the image recomputes the CRC over the new bytes, so it says nothing about who built them.',
+            },
+            {
+              t: 'A 32-bit CRC is too short; a 64-bit CRC would authenticate the image',
+              why: 'Length changes how many random errors slip through. A longer CRC still has no secret in it, so anyone can recompute it after a change.',
+            },
+            {
+              t: 'The CRC is only checked after the image has already started running',
+              why: 'When the check runs is not the problem here. Even a CRC checked before every jump would pass a modified image that carries a recomputed CRC.',
+            },
+            {
+              t: 'Nothing is wrong, provided the expected CRC is kept in NONMAIN',
+              why: 'Whoever writes a new image can write its CRC as well, because the configuration words are programmed with the image. A CRC cannot tell your build from theirs.',
+            },
+          ],
+        },
+        {
+          q: 'Your release bootloader still accepts images signed with the development key, and the private half of that key sits in the team repository. Who can now install arbitrary code on a shipped unit through the update path?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Anyone who has ever had a copy of the repository',
+              ok: true,
+              why: 'The private development key lets its holder produce a valid signature for any image, and the release bootloader accepts that signature. Every clone and every backup of the repository is now a signing service.',
+            },
+            {
+              t: 'Nobody, because production units also check the version number',
+              why: 'A version check compares a number inside the signed header. Whoever holds a trusted key signs the header too, and can put any version in it.',
+            },
+            {
+              t: 'Only someone who also has the production signing key',
+              why: 'The bootloader accepts either key, so the development key alone is enough. A second trusted key adds a second way in.',
+            },
+            {
+              t: 'Only someone with physical access to the debug port',
+              why: 'The update path carries code without any help from the debug port. The weak point here is which signatures the update path accepts.',
+            },
+          ],
+        },
+      ],
+    },
     { t: 'callout', kind: 'sim', md: SCOPE },
     widget(
       'secure-boot-chain',
@@ -248,10 +299,78 @@ Part A describes the mechanisms. Here they are as a review checklist. The order 
         },
       ],
     }),
+    {
+      t: 'figure',
+      caption:
+        'The acceptance order of update_check: each check runs only on an image that passed the checks to its left, and every failure ends in a rejection (the UPD_ result codes), never in using the image.',
+      svg: `<svg viewBox="0 0 700 225" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="secb-l5-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <line x1="100" y1="42" x2="430" y2="42" stroke="var(--line)" stroke-width="2"/>
+  <text x="265" y="30" text-anchor="middle" fill="var(--muted)">header fields not yet trusted</text>
+  <line x1="460" y1="42" x2="690" y2="42" stroke="var(--line)" stroke-width="2"/>
+  <text x="575" y="30" text-anchor="middle" fill="var(--muted)">signed fields trusted</text>
+  <text x="16" y="88" fill="currentColor">image</text>
+  <text x="16" y="106" fill="currentColor">arrives</text>
+  <line x1="72" y1="92" x2="98" y2="92" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l5-arrow)"/>
+  <rect x="100" y="60" width="150" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="175" y="86" text-anchor="middle" fill="currentColor">1. structure</text>
+  <text x="175" y="108" text-anchor="middle" fill="var(--muted)">magic, length</text>
+  <line x1="250" y1="92" x2="278" y2="92" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l5-arrow)"/>
+  <rect x="280" y="60" width="150" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="355" y="86" text-anchor="middle" fill="currentColor">2. signature</text>
+  <text x="355" y="108" text-anchor="middle" fill="var(--muted)">header + body</text>
+  <line x1="430" y1="92" x2="458" y2="92" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l5-arrow)"/>
+  <rect x="460" y="60" width="150" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="535" y="86" text-anchor="middle" fill="currentColor">3. version</text>
+  <text x="535" y="108" text-anchor="middle" fill="var(--muted)">signed ≥ minimum</text>
+  <line x1="610" y1="92" x2="628" y2="92" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l5-arrow)"/>
+  <rect x="630" y="60" width="60" height="64" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+  <text x="660" y="97" text-anchor="middle" fill="currentColor">use</text>
+  <line x1="175" y1="124" x2="175" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l5-arrow)"/>
+  <line x1="355" y1="124" x2="355" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l5-arrow)"/>
+  <line x1="535" y1="124" x2="535" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l5-arrow)"/>
+  <text x="183" y="152" fill="var(--muted)">fail</text>
+  <text x="363" y="152" fill="var(--muted)">fail</text>
+  <text x="543" y="152" fill="var(--muted)">fail</text>
+  <rect x="100" y="170" width="150" height="40" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="175" y="195" text-anchor="middle" fill="currentColor">BAD_FORMAT</text>
+  <rect x="280" y="170" width="150" height="40" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="355" y="195" text-anchor="middle" fill="currentColor">BAD_SIGNATURE</text>
+  <rect x="460" y="170" width="150" height="40" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="535" y="195" text-anchor="middle" fill="currentColor">ROLLBACK</text>
+</svg>`,
+    },
     `4. **Raise the minimum version only after the new image has booted and confirmed itself.** If you raise it at install time, a bad release becomes a permanently dead unit, because the unit can no longer go back to the image that worked.
 5. **Production keys only** in production bootloaders. Make the release build fail if a development key is present.
 6. **Close or authenticate every service interface** as a manufacturing step: debug port, ROM bootloader, console. Where you need field diagnosis, prefer an authenticated unlock tied to the individual device (challenge-response, lesson 4) over a port left open.
 7. **No secrets in the image.** Per-device secrets go into protected storage at provisioning. Encrypt external flash where the platform supports it, with a key that never leaves the chip.`,
+    {
+      t: 'worked',
+      title: 'Raising the minimum version without stranding a unit',
+      problem: `A unit runs security version 7, and its protected minimum is 7. You are shipping version 8. The update path uses the order of checks above (structure, then signature, then version), and equal versions are accepted.
+
+Plan when the minimum moves from 7 to 8, and the tests that show the plan works. For the plan, assume version 8 might fail to start on a hardware variant you haven't tested.`,
+      steps: [
+        {
+          ask: 'Does a correctly signed version 8 pass the checks on a unit whose minimum is 7? Does version 7?',
+          md: 'Both pass. 8 ≥ 7, and 7 ≥ 7 because equal versions are accepted. While the minimum is 7, the unit can still go back to the release it is running now.',
+        },
+        {
+          ask: 'Suppose the installer raises the minimum to 8 at install time, and version 8 then fails to start. What can the unit run?',
+          md: 'Nothing it already has. The boot stage rejects 7 as a rollback (7 < 8), and 8 does not run. The unit can only wait for a newer signed image through whatever recovery path it has. That is the "permanently dead unit" of item 4, and across a fleet it happens to every unit of the untested variant at once.',
+        },
+        {
+          ask: 'So at which moment is it safe to raise the minimum?',
+          md: 'After version 8 has booted on this unit and confirmed itself, for example by passing its start-up self-test. Until then the minimum stays at 7, so if 8 fails, 7 is still a valid image to reinstall. After confirmation, the code that is allowed to write the minimum raises it to 8.',
+        },
+        {
+          ask: 'Which images do you offer the unit to show the plan worked?',
+          md: 'Before confirmation, power-cycle the unit and check that it still accepts 7. After confirmation, offer 7 and expect `UPD_ROLLBACK`; offer 8 again and expect it to be accepted, since equal versions are allowed; offer an image signed with the development key and expect `UPD_BAD_SIGNATURE`.',
+        },
+      ],
+      takeaway:
+        'The minimum is the one value in the update path that only goes up, so move it last, after evidence that the new image works on this unit. The same rule carries over to any one-way setting: change it only after the state it locks in has been shown to work.',
+    },
     {
       t: 'callout',
       kind: 'mistake',
@@ -272,6 +391,18 @@ A password- or key-authenticated debug unlock (where the chip offers one) keeps 
 
 How do you choose? For products holding secrets that matter after the sale, such as payment keys or content keys, disable permanently and design diagnostics into the application. For products where field repair matters more, use the authenticated option and erase secrets as part of the unlock.`,
     },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Locking a unit without bricking it',
+      md: `Some of the settings in this lesson are one-way. ESP32 secure boot and flash encryption are enabled by programming eFuses, and a minimum version kept in one-time-programmable fuses can only go up. Choosing "SW-DP fully disabled" on an MSPM0 closes the port you would otherwise use to recover the part. Applied with the wrong key or to a broken image, any of these can leave a unit you can't get back into.
+
+- Do it first on a development unit you own and can afford to lose, with the exact image, keys and steps the production line will use.
+- Before the irreversible step, prove the way back: the locked unit must still accept an authenticated update, and you must have tried that update on the same configuration.
+- Where the chip offers a reversible or password-protected form of a setting, try that form first and confirm the behaviour before choosing the permanent one.
+- Record every value you program, keep the signing keys and a known-good image backed up, and confirm the result with a connection attempt on the unit, as the mistake callout above says.
+- Follow part A and the vendor's documentation for the exact procedure; this checklist doesn't replace them.`,
+    },
     `## Verifying the defences
 
 A defence you haven't tested is only a claim. These are the tests that turn the checklist above into evidence:
@@ -281,6 +412,45 @@ A defence you haven't tested is only a claim. These are the tests that turn the 
 - An end-of-line check on each manufactured unit that reads back the lock configuration, plus a periodic sample audit with a debug probe.
 - A CI job that scans the release image for development keys, credentials and factory strings.
 - After a field update that raises the minimum version, offer the previous release and expect a rollback rejection.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Power-fail and update tests on units you can recover',
+      md: `The power-fail test exists to find a unit that boots neither image. If the design has that defect, the test will produce such a unit, so run it where that is cheap to undo.
+
+- Use development units with a working programming connection, so a unit that stops booting can be reflashed. Run the test before the debug port is locked on those units.
+- Cut power with a controlled, current-limited bench supply or a switch, not by pulling connectors by hand.
+- Keep the known-good image and the signed test variants for the matrix in one labelled place, so that a test image never reaches a production unit.
+- Roll field updates out in stages: a few units first, then a larger group, and watch for units that fail to confirm before any minimum version is raised.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "In the release test matrix, one image has its body untouched but its header edited so that the version reads 9 instead of 7. The unit's minimum is 7. What do you write in the expected-result column before running it?",
+          kind: 'security',
+          choices: [
+            {
+              t: 'Rejected as a bad signature',
+              ok: true,
+              why: 'The signature covers the header as well as the body, so changing any header field breaks it. The version is never compared, because it cannot be trusted until the signature has passed.',
+            },
+            {
+              t: 'Accepted, since the body is unchanged',
+              why: 'The body is only part of the signed data. A design that ignored the header would have the "wrong bytes" gap described earlier in the lesson.',
+            },
+            {
+              t: 'Rejected as a rollback',
+              why: 'Nine is above the minimum of 7, so a version test would pass. And the version test only runs on an image that has already passed the signature check.',
+            },
+            {
+              t: 'Accepted as an upgrade to version 9',
+              why: "Only the holder of the signing key can produce a header that says 9 with a matching signature. The edited header still carries the original header's signature.",
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'exercise',
       prompt: `Review this bootloader fragment. It runs at every reset. List the defects and say what each allows; then write the corrected order of operations in words or pseudocode.`,

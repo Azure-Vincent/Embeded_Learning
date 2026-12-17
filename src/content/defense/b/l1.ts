@@ -650,6 +650,35 @@ First, the data fills 2600 of the 4096 bytes, so 1496 bytes of the region are sl
 Second, alignment wastes address space between sections, and with several tasks this adds up on a small part. There are ways to recover most of it: ARMv7-M subregions can trim a region in eighths, and ARMv8-M MPUs describe regions by base and limit address with a finer granularity. Check which architecture your core implements before you do the layout.`,
     },
     {
+      t: 'worked',
+      title: 'Fitting the sensor task into its regions',
+      problem: `The sensor task needs **700 bytes** of private data and a stack of **384 words**. On this 32-bit port each stack word is **4 bytes**. The MPU is ARMv7-M, so each region is a power of two in size and its base is a multiple of that size. The port gives each task its stack region plus **3** per-task regions, and the sensor task also needs the I2C peripheral. The linker script is free to place the task's sections anywhere in RAM from \`0x20003000\` upwards. Plan the stack and data regions.`,
+      steps: [
+        {
+          ask: 'How many bytes does the stack need, and which region size holds it?',
+          md: '384 words × 4 bytes = 1536 bytes. 1024 is too small, so the stack region is the next power of two: **2048 bytes**.',
+        },
+        {
+          ask: 'The region is 2048 bytes whatever you do. What should happen to the 2048 - 1536 = 512 bytes it adds?',
+          md: 'Give them to the stack: declare it as 2048 ÷ 4 = **512 words**. The extra memory becomes headroom for the task, instead of slack that the linker might fill with some other variable the task could then reach.',
+        },
+        {
+          ask: 'Which region size holds the data, and how much of it is slack?',
+          md: '700 bytes needs a **1024-byte** region, leaving 1024 - 700 = **324 bytes** of slack. Pad the output section to the full 1024 bytes so nothing unrelated lands there.',
+        },
+        {
+          ask: 'Which goes lower in memory, the stack or the data, and are the bases valid?',
+          md: 'The stack grows downwards, so whatever sits directly below it is what an overflow hits. Put the **stack lower**: \`0x20003000\` to \`0x200037FF\`, then the data at \`0x20003800\` to \`0x20003BFF\`. \`0x20003000\` is a multiple of 2048 and \`0x20003800\` a multiple of 1024 (both remainders are 0), so both bases are valid. An overflow now runs below \`0x20003000\`, outside the task\'s map, and faults. With the data below the stack, the overflow would have overwritten the task\'s own data with no fault at all.',
+        },
+        {
+          ask: 'Does the plan fit the budget, and how do you confirm it on the board?',
+          md: 'Per-task regions: data and I2C, so **2 of 3**, with one spare. Confirm in a test build on your own board: the deliberate stack overflow test from the lesson must produce a recorded fault, and the normal workload must run without one.',
+        },
+      ],
+      takeaway:
+        'Round each region up to a power of two, give any rounding of the stack to the stack itself, pad data sections, and place each stack so that the memory below it is outside the task\'s map. Then prove the layout with the overflow test before you trust it.',
+    },
+    {
       t: 'exercise',
       prompt: `Review this system-call handler from a privileged kernel service. The caller is an unprivileged task. Find every way a hostile task could use it to read or write memory it has no right to, and state the check that closes each.`,
       code: ADC_SYSCALL,

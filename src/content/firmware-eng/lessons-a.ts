@@ -128,7 +128,7 @@ Now look back at the table. A shared \`count\` variable breaks the rule, because
       t: 'figure',
       caption:
         'The receive path from UART to main loop. The interrupt is the only writer of head and the main loop the only writer of tail; each side only reads the other index.',
-      svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+      svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
   <defs><marker id="fwrx-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
   <g stroke="currentColor" stroke-width="1.5">
     <rect x="10" y="30" width="110" height="60" rx="6" fill="var(--surface)"/>
@@ -1099,7 +1099,7 @@ Defences catch an overflow. Design rules stop it from happening, by keeping the 
       t: 'figure',
       caption:
         'The first row of the table above, drawn as two RAM layouts (proportions are illustrative). With the stack above .bss, an overflow silently overwrites variables; with the stack at the bottom of RAM, it runs out of RAM and faults at once.',
-      svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+      svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
   <defs><marker id="fwstk-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--bad)"/></marker></defs>
   <g stroke="currentColor" stroke-width="1.5">
     <rect x="150" y="40" width="180" height="70" fill="var(--copper-soft)"/>
@@ -1407,7 +1407,7 @@ The structure that does fit reactive code is the **state machine**.`,
       t: 'figure',
       caption:
         'The same stretch of time in the blocking lock and in a state machine (illustrative, not to scale). A LOCK command that arrives during delay_ms(5000) is not seen until the delay ends; the state machine sees it on its next short pass.',
-      svg: `<svg viewBox="0 0 680 220" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+      svg: `<svg viewBox="0 0 680 220" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
   <defs><marker id="fwtl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
   <g stroke="currentColor" stroke-width="1">
     <rect x="130" y="55" width="40" height="32" fill="var(--sig1)" fill-opacity="0.3"/>

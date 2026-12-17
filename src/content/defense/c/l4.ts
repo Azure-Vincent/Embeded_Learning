@@ -259,7 +259,7 @@ The "filter" option under Restrict looks like this on an embedded Linux device.`
           ],
         },
         {
-          q: 'The gateway opens an outbound TLS connection to its broker on port 8883, and the rule set has no rule for 8883. Do the broker\'s replies get in?',
+          q: "The gateway opens an outbound TLS connection to its broker on port 8883, and the rule set has no rule for 8883. Do the broker's replies get in?",
           kind: 'code',
           choices: [
             {
@@ -352,7 +352,7 @@ Choose \`capacity\` and \`refill_ms\` for a page bucket and a login bucket, and 
         },
         {
           ask: 'What refill gives normal use some headroom, and what does a flood get through?',
-          md: 'Normal use needs one request per 2 s, which is `refill_ms = 2000` with no margin. Choose 500 ms, four times the need, so ordinary use never empties the bucket. A flood for one hour gets 12 + 3 600 s ÷ 0.5 s = 12 + 7 200 = 7 212 requests. That bounds the work the device does, which is this bucket\'s job.',
+          md: "Normal use needs one request per 2 s, which is `refill_ms = 2000` with no margin. Choose 500 ms, four times the need, so ordinary use never empties the bucket. A flood for one hour gets 12 + 3 600 s ÷ 0.5 s = 12 + 7 200 = 7 212 requests. That bounds the work the device does, which is this bucket's job.",
         },
         {
           ask: 'What does a login bucket with `capacity = 3` and `refill_ms = 10000` allow in an hour?',
@@ -474,6 +474,62 @@ A **hardware one-way link** has no rule set to get wrong and nothing to compromi
 Choose hardware enforcement when the requirement really is "telemetry out, nothing in". Choose a gateway when inward flows are needed, keep the list short, and treat the gateway as the most security-critical firmware in the product. A common compromise is to use both: a one-way path for telemetry and a separate, narrow, authenticated path for the few commands.
 
 Be careful with software settings that resemble hardware ones. A CAN controller's listen-only mode stops a node transmitting, but it's a register setting, and firmware that has been taken over can change it. Leaving the transmit line unconnected can't be undone from software.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Telemetry must go from the control side to a display unit, and the telemetry protocol waits for an acknowledgement of each message before sending the next. The team wants a hardware one-way link. What follows?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'The protocol has to change first',
+              ok: true,
+              why: 'A one-way link has no return path, so an acknowledgement can never arrive. The protocol must be redesigned around repetition or sequence numbers before the link can carry it.',
+            },
+            {
+              t: 'The link carries the acknowledgements',
+              why: 'A link that is physically one-way cannot carry anything back, whatever the software on either end expects.',
+            },
+            {
+              t: 'Listen-only mode can stand in for it',
+              why: 'Listen-only is a register setting that compromised firmware can change, and it leaves the acknowledgement problem where it was.',
+            },
+            {
+              t: 'Telemetry must then be encrypted',
+              why: 'Encryption decides who can read the data. The problem here is the direction in which the acknowledgements need to travel.',
+            },
+          ],
+        },
+      ],
+    },
+    `The default-deny rules from the segmentation section have to be introduced on a network that is already running. Here's how to do that without cutting a device off.`,
+    {
+      t: 'worked',
+      title: 'Moving installed controllers into a filtered segment',
+      problem: `A building has 40 HVAC controllers on a flat network. The vendor's flow table lists two flows, as in the diagram earlier: management station → controller on TCP 443, and controller → broker on TCP 8883. The plan is to move the controllers into a device zone behind a filter that allows only those flows.
+
+Before enforcing, the filter runs for 7 days with the same rules but a final rule that counts what *would* be dropped instead of dropping it. The counter shows 40 outbound connections each night, one per controller, to an update server on TCP 443. (All numbers are assumptions for the example.) Plan the change.`,
+      steps: [
+        {
+          ask: 'What would enforcement have done to the nightly connections?',
+          md: 'They match neither documented flow, so the filter would drop them. Over 7 days that is 40 × 7 = 280 refused update checks, and no controller would receive another update. Nothing would look broken until the day an update mattered.',
+        },
+        {
+          ask: 'What do you change before enforcing?',
+          md: "Add the flow as narrowly as you can name it: controllers → the update server's address, TCP 443, outbound only. Then tell the vendor their flow table is missing it, since the next customer will meet the same gap. Run the counting mode again until the would-drop counter stays at zero for controller traffic.",
+        },
+        {
+          ask: 'How do you enforce in stages?',
+          md: 'Enforce for one or two controllers first and exercise every function on them, including a firmware update from the update server and a management session from the station. Then widen to the rest. The segment test from the verification list is exactly this check.',
+        },
+        {
+          ask: 'What is the way back, and what must it not depend on?',
+          md: 'Keep the previous rule set saved on the filter, so reverting is one change made at the filter itself. It must not depend on reaching the controllers, because a mistake in the rules is precisely what would stop you reaching them.',
+        },
+      ],
+      takeaway:
+        'Run a new rule set in counting mode first, turn every unexplained would-drop into either a documented flow or a finding, enforce on a few devices while testing updates and management, and keep a way back that lives on the filter.',
     },
     `## Outbound-only connectivity
 

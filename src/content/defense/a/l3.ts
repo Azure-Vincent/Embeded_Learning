@@ -280,12 +280,52 @@ Second, row 1 has the largest consequence. Secure boot protects the firmware. Bu
 
 Third, "Accept" appears four times, and each time it comes with a reason tied to what the adversary must already have. A blank row carries no such reason.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'Row 10 makes the Kestrel console transmit-only in production. A later revision adds a command shell on that console so that field staff can change parameters. Following the order of controls in the method, what should the review ask for first?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Keep the shell out of production builds',
+              ok: true,
+              why: `Lock comes first: an interface that doesn't exist needs no further control. If field staff truly need it, the next step is to authenticate it, and the reason goes in the table.`,
+            },
+            {
+              t: 'Encrypt the console so commands cannot be read',
+              why: `Encryption hides what is sent. It does nothing to stop someone at the pads sending commands of their own, and the method prefers removing the interface.`,
+            },
+            {
+              t: 'Log every shell command to protected storage',
+              why: `Detection tells you afterwards what someone did. It ranks below the controls that stop it, and here the interface can be removed.`,
+            },
+            {
+              t: 'Accept it, as the pads sit inside the enclosure',
+              why: `The enclosure is a delay, not a trust boundary. An accept entry needs a reason naming what the adversary must already have, and the console pads give full control of U1.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: running the verification column',
+      md: `Several tests in the last column change a real board: altering a byte of external flash, holding SW1 through reset, cutting power during a write. Do them on a development unit you own, never on an aircraft that will fly or a unit someone depends on. Before you attach a clip or a logic-analyser lead, power the board down, and check that the tool's logic levels and ground match the board. Power the board from a current-limited supply while you test. Read out and keep the external flash contents and a known-good image first, so that a test that corrupts the parameters can be undone.`,
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: drawing the trust boundary around the enclosure',
       md: `"It is inside the box" is the reasoning behind unauthenticated parameter storage, plain buses to security chips and live debug pads. The enclosure does belong in the threat model, as a *delay* and, with a tamper switch, as a *detector*. It is never the reason a wire needs no control.
 
 There's a related mistake: trusting a component because it's on your own board. A radio module, a GNSS receiver and a display controller all run firmware you didn't write and can't verify. So they sit outside the boundary, and what they send is input.`,
+    },
+    {
+      t: 'figure',
+      caption:
+        'Part of Kestrel FC-1 drawn as packages and nets. The trust boundary runs around U1 and U6, not around the enclosure, so SPI2 to U2 and the I2C1 bus that leaves through J3 are both surface. Layout is illustrative.',
+      svg: `<svg viewBox="0 0 680 305" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="Enclosure containing U1 and U6 inside the trust boundary, with U2 and J3 outside it"><text x="20" y="24" fill="var(--muted)">Enclosure: a delay, and with a tamper switch a detector</text><rect x="20" y="36" width="520" height="232" rx="6" fill="none" stroke="var(--muted)" stroke-dasharray="6 4"/><text x="50" y="66" fill="currentColor">Trust boundary: around U1 and U6 only</text><rect x="50" y="82" width="150" height="80" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="3"/><rect x="250" y="82" width="150" height="80" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="3"/><text x="125" y="116" text-anchor="middle" fill="currentColor">U1 MCU</text><text x="125" y="140" text-anchor="middle" font-size="13" fill="currentColor">keys, fuses</text><text x="325" y="116" text-anchor="middle" fill="currentColor">U6 secure</text><text x="325" y="140" text-anchor="middle" font-size="13" fill="currentColor">element</text><path d="M200 150H250M225 150V222H530M125 162V200" stroke="currentColor" stroke-width="2" fill="none"/><text x="300" y="214" fill="currentColor">I2C1</text><text x="133" y="186" fill="currentColor">SPI2</text><rect x="50" y="200" width="150" height="46" rx="6" fill="var(--surface)" stroke="currentColor"/><text x="125" y="228" text-anchor="middle" fill="currentColor">U2 SPI flash</text><rect x="530" y="212" width="20" height="20" fill="var(--surface)" stroke="currentColor"/><text x="558" y="210" fill="currentColor">J3</text><text x="558" y="244" font-size="13" fill="var(--muted)">to the mast</text><text x="20" y="292" fill="currentColor">Every net that leaves U1 or U6 is surface: observe, modify, interrupt.</text></svg>`,
     },
     {
       t: 'callout',
@@ -300,6 +340,58 @@ There's a related mistake: trusting a component because it's on your own board. 
 The design uses the third option for integrity, and adds encryption to keep the mission secret. The small safety-critical subset (geofence limits, failsafe settings) is additionally mirrored in internal flash.
 
 The general rule is: first try to remove the crossing, then authenticate, then add encryption if there is something to hide.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A small device on the J3 mast cable holds SDA low on I2C1 while U1 is waiting for the compass and for U6. Which verb is this, and what must the firmware already have to stay safe?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Interrupt; a defined behaviour for lost replies',
+              ok: true,
+              why: `Holding a line low reads nothing and changes no value; it stops the traffic. A decision that waits on a reply that never comes must fall back to the defined safe behaviour, so that the stall can't make it fail open.`,
+            },
+            {
+              t: 'Observe; an encrypted session with U6',
+              why: `A held line carries no data to observe. Encryption hides traffic, but here there is no traffic at all.`,
+            },
+            {
+              t: 'Modify; a MAC on each reply from U6',
+              why: `A MAC lets U1 reject a changed reply. In this attack no reply arrives, so there is nothing for the MAC to check.`,
+            },
+            {
+              t: 'Interrupt; nothing, as a stalled bus does no harm',
+              why: `The lesson's table of verbs notes that interruption sometimes makes a security decision fail open. Whether it does here depends on what the firmware does when a reply never arrives.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: "Locking Kestrel's debug and boot loader without losing the unit",
+      problem: `On a Kestrel FC-1 development unit you own, row 10 calls for debug disabled by lifecycle fuse, and row 11 for the ROM loader disabled or restricted in fuses. Both are irreversible. Once both are done, the only ways to change the firmware are a signed image over J7 USB (row 9) and an update file on the J9 microSD card that the bootloader reads (row 12). Plan the order of the two locks and the checks around them.`,
+      steps: [
+        {
+          ask: 'What must you prove before either fuse is burned?',
+          md: `The recovery path. A signed image over J7 installs and boots, and a signed update file on J9 installs. An unsigned file and a downgraded file are both refused, which is the verification for rows 9 and 12. If these don't work while debug is still open, locking the unit would leave you with a board you can't update.`,
+        },
+        {
+          ask: 'Which lock goes first?',
+          md: `The loader (row 11), while debug is still open. Then check it the way row 11 says: hold SW1 through reset, and the loader must give no access to flash. If this step goes wrong, the debug probe can still reach U1 to investigate and reflash.`,
+        },
+        {
+          ask: 'What do you check after closing debug?',
+          md: `Row 10's test: the probe fails to connect, and the console ignores input. Then repeat the first step on the locked unit. A signed update over J7 and from J9 must still install, because those are now the only ways in for you as well as for an adversary.`,
+        },
+        {
+          ask: 'What carries over to production?',
+          md: `The same order in the factory script, with a readback before each irreversible step and a record per unit, as the Secure boot lesson describes. Production units get the script only after development units have passed every check in it.`,
+        },
+      ],
+      takeaway: `Prove the recovery path first, then remove the interfaces one at a time, keeping the stronger way back (here, debug) until last. After each lock, check that the lock holds and that the recovery path still works.`,
     },
     `## Your turn: Tidewater PC-2`,
     {

@@ -215,7 +215,7 @@ Assume a firmware campaign reaches 99.5 % of the fleet, and that the rest are un
         },
         {
           ask: 'What must the devices hold before the server changes anything?',
-          md: 'Both anchors. Ship an update whose store holds R1 and R2. The server keeps presenting its R1 chain, so nothing changes yet for units that haven\'t updated, and the updated units accept either chain.',
+          md: "Both anchors. Ship an update whose store holds R1 and R2. The server keeps presenting its R1 chain, so nothing changes yet for units that haven't updated, and the updated units accept either chain.",
         },
         {
           ask: 'How many sensors still hold only R1 when the campaign stops?',
@@ -226,7 +226,7 @@ Assume a firmware campaign reaches 99.5 % of the fleet, and that the rest are un
           md: 'Move one server endpoint to the R2 chain first, keep the R1 certificate and key installed so you can switch back, and watch for connection failures from units that report the dual-anchor firmware. There should be none. Widen only then.',
         },
         {
-          md: 'Remove R1 from the store last, in a later update, once the server has served R2 long enough that you won\'t switch back. Removing it is what ends R1\'s ability to vouch for anyone, and it is also what removes your way back, so it comes at the end.',
+          md: "Remove R1 from the store last, in a later update, once the server has served R2 long enough that you won't switch back. Removing it is what ends R1's ability to vouch for anyone, and it is also what removes your way back, so it comes at the end.",
         },
       ],
       takeaway:

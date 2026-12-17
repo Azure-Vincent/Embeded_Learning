@@ -431,6 +431,85 @@ Here is the same parser with all three defects fixed, and with a test that cover
         },
       ],
     }),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'CI builds the host tests with `-fsanitize=undefined` only. Someone adds a test in which the parser reads 8 bytes past the end of a heap buffer, and the output of the test is still correct. What does CI report?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'A heap-buffer-overflow, because every sanitizer checks memory accesses',
+              why: 'Each sanitizer instruments one class of error. Reads past a heap block belong to AddressSanitizer, and this build does not enable it.',
+            },
+            {
+              t: 'Nothing, because UBSan does not check reads past a heap block',
+              ok: true,
+              why: 'UndefinedBehaviorSanitizer checks operations such as invalid shifts and signed overflow. It missed the over-read in the worked example too; finding that takes AddressSanitizer.',
+            },
+            {
+              t: 'A compile error, because `-fsanitize` makes warnings fatal too',
+              why: 'Sanitizer options add run-time checks. Making warnings fatal is the job of `-Werror`, and a run-time length produces no warning anyway.',
+            },
+            {
+              t: 'A failed test, because the over-read changes the printed output',
+              why: 'The output stays correct here. That is the case the lesson warns about: an over-read into mapped memory usually "works".',
+            },
+          ],
+        },
+        {
+          q: 'The UBSan job prints a report about the shift in `msg_tag`, yet CI shows the job as passed. Which option was missing from the build?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`-fno-sanitize-recover=all`',
+              ok: true,
+              why: 'By default UBSan prints its report and continues, so the process can still exit with status 0. This option makes every report fatal, which a gate needs.',
+            },
+            {
+              t: '`-Werror`',
+              why: 'That option acts at compile time, on warnings. The shift report appears at run time, after compilation has already succeeded.',
+            },
+            {
+              t: '`-fno-omit-frame-pointer`',
+              why: 'It makes the stack trace in a report more useful. It has no effect on whether the report ends the process.',
+            },
+            {
+              t: '`-fsanitize=address,undefined`',
+              why: 'Adding ASan widens what is checked, but UBSan would still report and carry on without the recover setting.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Turning on -Werror without stopping the team',
+      problem: `CI for a fictional product compiles with \`-Wall\`, and the last build log has **214** warnings. You want warnings to become a gate. Sorting the log shows that **138** come from vendor SDK headers and the rest from your own files. The team can fix and review about **20** warnings a week alongside normal work.`,
+      steps: [
+        {
+          ask: 'What happens if you add `-Werror` today?',
+          md: `Every build fails, including the build of an urgent fix. Under that pressure the usual outcome is that someone removes the flag again, and the gate is gone.`,
+        },
+        {
+          ask: 'Which warnings can you set aside without changing any code?',
+          md: `Include the vendor headers as system headers with \`-isystem\`, as the lesson describes. The 138 SDK warnings leave your output, and 214 − 138 = **76** remain, all in code you own.`,
+        },
+        {
+          ask: 'How long until the count reaches zero, and what stops it growing meanwhile?',
+          md: `76 ÷ 20 = 3.8, so about **4 weeks**. Meanwhile, make CI fail if the warning count rises above a recorded baseline, and lower the baseline as fixes land. New code can't add warnings even before the flag is on.`,
+        },
+        {
+          ask: 'How do you keep the fixes from changing behaviour?',
+          md: `A warning fix is a code change. A cast added to silence \`-Wsign-compare\` can hide the very bug the warning pointed at. So each fix is reviewed, and the host tests run under the sanitizers before it merges. Keep each change small, so that a regression points at one place.`,
+        },
+        {
+          ask: 'When, and how, do you turn on `-Werror`?',
+          md: `When the count on the main branch is zero, add \`-Werror\` in CI in a change of its own. If it fails a build in a way you didn't expect, revert that one change, fix the cause and turn it on again.`,
+        },
+      ],
+      takeaway: `Turn a noisy check into a gate in stages: remove the noise you can't fix, freeze a baseline, bring it down with reviewed fixes, then make the check fatal. The same sequence works for static-analysis findings.`,
+    },
     `## Why reproducible builds matter for security
 
 All the gates so far examine source code. But what gets signed is a binary. How do you know the binary came from the source that passed the gates?
@@ -522,6 +601,91 @@ The sketch below puts these rules together as the checks a signing service runs 
       ],
     },
     {
+      t: 'figure',
+      caption:
+        'Binding the signature to the tested bytes. The signer looks up a passing test record by digest, so the tested binary can be signed and a rebuilt one, with a new digest, is refused.',
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="dfd-l2-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <rect x="10" y="40" width="120" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="70" y="66" text-anchor="middle" font-weight="600">build</text>
+  <text x="70" y="88" text-anchor="middle" fill="var(--muted)">binary B</text>
+  <rect x="160" y="40" width="160" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="240" y="66" text-anchor="middle" font-weight="600">test stage</text>
+  <text x="240" y="88" text-anchor="middle" fill="var(--muted)">records digest, PASS</text>
+  <rect x="350" y="40" width="150" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="425" y="66" text-anchor="middle" font-weight="600">sign request</text>
+  <text x="425" y="88" text-anchor="middle" fill="var(--muted)">names the digest</text>
+  <rect x="530" y="40" width="160" height="64" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="610" y="66" text-anchor="middle" font-weight="600">signer</text>
+  <text x="610" y="88" text-anchor="middle" fill="var(--muted)">looks up the record</text>
+  <line x1="130" y1="72" x2="158" y2="72" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l2-arrow)"/>
+  <line x1="320" y1="72" x2="348" y2="72" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l2-arrow)"/>
+  <line x1="500" y1="72" x2="528" y2="72" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l2-arrow)"/>
+  <line x1="610" y1="104" x2="610" y2="158" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l2-arrow)"/>
+  <rect x="530" y="160" width="160" height="64" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+  <text x="610" y="186" text-anchor="middle">signs exactly</text>
+  <text x="610" y="208" text-anchor="middle">the tested bytes B</text>
+  <rect x="160" y="160" width="160" height="64" rx="6" fill="var(--surface)" stroke="currentColor" stroke-dasharray="5 4"/>
+  <text x="240" y="186" text-anchor="middle">rebuild for release</text>
+  <text x="240" y="208" text-anchor="middle" fill="var(--muted)">binary B2, new digest</text>
+  <line x1="320" y1="192" x2="348" y2="192" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#dfd-l2-arrow)"/>
+  <rect x="350" y="160" width="150" height="64" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="425" y="186" text-anchor="middle">no test record:</text>
+  <text x="425" y="208" text-anchor="middle">refused</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Test record #418 is PASS for digest D. Before requesting the signature, the release engineer rebuilds the same commit at a different optimisation level to save 2 KB, and submits the new binary. What does the signing service in the sketch do?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Signs it, because it was built from the same reviewed commit',
+              why: 'The service looks test records up by the digest of the bytes. A different build is different bytes, and "same commit" is not accepted in place of a test.',
+            },
+            {
+              t: 'Refuses, because the new digest has no passing record',
+              ok: true,
+              why: 'Changing compiler options changes the generated code, so the binary has a new digest that no test stage has recorded. The sketch refuses exactly that.',
+            },
+            {
+              t: 'Signs it, because a smaller image can only remove code',
+              why: 'A change of optimisation level changes generated code throughout, and none of it was tested. The size says nothing about behaviour.',
+            },
+            {
+              t: 'Refuses, because only the tester may ask for a signature',
+              why: 'The sketch places no limit on who requests. It requires two approvers other than the requester.',
+            },
+          ],
+        },
+        {
+          q: 'Two independently set-up builders build the same release commit. You compare their images after each has been signed, and the digests differ. The unsigned images match. What do you conclude?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'One builder was tampered with, so stop the release and investigate',
+              why: 'The unsigned images, which hold all the code, are identical. A signature may include randomness or a timestamp, so signed images are the wrong thing to compare.',
+            },
+            {
+              t: 'The build is not reproducible yet, so remove a timestamp from it',
+              why: 'The build is reproducible: the unsigned images match. The difference lies in the signature, which the build does not produce.',
+            },
+            {
+              t: 'Nothing is wrong; compare the unsigned images, as you did',
+              ok: true,
+              why: 'The comparison belongs on the unsigned image, because a signature may include randomness or a timestamp. The unsigned images match, so the binary corresponds to the source.',
+            },
+            {
+              t: 'Two different keys signed them, so one signature is forged',
+              why: 'Even one key can give different signatures over the same bytes when the scheme includes randomness or a timestamp. Nothing here points to a second key.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'The production key as a CI secret that signs every build',
@@ -547,6 +711,36 @@ Automatic signing belongs to the development key. A production signature is a se
 
 Whichever you pick, the test is the same: can any single person or any single compromised machine produce a production-signed image that wasn't reviewed and tested? If so, keep working.`,
     },
+    {
+      t: 'worked',
+      title: 'Rotating a production key without orphaning units',
+      problem: `A fictional product's bootloader trusts two key slots and can mark a slot revoked, the kind of support the **Secure boot** and **Key management** lessons described. Production key K1 is in slot 0. The next key, K2, was provisioned into slot 1 on units built from the second year onwards. The fleet is **4,000** units: **3,100** have K2 in slot 1, and **900** early units have slot 1 empty. K1 was kept as a file on a build server and must now be treated as exposed. The plan on the table is "re-sign the next release with K2 and revoke K1 on every unit".`,
+      steps: [
+        {
+          ask: 'Which units would that plan strand?',
+          md: `A unit installs only images signed by a key it trusts. The 900 early units trust K1 alone, so a K2-signed release can't install on them, and once K1 is revoked they can't accept any update at all. That is 900 ÷ 4,000 = **22.5 %** of the fleet.`,
+        },
+        {
+          ask: 'In what order do you act on the 3,100 units, so that each stays updatable?',
+          md: `First, sign the next release with K2 and roll it out. Second, only on a unit that runs that release and has confirmed its boot, mark slot 0 revoked, in a later, separately staged step. Never revoke K1 on a unit before that unit has shown that it boots a K2-signed image.`,
+        },
+        {
+          ask: 'How is the rollout staged, and what is the rollback path?',
+          md: `Rehearse the whole sequence on development hardware you own. Then go to 10 units, then 100, then the remaining 3,100 − 110 = **2,990**, widening only when every unit in a stage has confirmed. Until revocation, each unit keeps its previous, K1-signed image in the other slot, so a failed boot reverts to it. After revocation that image is no longer a valid fallback, which is one more reason to revoke only after a confirmed boot.`,
+        },
+        {
+          ask: 'What happens to the 900 early units?',
+          md: `They need a decision of their own, recorded with an owner. Either they keep accepting K1 for now under compensating controls (K1 moved into an HSM, used only under dual control, its signing log reconciled with releases), or they are re-provisioned at a service visit if your design allows it. Revoking K1 on them without a replacement isn't an option, because it ends their updates for good.`,
+        },
+      ],
+      takeaway: `A key change works only on units that already trust the next key. Find out which units do before you sign anything, move them in stages with a confirmed boot before each one-way step, and give the units that can't follow a recorded decision of their own.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: rotating or revoking a signing key',
+      md: `Marking a key revoked is usually one-way on the device, and a mistake can leave units that accept no image at all. Rehearse the procedure end to end on development hardware you own, running the same bootloader version as the fleet. Before anything is revoked, check in your fleet records which keys each unit trusts. Keep the backup of the old key under the same protection until every unit that needs it has moved, and change one key at a time.`,
+    },
     `## Protecting the build system itself
 
 One stage is left: the build machine. It sees all the source, runs code from every dependency and produces the bytes that get signed. That's a lot of trust in one place, so treat it as production infrastructure. Six practices do that:
@@ -557,6 +751,34 @@ One stage is left: the build machine. It sees all the source, runs code from eve
 - **Separate duties.** The build job can't sign. The signing service can't build. Neither can change the other's configuration.
 - **Evidence.** The builder emits [[Provenance]] for each artefact: which commit, which builder image, which input digests. Logs are kept somewhere the build job can't rewrite.
 - **The developer workstation counts.** Commits come from there. Hardware-backed credentials for the repository, and signed commits, raise the cost of pushing code under someone else's name. They don't replace review.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A release build runs in a fresh container created from `builder:latest`, a tag that the CI administrators update from time to time. Which practice from this section does that break?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Fresh builders from an image pinned by digest',
+              ok: true,
+              why: 'A tag can be moved to a different image at any time, so two release builds of one commit may use different tools. Referencing the image by digest fixes the tools until a reviewed change moves them.',
+            },
+            {
+              t: 'No network access during the build step itself',
+              why: 'The network setting of the container is separate from how its image is named. This build may run offline and still use a different image next week.',
+            },
+            {
+              t: 'Separate duties between the build job and the signer',
+              why: 'Nothing in the scenario lets the build job sign. The question is which tools the build used.',
+            },
+            {
+              t: 'Keeping logs where the build job cannot rewrite them',
+              why: 'Logs record what happened. They cannot stop the image behind a tag from changing between builds.',
+            },
+          ],
+        },
+      ],
+    },
     { t: 'callout', kind: 'note', md: PAPER },
     {
       t: 'exercise',
@@ -612,6 +834,12 @@ Write the response you'd give. Decide which controls can be relaxed safely and w
 - What should change in the process afterwards, so that the same situation next time doesn't depend on one traveller?
 
 A good answer treats the emergency path as something designed in advance, with its own rules. A weak one treats it as an exception made up on the night.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: testing that the gates refuse',
+      md: `Run the signer-refusal tests against a test instance of the signing service holding a test key, never by asking the production key to sign something it should refuse: if the test finds a gap, it must not leave a production-signed image behind. Run the key-separation test on a production-configured unit you own, with a known-good production image at hand to restore it. Tell the team before you test the protected branch, so a refused push isn't mistaken for an outage.`,
+    },
     {
       t: 'refs',
       items: [

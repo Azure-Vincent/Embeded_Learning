@@ -353,7 +353,7 @@ This is a concept example. A real cipher has non-linear steps that need far more
         },
         {
           ask: 'How do you apply the XOR with `p` without ever forming `s`?',
-          md: 'XOR is linear, so apply it to one share only: `s2\' = 0x9B XOR 0x55 = 0xCE`. The pair (0xA7, 0xCE) now represents `s XOR p`. To check the arithmetic: 0xA7 XOR 0xCE = 0x69, and 0x3C XOR 0x55 = 0x69. The masked code itself never does that recombination until a result is meant to leave.',
+          md: "XOR is linear, so apply it to one share only: `s2' = 0x9B XOR 0x55 = 0xCE`. The pair (0xA7, 0xCE) now represents `s XOR p`. To check the arithmetic: 0xA7 XOR 0xCE = 0x69, and 0x3C XOR 0x55 = 0x69. The masked code itself never does that recombination until a result is meant to leave.",
         },
         {
           ask: 'On the next run `s1` is different. What happens to the register that held 0x9B?',

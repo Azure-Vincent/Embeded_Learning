@@ -476,6 +476,7 @@ Apply them to the few decisions that guard the product's assets: boot verificati
 How far you go depends on the threat model. If it has no adversary with physical possession, fail-closed structure and non-trivial constants are still worth having, because they are nearly free. Redundant computation and random delays are for products, and competitions, where the board will be on someone's bench.
 
 If the asset justifies it, choose a microcontroller or secure element with documented fault countermeasures, and treat software hardening as the second layer.`,
+    },
     {
       t: 'worked',
       title: 'What a detection counter does to the odds',

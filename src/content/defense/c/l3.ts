@@ -437,15 +437,15 @@ Work out who loses control when the new firmware installs, and stage the change 
         },
         {
           ask: 'What has to reach the owners before the firmware changes?',
-          md: 'An app version that handles the insufficient-authentication error by starting pairing again, and tells the owner what to do: read six digits from the controller\'s display and type them. Ship it first and check how many owners run it. An old app that ignores the error would show a command that silently does nothing.',
+          md: "An app version that handles the insufficient-authentication error by starting pairing again, and tells the owner what to do: read six digits from the controller's display and type them. Ship it first and check how many owners run it. An old app that ignores the error would show a command that silently does nothing.",
         },
         {
           ask: 'What does re-pairing ask of the owner, and why is that acceptable?',
-          md: 'Standing at the controller to read the passkey. That is the point of the change: only someone who can see the display can create an authenticated bond. It also means the change can\'t complete remotely, so tell owners before it happens.',
+          md: "Standing at the controller to read the passkey. That is the point of the change: only someone who can see the display can create an authenticated bond. It also means the change can't complete remotely, so tell owners before it happens.",
         },
         {
           ask: 'How do you stage it, and what is the way back?',
-          md: 'Start with your own test units, then a small group of owners, and check that re-pairing works with each phone platform the app supports before you widen. Keep the previous image so a unit can be returned to it through the update path. Check, too, that the valve\'s safe behaviour (closing after its time limit) never depends on a BLE command, so a unit that nobody can command for a day is still safe.',
+          md: "Start with your own test units, then a small group of owners, and check that re-pairing works with each phone platform the app supports before you widen. Keep the previous image so a unit can be returned to it through the update path. Check, too, that the valve's safe behaviour (closing after its time limit) never depends on a BLE command, so a unit that nobody can command for a day is still safe.",
         },
       ],
       takeaway:

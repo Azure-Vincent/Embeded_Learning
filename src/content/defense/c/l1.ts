@@ -287,7 +287,7 @@ The pack and the machine controller are updated separately, and some machines in
         },
         {
           ask: 'How much loss can the acceptance window absorb at this rate?',
-          md: 'The window is 16 frames, and a frame is sent every 10 ms, so 16 × 10 ms = 160 ms of lost frames. A sender whose counter falls further out of step, for example a controller that restarts and forgets its counter, has its frames refused until the two sides resynchronise. So the sender\'s counter needs the same non-volatile care as the receiver\'s `last_ctr`, and the resynchronisation procedure has to exist before anything is enforced.',
+          md: "The window is 16 frames, and a frame is sent every 10 ms, so 16 × 10 ms = 160 ms of lost frames. A sender whose counter falls further out of step, for example a controller that restarts and forgets its counter, has its frames refused until the two sides resynchronise. So the sender's counter needs the same non-volatile care as the receiver's `last_ctr`, and the resynchronisation procedure has to exist before anything is enforced.",
         },
         {
           ask: 'When does the receiver stop accepting anything on this key?',
@@ -302,7 +302,7 @@ The pack and the machine controller are updated separately, and some machines in
         },
         {
           ask: 'What is the way back if enforcement stops a machine?',
-          md: 'Switching from enforce back to observe must not depend on the link you just protected. Make it a setting changed through the signed update path, which doesn\'t need the contactor command, and keep the previous pack image available. Test that way back on the small group before you widen.',
+          md: "Switching from enforce back to observe must not depend on the link you just protected. Make it a setting changed through the signed update path, which doesn't need the contactor command, and keep the previous pack image available. Test that way back on the small group before you widen.",
         },
       ],
       takeaway:

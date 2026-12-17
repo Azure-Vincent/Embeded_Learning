@@ -106,6 +106,57 @@ bool door_rx(const uint8_t *rx, size_t n)
 }
 `;
 
+const figCoverage = `<svg viewBox="0 0 700 235" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor" role="img" aria-label="Two frames with fields version, type, device id, counter, payload and tag. In the first only the payload is under the MAC, so the header fields can be changed without the key. In the second every byte before the tag is under the MAC">
+<text x="40" y="30" font-weight="600">MAC over the payload only</text>
+<text x="40" y="140" font-weight="600">MAC over every byte before the tag (as in frame_accept)</text>
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="40" y="42" width="70" height="40" fill="var(--bad-soft)"/>
+<rect x="110" y="42" width="60" height="40" fill="var(--bad-soft)"/>
+<rect x="170" y="42" width="110" height="40" fill="var(--bad-soft)"/>
+<rect x="280" y="42" width="100" height="40" fill="var(--bad-soft)"/>
+<rect x="380" y="42" width="170" height="40" fill="var(--ok-soft)"/>
+<rect x="550" y="42" width="110" height="40" fill="var(--surface)"/>
+<rect x="40" y="152" width="70" height="40" fill="var(--ok-soft)"/>
+<rect x="110" y="152" width="60" height="40" fill="var(--ok-soft)"/>
+<rect x="170" y="152" width="110" height="40" fill="var(--ok-soft)"/>
+<rect x="280" y="152" width="100" height="40" fill="var(--ok-soft)"/>
+<rect x="380" y="152" width="170" height="40" fill="var(--ok-soft)"/>
+<rect x="550" y="152" width="110" height="40" fill="var(--surface)"/>
+</g>
+<g text-anchor="middle">
+<text x="75" y="67">version</text><text x="140" y="67">type</text><text x="225" y="67">device id</text>
+<text x="330" y="67">counter</text><text x="465" y="67">payload</text><text x="605" y="67">tag</text>
+<text x="75" y="177">version</text><text x="140" y="177">type</text><text x="225" y="177">device id</text>
+<text x="330" y="177">counter</text><text x="465" y="177">payload</text><text x="605" y="177">tag</text>
+</g>
+<g text-anchor="middle" fill="var(--muted)">
+<text x="210" y="104">can be changed without the key</text>
+<text x="465" y="104">covered</text>
+<text x="295" y="214">all covered: any change makes the tag wrong</text>
+</g>
+</svg>`;
+
+const figWindow = `<svg viewBox="0 0 700 170" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor" role="img" aria-label="Counter values on a line. With last_counter at 40 and a window of 64, counters up to 40 are rejected as replays, 41 to 104 are accepted, and 105 or more are rejected as too far ahead">
+<text x="350" y="24" text-anchor="middle" font-weight="600">Authentic frame, last_counter = 40, COUNTER_WINDOW = 64</text>
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="30" y="50" width="200" height="44" fill="var(--bad-soft)"/>
+<rect x="230" y="50" width="300" height="44" fill="var(--ok-soft)"/>
+<rect x="530" y="50" width="140" height="44" fill="var(--bad-soft)"/>
+<path d="M230 94V108M530 94V108" fill="none"/>
+</g>
+<g text-anchor="middle">
+<text x="130" y="77">40 or less: replay</text>
+<text x="380" y="77">41 to 104: accepted</text>
+<text x="600" y="77">105 or more</text>
+<text x="230" y="126">40</text><text x="530" y="126">104</text>
+</g>
+<g text-anchor="middle" fill="var(--muted)">
+<text x="130" y="152">already used, or older</text>
+<text x="380" y="152">accepted, then stored as the new last_counter</text>
+<text x="600" y="152">too far ahead</text>
+</g>
+</svg>`;
+
 export default {
   id: 'sec-b-replay',
   title: 'Replay and protocol manipulation',
@@ -236,6 +287,63 @@ The answer is everything the receiver uses to decide what to do. The table shows
 | Payload | the data itself can be changed |
 
 Two more rules go with the table. Use a different key, or at least a different direction byte, for each direction, so that a device never accepts a frame it could have produced itself. And fix the tag length in the receiver. Never read it from the frame.`,
+    {
+      t: 'figure',
+      caption:
+        'The frame layout of frame_accept below. A MAC over the payload alone leaves every header field open to change; a MAC over every byte before the tag leaves nothing the receiver reads unprotected.',
+      svg: figCoverage,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A counter-based lock last accepted counter 40. Someone recorded fob frames 41, 42 and 43 while the fob was out of range. Later the owner presses the fob next to the lock, and frame 44 is accepted. Which recorded frames will the lock still accept?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'None of them',
+              ok: true,
+              why: 'Accepting 44 moved the stored counter to 44, and 41, 42 and 43 are not greater than 44. Captured frames stay valid only until the receiver moves past them.',
+            },
+            {
+              t: 'Only 43, the newest',
+              why: 'Being the newest of the recordings does not help. The receiver compares each counter with the last one it accepted, which is now 44.',
+            },
+            {
+              t: 'All three, once each',
+              why: 'That would be true before the owner pressed the fob. Once the lock accepts a higher counter, every lower one counts as used.',
+            },
+            {
+              t: 'Only 41, the oldest',
+              why: 'Being closest to the old stored value does not matter once the stored value has moved on to 44.',
+            },
+          ],
+        },
+        {
+          q: 'Units A and B share one key and the same frame format, with no direction field, and A checks only the MAC. An adversary records a frame A sent to B and transmits it back to A. What happens?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'A accepts it as if B had sent it',
+              ok: true,
+              why: 'The MAC is valid for that key, and nothing in the frame says which way it was travelling. A separate key or a direction byte per direction makes A refuse frames it could have produced itself.',
+            },
+            {
+              t: 'A rejects it, because A computed that MAC itself',
+              why: 'A MAC proves that a key holder made the frame. It does not record which key holder, and both units hold the same key.',
+            },
+            {
+              t: 'A rejects it, because the MAC covers the payload',
+              why: 'Covering the payload stops the payload being changed. The frame is sent back unchanged, so the tag still verifies.',
+            },
+            {
+              t: 'A ignores it, as radios never receive their own frames',
+              why: 'The frame arrives later, from a different transmitter, as ordinary received bits. The receiver has no way to know where it was first sent from.',
+            },
+          ],
+        },
+      ],
+    },
     widget(
       'packet-explorer',
       { challenge: 'find-length-bug' },
@@ -269,6 +377,12 @@ You need two defences together: the receiver bounds the length against its own b
 ## The defence: authenticity, then freshness, then commit
 
 The receive routine below makes its checks in a fixed order, and each step depends on the one before it. First prove the frame is authentic. Only then look at its counter. Store the new counter before acting.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: capture-and-replay tests',
+      md: `Do these tests in the host build first, where calling the receive function twice with the same bytes is the whole test. When you repeat them on hardware, use only a sender and receiver you own, on a bench, with the actuator disconnected or the door clear: a replay test that succeeds operates the lock or the motor.\n\nTransmitting on a radio band is regulated. Prefer a wired link between your own boards for injected frames, and if you do transmit, keep to the rules for that band.\n\nThe forged-high-counter test can lock the genuine sender out of a receiver whose counter is in non-volatile memory, which is the failure it looks for. Run it on a development pair and know how you will reset the counter or re-pair them before you send the frame.`,
+    },
     code(COUNTER, 'host-tested', {
       caption:
         'Receive-side checks for a counter-based protocol, in the order they must happen. It was tested on the host with a stand-in MAC, covering replay, reorder, bit flips in every header byte, wrong version, wrong device, the window edge, and a counter at 0xFFFFFFFF.',
@@ -296,6 +410,62 @@ The receive routine below makes its checks in a fixed order, and each step depen
       ],
     }),
     {
+      t: 'figure',
+      caption: 'What frame_accept does with the counter of an authentic frame, using the window from the code above.',
+      svg: figWindow,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In `frame_accept`, `peer->last_counter` is 1000 and `COUNTER_WINDOW` is 64. An authentic frame arrives. Which counter is accepted?',
+          kind: 'code',
+          choices: [
+            {
+              t: '1064',
+              ok: true,
+              why: '1064 is greater than 1000, and 1064 − 1000 = 64 is not greater than the window, so both tests pass.',
+            },
+            {
+              t: '1065',
+              why: '1065 − 1000 = 65, which is greater than 64, so the frame is refused as too far ahead.',
+            },
+            {
+              t: '1000',
+              why: 'The test is `counter <= peer->last_counter`, so an equal counter is a replay of the last accepted frame.',
+            },
+            {
+              t: '999',
+              why: 'An older counter is refused before the window is even considered.',
+            },
+          ],
+        },
+        {
+          q: 'Starting again from `last_counter = 1000`, a frame with counter 0xFFFFFFFF and a wrong tag arrives. What is `last_counter` afterwards?',
+          kind: 'code',
+          choices: [
+            {
+              t: '1000',
+              ok: true,
+              why: 'The tag check fails and the function returns `RX_BAD_TAG` before it reads the counter, so no state changes.',
+            },
+            {
+              t: '0xFFFFFFFF',
+              why: 'That would happen if the counter were stored before the tag was checked, as in the garage-door exercise below.',
+            },
+            {
+              t: '0',
+              why: 'Nothing in the routine resets the counter. A rejected frame leaves the stored value as it was.',
+            },
+            {
+              t: '1001',
+              why: 'The stored counter only moves to the counter of an accepted frame. It is never incremented on its own.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'A counter that lives in RAM',
@@ -306,6 +476,31 @@ The receive routine below makes its checks in a fixed order, and each step depen
       kind: 'decision',
       title: 'Counter or challenge-response?',
       md: `A **counter** works on a one-way link (a fob that only transmits). It needs non-volatile state on both sides, and it leaves frames that were captured but never delivered usable within the window.\n\n**Challenge-response** needs a two-way link and a good random source in the verifier. It needs no long-term state, and it leaves nothing to replay.\n\nUse challenge-response when the link is bidirectional and the verifier has a hardware random number generator (the MAX78000 and MSPM0L2228 both list a TRNG among their peripherals). Use a counter when the sender can't listen.\n\nA timestamp is the right tool only when both ends have a clock an adversary cannot set.`,
+    },
+    {
+      t: 'worked',
+      title: 'Tracing a receiver through a sequence of frames',
+      problem: `A receiver uses the checks of \`frame_accept\` with \`last_counter = 40\` and \`COUNTER_WINDOW = 64\`. These frames arrive in order: (1) authentic, counter 41; (2) the same frame again; (3) a forgery with counter 5000 and a wrong tag; (4) authentic, 43; (5) authentic, 42; (6) authentic, 108; (7) authentic, 107. Work out the result of each frame and the stored counter after it, then turn the trace into a host test.`,
+      steps: [
+        {
+          ask: 'What happens to frames 1 to 3?',
+          md: `(1) 41 > 40 and 41 − 40 = 1 ≤ 64: \`RX_OK\`, stored counter 41.\n\n(2) 41 is not greater than 41: \`RX_REPLAY\`, stored counter stays 41.\n\n(3) The tag fails first: \`RX_BAD_TAG\`. The counter 5000 is never read, so the stored counter stays 41.`,
+        },
+        {
+          ask: 'Frames 4 and 5 arrive out of order. What does the receiver do?',
+          md: `(4) 43 > 41 and 43 − 41 = 2: \`RX_OK\`, stored counter 43. Frame 42 was lost or delayed, and the window absorbs that.\n\n(5) 42 is not greater than 43: \`RX_REPLAY\`. A late frame is refused even though it is genuine and was never accepted, which is the cost of a simple counter.`,
+        },
+        {
+          ask: 'What about frames 6 and 7?',
+          md: `(6) 108 − 43 = 65, more than 64: \`RX_REPLAY\` (the routine uses the same result for "too far ahead"), stored counter stays 43.\n\n(7) 107 − 43 = 64, exactly the window: \`RX_OK\`, stored counter 107.`,
+        },
+        {
+          ask: 'How do you check the trace without any radio?',
+          md: `Write it as a table-driven host test: a stand-in MAC, the seven frames, and for each one the expected result and the expected stored counter. We ran the same counter logic compiled with gcc on a PC, and it gave OK, REPLAY, BAD_TAG, OK, REPLAY, REPLAY, OK with the stored counter at 41, 41, 41, 43, 43, 43 and 107.\n\nAdd a simulated restart (reload the counter from the stub non-volatile store) between frames 1 and 2. Frame 2 must still be refused.`,
+        },
+      ],
+      takeaway:
+        'Freshness is a comparison with stored state, so trace both the result and the stored value after every frame. The cases worth a test are the equal counter, the window edge and one past it, and a forgery that must leave the state untouched.',
     },
     `### Two more points about the defence
 
@@ -323,6 +518,37 @@ Each test below targets one of the failures you've seen in this lesson:
 - Frames with each retired version number, with and without a valid tag.
 - A reset and a power-cycle between two deliveries of the same frame.
 - For challenge-response: collect a few thousand nonces across power cycles and check for repeats. A repeat is a failure. The absence of repeats is only weak evidence, so review the source as well.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: one-way settings in the field',
+      md: `A minimum-version value that only moves upward is irreversible on purpose. Raise it on a fleet before every paired sender speaks the new version, and owners are locked out of their own devices, with no rollback to undo it. Raise it first on a development unit, then on a small group, and only after you have confirmed which senders each receiver still hears.\n\nThe same care applies to a counter near 0xFFFFFFFF, which with the code above means the peer must be re-keyed. Make sure the re-keying procedure works on a development pair before any unit in the field needs it.`,
+    },
+    {
+      t: 'worked',
+      title: 'Retiring version 1 without locking owners out',
+      problem: `A fleet of door receivers runs firmware 3.0, which accepts untagged version 1 frames from old remotes as well as tagged version 2 frames. You want to stop accepting version 1 using a minimum-version value in non-volatile memory that only moves upward. Plan the change so that no owner loses access to their door, and say how you verify each stage.`,
+      steps: [
+        {
+          ask: 'Why not ship firmware that rejects version 1 to every unit at once?',
+          md: `Every owner who still uses an old remote loses access the moment the update installs. Because the minimum version only moves upward, installing the previous firmware does not help either: that is the property that makes it a defence against downgrade.`,
+        },
+        {
+          ask: 'What does the first release do?',
+          md: `It adds the minimum-version value, set to 1, so behaviour does not change yet. It also counts version 1 frames it receives and reports the count in diagnostics, so you learn which units still depend on old remotes.\n\nVerify it in the host test suite: with the value at 1, version 1 and version 2 frames behave as before; with the value at 2, version 1 frames are rejected with and without a tag, and the value survives a simulated restart.`,
+        },
+        {
+          ask: 'What has to happen before the value is raised?',
+          md: `The owners whose units still report version 1 frames get version 2 remotes. Where that is not possible, the lesson's alternative applies: a separate, explicitly weaker mode that the owner must enable, so the default is safe and the exception is a decision someone made.`,
+        },
+        {
+          ask: 'How is the value raised?',
+          md: `On a development unit first: raise it to 2, then confirm that a version 2 remote still works, a version 1 frame is refused, and the value is still 2 after a power cycle. Then raise it on a small group of field units whose diagnostics show no version 1 traffic, watch for support reports, and only then on the rest of the fleet.`,
+        },
+      ],
+      takeaway:
+        'An irreversible security setting goes out in stages: first measure who depends on the old behaviour, then replace what they use, then switch on a development unit, a small group and the fleet, checking at each stage that the right senders still work.',
+    },
     {
       t: 'exercise',
       prompt: `Review this receive routine for a garage-door receiver. \`rx\` holds \`n\` received bytes: \`[0]\` version, \`[1]\` command, \`[2..5]\` counter, \`[6..13]\` tag over bytes 1 to 5. List the defects (there are at least four), give the consequence of each, and describe the corrected order of operations.`,

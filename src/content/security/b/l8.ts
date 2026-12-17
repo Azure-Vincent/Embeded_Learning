@@ -101,6 +101,94 @@ It depends on the design. They may get stored secrets, or the firmware (for anal
 
 The conditions are possession and time. The main variable is whether the device must be visibly damaged, and that is what tamper evidence addresses.`,
     {
+      t: 'figure',
+      caption:
+        'An illustrative lock board, not a specific product: every line that leaves a package can be read or driven with a probe (marked with dots), so only the key store inside the MCU sits behind a chip boundary.',
+      svg: `<svg viewBox="0 0 700 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <rect x="250" y="60" width="200" height="170" rx="8" fill="var(--surface)" stroke="currentColor"/>
+  <text x="350" y="88" text-anchor="middle" fill="currentColor" font-weight="bold">MCU</text>
+  <rect x="268" y="120" width="164" height="80" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+  <text x="350" y="153" text-anchor="middle" fill="currentColor">key store</text>
+  <text x="350" y="178" text-anchor="middle" fill="currentColor">inside the boundary</text>
+  <rect x="20" y="60" width="140" height="50" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="90" y="90" text-anchor="middle" fill="currentColor">SPI flash</text>
+  <text x="90" y="132" text-anchor="middle" fill="var(--muted)">firmware, data</text>
+  <rect x="540" y="60" width="140" height="50" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="610" y="90" text-anchor="middle" fill="currentColor">secure element</text>
+  <text x="610" y="132" text-anchor="middle" fill="var(--muted)">keys, if sent in clear</text>
+  <rect x="20" y="180" width="140" height="50" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="90" y="210" text-anchor="middle" fill="currentColor">keypad</text>
+  <text x="90" y="252" text-anchor="middle" fill="var(--muted)">each PIN digit</text>
+  <rect x="540" y="180" width="140" height="50" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="610" y="210" text-anchor="middle" fill="currentColor">door relay</text>
+  <text x="610" y="252" text-anchor="middle" fill="var(--muted)">one "open" level</text>
+  <line x1="160" y1="85" x2="250" y2="85" stroke="currentColor" stroke-width="2"/>
+  <line x1="450" y1="85" x2="540" y2="85" stroke="currentColor" stroke-width="2"/>
+  <line x1="160" y1="205" x2="250" y2="205" stroke="currentColor" stroke-width="2"/>
+  <line x1="450" y1="205" x2="540" y2="205" stroke="currentColor" stroke-width="2"/>
+  <circle cx="205" cy="85" r="5" fill="var(--bad)"/>
+  <circle cx="495" cy="85" r="5" fill="var(--bad)"/>
+  <circle cx="205" cy="205" r="5" fill="var(--bad)"/>
+  <circle cx="495" cy="205" r="5" fill="var(--bad)"/>
+  <text x="205" y="72" text-anchor="middle" fill="currentColor">SPI</text>
+  <text x="495" y="72" text-anchor="middle" fill="currentColor">I²C</text>
+  <text x="205" y="192" text-anchor="middle" fill="currentColor">GPIO</text>
+  <text x="495" y="192" text-anchor="middle" fill="currentColor">GPIO</text>
+  <text x="350" y="280" text-anchor="middle" fill="var(--muted)">every line that leaves a package is a place to read or drive a signal</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "A design keeps its key in the MCU's internal protected storage, but sends it over SPI to an external crypto chip each time a message is encrypted. Where can someone with the board in hand read the key?",
+          kind: 'arch',
+          choices: [
+            {
+              t: 'On the SPI lines, every time a message is encrypted',
+              ok: true,
+              why: 'The key leaves the chip boundary on each use, on wires anyone can probe. Protected storage protects only the copy at rest inside the MCU.',
+            },
+            {
+              t: 'Nowhere, because the internal storage is protected',
+              why: 'The storage is protected, but the design copies the key out of it. Once the key is on a bus, it is in the clear on that bus.',
+            },
+            {
+              t: 'Only through the debug port, if it is left open',
+              why: 'An open debug port is one route, but this design also puts the key on a board-level wire, which needs no debug port at all.',
+            },
+            {
+              t: 'Only by opening the MCU package and probing the die',
+              why: 'That is the hardest route of all. The key also appears on a bus between chips, which a logic analyser can capture.',
+            },
+          ],
+        },
+        {
+          q: 'The smart lock from the start of the lesson kept its pairing key at offset 0x3F000 of an external SPI flash. A firmware update moves the key into storage inside the MCU and erases the old copy. What does a programmer clipped onto the flash chip now read?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'The firmware, but no longer the key',
+              ok: true,
+              why: 'The firmware is still in the external flash in the clear, which is acceptable if it holds no secrets. The key now sits inside the chip boundary, where the clip cannot reach.',
+            },
+            {
+              t: 'Nothing, because the update encrypted the whole chip',
+              why: 'Moving one key does not encrypt anything else. The rest of the flash is in the same form as before.',
+            },
+            {
+              t: 'The key, because the MCU still reads it over SPI at boot',
+              why: 'After the move the key is read from internal storage, so it no longer crosses the SPI bus.',
+            },
+            {
+              t: 'The key, but only while the lock is powered',
+              why: 'The programmer reads the chip whether or not the lock is running, and after this change there is no key in it to find.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'predict',
       q: 'A manufacturer covers the MCU and flash chip of a lock with black epoxy "so that nobody can read the firmware". The debug port is enabled, its pads are under the epoxy, and all units share one pairing key stored in the external flash. How much does the epoxy change the outcome for a determined adversary?',
       choices: [
@@ -185,6 +273,34 @@ There are seven. As you read them, notice which ones change what an opened unit 
 
 **7. Deny easy access.** No populated debug header, internal routing for sensitive nets where the board technology allows, security fasteners, potting. These are delaying measures. They belong in the design as cost multipliers. They never belong in the threat model as the reason an attack "cannot" happen.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A device erases its battery-backed scratchpad when a tamper input fires. Its long-term key is stored in that scratchpad, and a copy is also kept in external flash for use after a battery change. What does the tamper response protect?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Very little: the flash copy survives the erase',
+              ok: true,
+              why: 'Zeroisation protects only keys that live solely in the memory it erases. A second copy elsewhere turns the response into a delay, however good the sensors are.',
+            },
+            {
+              t: 'The key, since the scratchpad is erased in hardware',
+              why: 'The hardware erase acts on the scratchpad. The copy in external flash is outside the battery-backed block, so it is untouched.',
+            },
+            {
+              t: 'The key, as long as the battery stays connected',
+              why: 'The battery keeps the scratchpad alive. It has no effect on a copy in external flash, which keeps its contents without power.',
+            },
+            {
+              t: 'Nothing, because tamper inputs only record a timestamp',
+              why: "Tamper inputs can trigger erasure of battery-backed memory, as the MSPM0 SDK's erase-on-tamper example shows. The weak point here is where else the key lives.",
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Epoxy, sanded-off markings and custom screws listed as security controls',
@@ -202,6 +318,41 @@ So if a review finding says "the key is in external flash" and the answer is "bu
 - **A lock or an access controller** needs per-device keys, encrypted or internal storage, and authenticated internal links, because possession of a unit is expected.
 - **A device whose single key protects a whole system** (content protection, payment, an HSM) needs a secure element or a security-evaluated MCU, tamper response, and a design that assumes units will be attacked in a laboratory.
 - **A design-and-attack competition on a fixed development board** gives you no physical controls to work with. The proportionate response there is architectural: minimise what each device holds, make secrets per-device, and harden the few decisions that matter (lesson 7).`,
+    },
+    {
+      t: 'worked',
+      title: 'Rating the physical exposure of a door reader',
+      problem: `A door reader (a generic example, not a real product) reads cards and tells a door controller in another room to open. The proposed design:
+
+- the site key, the same in every reader at the site, is stored unencrypted in an external EEPROM;
+- the reader sends the command \`OPEN\` to the controller over a plain UART cable;
+- the debug port is disabled, and the board is potted.
+
+The reader is mounted outside the door, so assume an adversary can take one unit home for a week. Work out what one opened unit yields, and choose controls.`,
+      steps: [
+        {
+          ask: 'What does reading the EEPROM give, and how far does it reach?',
+          md: 'The site key, read with a clip and a programmer as in the example at the start of the lesson. Because every reader holds the same key, it is valid for every door at the site. Potting adds hours to the first extraction, and there need not be a second.',
+        },
+        {
+          ask: 'What does the UART cable allow, even without the key?',
+          md: 'The verdict is a single unauthenticated message on a wire, the same weakness as the single-wire decisions in this lesson. Whoever reaches the cable, for instance by removing the reader from the wall, can send `OPEN` without any card or key.',
+        },
+        {
+          ask: 'Which of the proposed measures are controls, and which are delays?',
+          md: "Disabling the debug port is a control for the MCU's internals, to be confirmed with a connection attempt on a production unit. Potting is a delay. Neither one touches the EEPROM key or the cable.",
+        },
+        {
+          ask: 'Which three changes would you make, in order of value?',
+          md: '(1) Per-device keys, so one reader yields nothing that works on another. (2) Keys in internal protected storage or a secure element, with any external memory encrypted under a key that stays inside. (3) The controller authenticates each request with a challenge-response bound to a fresh challenge, so a bare `OPEN` on the cable is refused.',
+        },
+        {
+          ask: 'What residual risk do you write down, and how do you verify the changes?',
+          md: 'Someone who opens one reader can still try to use that reader against its own door; per-device keys keep that from spreading, and the threat model should say so by name. To verify: dump the EEPROM of two of your own provisioned units and search for key material, capture the cable during an opening and confirm that sending the capture again is refused, and attempt a debug connection on a production unit.',
+        },
+      ],
+      takeaway:
+        'Ask of every stored secret "how many units does it open?" and of every wire "can it be read or driven?". Controls change those answers; delays only change how long the first unit takes.',
     },
     {
       t: 'callout',
@@ -235,6 +386,85 @@ These checks turn the defences above into evidence. The hands-on ones are run on
 - **Tamper tests.** Open the enclosure with power applied and with power removed. Confirm detection, erasure and the recorded event. Measure the false-trigger rate under vibration and temperature.
 - **RAM lifetime.** In a debug build, break after the function that uses a key and inspect its stack frame for key bytes.
 - **Review of evidence** for bought-in security: the secure element's certification or evaluation summary, and its stated assumptions.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Reading and swapping your own flash without damaging the board',
+      md: `The flash and bus audits connect equipment to a working board, and the substitution test means desoldering a chip. Each can damage the unit you are trying to measure.
+
+- **Check voltages first.** Identify the flash chip, read its datasheet, and set the programmer to the chip's supply voltage before connecting. A programmer set higher than the chip's rating can damage it and the MCU that shares its lines.
+- **Avoid fighting the MCU.** In circuit, the MCU sits on the same SPI lines and may drive them while the programmer does. Follow the programmer's and the board's guidance for in-circuit reads (holding the MCU in reset is a common approach), and if reads are unreliable, stop instead of forcing them.
+- **Read only.** Use the read command, save the dump with a checksum, and never erase or write during an audit. Keep that dump as the image for restoring the unit.
+- **Desoldering** heats the chip and the board. Practise on a scrap board first, follow the soldering guidance in the part's datasheet, and take ESD precautions.`,
+    },
+    {
+      t: 'worked',
+      title: 'Reading a flash audit of two units',
+      problem: `You dump the external flash of two provisioned units you own, A and B, both running the same firmware. The results below are illustrative:
+
+- the dumps are identical except for 32 bytes at offset 0x3F000;
+- those 32 bytes look random and differ completely between the two units;
+- searching A's dump for the test key you provisioned into A finds it at 0x3F000.`,
+      steps: [
+        {
+          ask: 'What does a difference confined to 32 bytes at one offset tell you?',
+          md: 'Everything else is common to all units: the firmware and its constants. The 32 bytes (256 bits) that differ are per-device data, and their random appearance fits a key.',
+        },
+        {
+          ask: 'The key is per device. Is it still a finding?',
+          md: 'Yes. Per-device keys limit the damage to one unit, which is the most valuable defence in this lesson, but the key is readable by anyone with a clip. Record it as "device key stored in clear in external flash", with the offset and the search result as evidence.',
+        },
+        {
+          ask: "What should the dumps look like after the key moves into the MCU's key store?",
+          md: 'No copy of the test key anywhere: the search for it finds nothing, and the region at 0x3F000 holds no key material. The firmware region can stay identical across units, because the firmware is not a secret.',
+        },
+        {
+          ask: 'And if the design instead encrypts the external flash with a key held inside each MCU?',
+          md: "The firmware's readable strings should no longer appear in either dump. And because each unit uses its own key, the same firmware should look different on A and on B. If the strings are still readable, encryption is not on; if the dumps are encrypted but identical, the encryption key is the same in every unit.",
+        },
+      ],
+      takeaway:
+        'Comparing two units separates per-device data from shared content, and searching for a known test key turns "probably a key" into evidence. Repeat the same audit after every change to how keys are stored.',
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "For the component substitution test you swap the external flash chips between two of your units. Both units start and run normally with each other's flash. What does that tell you?",
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Nothing in flash is tied to its own unit',
+              ok: true,
+              why: "If the contents were encrypted or authenticated with a key held inside each MCU, the other unit's flash would fail to verify. Each unit now runs with the other's data, including any identity or keys stored there.",
+            },
+            {
+              t: 'The test passed, because both units kept working',
+              why: 'Normal operation is what the test is looking for evidence against. The expected outcome is a unit that refuses to operate or falls back safely.',
+            },
+            {
+              t: 'The flash chips must be the same part number',
+              why: 'Matching parts explain why the swap works electrically. They say nothing about whether the stored data belongs to the unit reading it.',
+            },
+            {
+              t: 'Each unit has a per-device key inside the MCU',
+              why: "A per-device key inside the MCU that protected the flash would make the other unit's data fail. Normal operation points the other way.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Tamper tests destroy keys on purpose',
+      md: `A tamper test that works erases keys, so plan for that before you open anything.
+
+- Run tamper tests on units provisioned with test keys, never on a unit whose keys you need back.
+- Make sure the unit can be provisioned again after zeroisation, and try that once before the test campaign.
+- Opening an enclosure with power applied puts tools near live circuitry. Power the unit from a current-limited bench supply where you can, and keep conductive tools away from exposed pads.
+- The vibration and temperature runs measure false triggers, so expect healthy units to lose their keys during them, and use units you don't need for anything else.`,
+    },
     {
       t: 'exercise',
       prompt: `Review this function from a device that stores a master key in protected internal storage and uses it to derive session keys. A colleague says "the master key never leaves the secure storage API, so we are fine." Find the defect and state the fix. Then answer: which physical-access scenarios does your fix help against, and which not?`,

@@ -156,15 +156,15 @@ Now look at what does *not* change. Every year has a functional specification, s
               why: `Both years used the TM4C123GH6PM. 2022 ran it under a custom QEMU image or through Code Composer Studio, and 2023 required TI UniFlash, so the same part came with a different route onto it.`,
             },
             {
-              t: `2019 and 2020, the two Zynq years`,
+              t: `2019 and 2020`,
               why: `Both years booted from an SD card image, so the route stayed the same. The boards also differ (Arty Z7, then Cora Z7-07S), so this pair isn't a case of one unchanged chip.`,
             },
             {
-              t: `2025 and 2026, the latest pair`,
+              t: `2025 and 2026`,
               why: `The method did change between these years, but so did the chip, from the MAX78000 to the MSPM0L2228. A change of chip can't show what happens when the chip stays the same.`,
             },
             {
-              t: `2017 and 2018, the earliest pair`,
+              t: `2017 and 2018`,
               why: `These years used different parts from different vendors, an AVR and a PSoC 4, so they say nothing about a single chip.`,
             },
           ],
@@ -587,7 +587,7 @@ Every chain of verification has to start from something that isn't itself verifi
           kind: 'arch',
           choices: [
             {
-              t: `Secure Boot V1, the AES-based one`,
+              t: `Secure Boot V1, the older AES-based scheme`,
               ok: true,
               why: `V2 needs revision v3.0 or later on the original ESP32, so a v1.0 part has only V1: a 256-bit key in eFuse BLOCK2, enabled permanently by ABS_DONE_0. Knowing that it is permanent is the reason to rehearse it on a spare.`,
             },
@@ -627,7 +627,7 @@ There are two consequences here that you should learn to draw for yourself. Firs
           kind: 'security',
           choices: [
             {
-              t: `On: 3 is an odd number of set bits`,
+              t: `On, because 3 is an odd number of set bits`,
               ok: true,
               why: `On this chip an odd count of set bits means encryption is enabled. Each further bit you burn flips the state, and once all 7 are used there is nothing left to burn.`,
             },
@@ -839,7 +839,7 @@ The usable input range depends on the attenuation setting (datasheet Table 4-4).
           kind: 'circuit',
           choices: [
             {
-              t: `Attenuation 3, 150 to 2450 mV`,
+              t: `Attenuation 3, the 150 to 2450 mV range`,
               ok: true,
               why: `Its range starts below 0.2 V and ends above 2.0 V, so both ends of the signal fall inside it. It is the only setting in the table that reaches 2.0 V.`,
             },
@@ -1623,6 +1623,31 @@ There are also limits you can already reason about from the verified facts:
 - **Two cores, eight shared semaphores.** A second processor that the first can start is extra capability, and it is extra attack surface too.
 - **A debug adapter on the board.** Whoever physically holds the board also holds a ready-made debug connection, unless something disables it.`,
 
+    {
+      t: 'worked',
+      title: 'Placing a persistent record in the team region without touching the bootloader',
+      problem: `Your 2025 decoder must keep subscriptions across power loss, and you decide to keep them in the **last page** of the team FLASH region. Use the reference layout (team region from \`0x1000E000\`, length \`0x38000\`, pages of \`0x2000\` bytes, RESERVED from \`0x10046000\`). Find the page's address range, the largest code image that leaves it free, and what an image update does to it.`,
+      steps: [
+        {
+          ask: `How many pages does the team region hold, and what is the index of the last one?`,
+          md: `0x38000 / 0x2000 = 229 376 / 8 192 = **28 pages**, numbered 0 to 27. The last one is page 27.`,
+        },
+        {
+          ask: `Where does page 27 start and end?`,
+          md: `Start: 0x1000E000 + 27 × 0x2000 = **0x10044000**. End: 0x10044000 + 0x2000 − 1 = **0x10045FFF**. That is the last byte of the team region, so an erase of this page stays clear of RESERVED at 0x10046000 and far from the bootloader below 0x1000E000.`,
+        },
+        {
+          ask: `How large may the code image be if it must not reach that page?`,
+          md: `Code runs from 0x1000E000 up to, but not including, 0x10044000: 0x10044000 − 0x1000E000 = 0x36000 = **221 184 bytes**, which is 27 pages. Put the limit in the linker script as a separate region, so that the link fails if code grows into the record page instead of overwriting it silently.`,
+        },
+        {
+          ask: `What happens to the record when you send a new image through the bootloader?`,
+          md: `The 2025 flasher writes the team region with \`APP_PAGES = 28\`, which is the whole region, page 27 included. Read \`flash.py\` to see exactly what it erases, and until you have, plan as if every update wipes the record. Test that the firmware starts correctly from an erased record page.`,
+        },
+      ],
+      takeaway: `The record lives at 0x10044000 to 0x10045FFF, code is capped at 221 184 bytes, and an update probably clears the record. The method carries over to any layout: compute the page from the region table, make the linker enforce the boundary, check that an erase can't reach a region you don't own, and find out what the update path does to your data. Remember also that placing a secret in a particular page gives it no protection; that question is about read access, not location.`,
+    },
+
     `## GPIO and peripheral configuration
 
 Time for some code. On the MAX78000 you describe a pin with one structure and configure it with one call. The LED and button entries below are the ones in the \`FTHR_RevA\` board support package${src('board.c', S.maxBoardC, 'gpio.h', S.maxGpio)}.`,
@@ -1682,6 +1707,18 @@ void board_pins_init(void)
 The chip also has two more UARTs, a low-power UART, two SPI ports, I2S and a 1-Wire master that neither design uses. Unused peripherals still belong on your attack-surface list if their pins are reachable.
 
 **Interrupt priorities.** The device header sets \`__NVIC_PRIO_BITS\` to 3. Three bits give 2³ = 8 values, so the Cortex-M4 here has 8 priority levels${src('max78000.h', S.maxHdr)}. Keep that number in mind for lesson 5.`,
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: wiring the MAX78000 to something else',
+      md: `This lesson's MAX78000 facts come from the SDK and the rules, and no MAX78000 datasheet was read for it. So the pin voltage limits and drive currents are not stated here, and you should not guess them from the ESP32 or any other chip.
+
+- Before you connect another board, look up the pin's input limits in the MAX78000 datasheet, and check which I/O supply rail your \`VSSEL\` setting selects for that pad. The same pin can sit on a different rail depending on one configuration field.
+- Measure the other side's logic level with a meter before the first connection.
+- On a shared bus, such as the 2024 I2C bus between three boards, never configure a pin as a plain push-pull output while another device may be driving the same line. Two outputs driving against each other can damage one of them.
+- Change one pin's configuration at a time, and confirm it with the LED or a meter before moving on.`,
+    },
 
     {
       t: 'exercise',

@@ -118,12 +118,12 @@ Security requirements need one more thing written down: their **assumptions**. T
           kind: 'concept',
           choices: [
             {
-              t: 'The assumptions recorded beside S1.',
+              t: 'The assumptions beside S1, saying what the attacker can do.',
               ok: true,
               why: `The two teammates are testing against different adversaries. Writing down what the adversary can do (from the specification, or from asking) decides which of them is reviewing the right claim.`,
             },
             {
-              t: 'A longer PIN, so that both kinds of attacker need more guesses.',
+              t: 'A longer PIN, so both attackers need more guesses.',
               why: `This changes the design before anyone has agreed what S1 means. The disagreement is about the attacker's capabilities, and a design change can't settle that.`,
             },
             {
@@ -153,8 +153,8 @@ Some functional requirements constrain your design from outside. In the 2026 ref
           kind: 'arch',
           choices: [
             {
-              t: 'Adopt it, since a less predictable location makes the table harder for an attacker to find.',
-              why: `The location isn't a free choice: the source says it must be known by the secure bootloader. Moving it would break something outside your code, and an address in a firmware image is easy to find anyway.`,
+              t: 'Adopt it: an unpredictable location is harder to attack.',
+              why: `The location isn't a free choice: the source says it must be known by the secure bootloader. Moving it would break something outside your code, and anyone with the firmware image can read the address from it anyway.`,
             },
             {
               t: 'Turn it down: the address is an external constraint, listed with a note.',
@@ -523,7 +523,7 @@ You aren't writing this document for its own sake. It's the justification for ev
           kind: 'arch',
           choices: [
             {
-              t: 'Confidentiality, because anyone on the serial port can read the counter from RAM.',
+              t: 'Confidentiality: anyone can read RAM.',
               why: `Nobody gains much from knowing how many wrong attempts have been made. The asset list asks a different property of a counter.`,
             },
             {
@@ -769,12 +769,12 @@ As a reviewer, you find this class of weakness by reading every comparison again
               why: `It starts as a refusal, but the default branch overwrites it before the function returns. Trace the unknown type through the switch.`,
             },
             {
-              t: 'OK: the default branch reports success.',
+              t: 'OK, because the default branch overwrites the refusal.',
               ok: true,
               why: `An unexpected type takes the default branch, which reports success. Any caller that acts on OK has now been told an unknown message succeeded. The default branch should be a refusal.`,
             },
             {
-              t: 'Nothing defined: a switch without a matching case is undefined behaviour in C.',
+              t: 'Undefined: C leaves unmatched cases open.',
               why: `C defines this case: control goes to the default branch, or past the switch if there is none. The problem is what this default branch does.`,
             },
           ],
@@ -1018,11 +1018,11 @@ Start from what you need, in the left column, and read across. The right column 
           kind: 'security',
           choices: [
             {
-              t: 'Encryption of the record under the shared key.',
+              t: 'Encryption of the record.',
               why: `Encryption hides the content, which this record doesn't need, and its row in the table says it gives no detection of changes.`,
             },
             {
-              t: 'A MAC over the record.',
+              t: 'A MAC over the record under the shared key.',
               ok: true,
               why: `A MAC detects changes and shows the record came from a holder of the shared key, and secrecy isn't asked for. That matches the second row of the table.`,
             },
@@ -1121,7 +1121,7 @@ apply_settings(out);`,
               why: `Decryption reports a tag failure through its result. Ignoring it means tampered settings are applied, which is the "use before checking the tag" mistake. Check for the success value before touching \`out\`.`,
             },
             {
-              t: 'Stored records should use a random nonce, never one derived from the slot.',
+              t: 'The nonce should be random, not derived from the slot.',
               why: `The rule is that a (key, nonce) pair is never reused; how you get there is a design choice. Nothing in this code shows the nonce is wrong, and the bug is elsewhere.`,
             },
           ],
@@ -1284,6 +1284,13 @@ Fix \`accept()\`. Do not change \`main\`.`,
       caption:
         'Capture a message between the two simulated devices and send it again. Try it three ways: with no defence, with a counter, and with a verifier-chosen nonce. This is a simulation of the protocol logic only.',
     },
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Freshness tests can leave a receiver stuck.** A genuine message with the largest possible counter moves the receiver's stored value to the end of its range, after which nothing is greater. On an implementation with the store-before-verify bug, the forged huge counter does the same. On a real board, a counter kept in flash stays there after the test, and the device you test on will refuse its genuine partner until that state is reset.
+
+Run these tests on a development unit, with a documented way to return it to a freshly provisioned state that you've tried once beforehand. Run the functional suite after resetting, so you know the pair talks again before you move on.`,
+    },
     `## 4. Secure firmware update and preventing unauthorised modification
 
 An update mechanism is a way to replace the code on a device, so it's the most valuable thing an attacker could take over. A sound one has three properties, and each has its own mechanism:
@@ -1318,6 +1325,34 @@ An update mechanism is a way to replace the code on a device, so it's the most v
         "Modify a stage, replace a key, or present an older version, then see at which stage boot stops and why. This is a model of the verification logic, not of any specific chip's boot ROM.",
     },
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A device has two image slots and is running from slot A. A new image arrives. Which order keeps the device bootable and refuses a forged image?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Write to slot A, verify the signature, then reboot.',
+              why: `Writing over the running image first means a forged or interrupted image has already destroyed the good one by the time the check runs.`,
+            },
+            {
+              t: 'Write to slot B, verify it, then switch over.',
+              ok: true,
+              why: `Slot A stays intact until the very last, small step. A bad signature or a power cut before the switch leaves the old image to boot.`,
+            },
+            {
+              t: 'Write to slot B, switch over, then verify on the next boot.',
+              why: `Verifying at boot is good, but here the switch has already happened. If the new image fails the check, the device has switched away from its only good image.`,
+            },
+            {
+              t: 'Check a CRC of the image in slot B, then switch over.',
+              why: `A CRC catches accidental corruption only. Anyone can compute one for a modified image, so it doesn't show the image is the vendor's.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'hw',
       title: 'Who owns the first stage?',
@@ -1326,6 +1361,40 @@ An update mechanism is a way to replace the code on a device, so it's the most v
 According to the rules pages for 2024 to 2026, there are two bootloaders to know about. Development boards are loaded with an *insecure* MITRE bootloader that the team installs itself. The boards used in the attack phase carry a keyed secure bootloader (in 2026 it loads encrypted images; the 2025 page says it disables debug access).
 
 What that bootloader does and does not guarantee is defined by the year's rules, so read them before your security argument relies on it. The update mechanism you design in scenario 3 is a course exercise in the general technique.`,
+    },
+    {
+      t: 'worked',
+      title: 'Raising the minimum version without stranding the device',
+      problem: `A course-written device with two slots runs a signed version 3 from slot A. Its stored minimum version is 3, and the minimum can only move forward. A signed version 4 arrives. Lay out the update so that a bad image is refused, an old image can't come back, and the device can still boot if version 4 turns out not to work.`,
+      steps: [
+        {
+          ask: 'Where does version 4 go, and what is checked before anything else changes?',
+          md: `It goes into slot B; slot A is not touched. Then the signature over header and image is verified, and the signed version (4) is compared with the stored minimum (3). An image below the minimum is refused. 4 passes both checks.`,
+        },
+        {
+          ask: 'What is the switch-over, and why is it last?',
+          md: `One small write that marks slot B as the one to boot. Everything before it can fail or lose power without harm, because slot A is still the boot image and still valid.`,
+        },
+        {
+          ask: 'Suppose you raise the minimum to 4 right after the signature check, and version 4 then fails to boot. What happens?',
+          md: `Version 3 in slot A is now below the minimum, so the device refuses it, and version 4 doesn't run. The device has no image it will both accept and run. The minimum can't move back, so this is not a state you can undo by flashing the old image again.`,
+        },
+        {
+          ask: 'So when does the minimum move?',
+          md: `Only after version 4 has booted and passed whatever check the design uses to confirm a successful start. Until then, the minimum stays at 3 and slot A remains a valid fallback.`,
+        },
+        {
+          md: `Verify with the negative tests from the list above (one changed byte, a different key, a correctly signed older version) plus two that protect the device: power removed at each step before the switch leaves version 3 booting, and a version 4 that fails its start-up check leaves the minimum at 3. Then run the functional suite on version 4.`,
+        },
+      ],
+      takeaway: `Order the steps so that every irreversible change comes after the evidence it depends on: write elsewhere, verify, switch, confirm the boot, and only then move the one-way minimum.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**A minimum version is a one-way setting.** Every time you raise it on a test board, every older image you had becomes unusable on that board, including the known-good one you were keeping for recovery. Raise it on a development board first, keep a signed image at or above the current minimum, and write down the board's minimum as you go.
+
+If the minimum is kept in storage that the hardware itself makes one-way, there is no reset at all. Find out from the device documentation where yours lives before the first test that raises it.`,
     },
     `## 5. Access control
 

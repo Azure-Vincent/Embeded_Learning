@@ -74,11 +74,74 @@ If the data is the same through every view, what differs? The behaviour when the
 2. **Initialise before you read through a checked view.** SRAM contents are random at power-up, so the check bits don't match the data. If you read a never-written location through the ECC or parity view, the read can raise an error and hard-fault the processor.`,
 
     {
+      t: 'figure',
+      caption:
+        'Three address windows onto one 32 KB SRAM, plus a fourth window onto the stored check bits. The addresses and checks are from the datasheet memory map and TRM section 1.3.2; box sizes are illustrative.',
+      svg: `<svg viewBox="0 0 680 244" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="ectfp4-view-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <rect x="12" y="12" width="270" height="48" rx="4" fill="var(--ok-soft)" stroke="var(--line)"/>
+  <text x="24" y="32">0x20000000 to 0x20007FFF</text>
+  <text x="24" y="51" fill="var(--muted)">ECC-checked (default view)</text>
+  <rect x="12" y="70" width="270" height="48" rx="4" fill="var(--warn-soft)" stroke="var(--line)"/>
+  <text x="24" y="90">0x20100000 to 0x20107FFF</text>
+  <text x="24" y="109" fill="var(--muted)">parity-checked</text>
+  <rect x="12" y="128" width="270" height="48" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="24" y="148">0x20200000 to 0x20207FFF</text>
+  <text x="24" y="167" fill="var(--muted)">unchecked (linker files use it)</text>
+  <rect x="12" y="186" width="270" height="48" rx="4" fill="var(--sunk)" stroke="var(--line)"/>
+  <text x="24" y="206">0x20300000 to 0x20307FFF</text>
+  <text x="24" y="225" fill="var(--muted)">ECC / parity code</text>
+  <line x1="282" y1="36" x2="438" y2="80" stroke="currentColor" stroke-width="1.5" marker-end="url(#ectfp4-view-arrow)"/>
+  <line x1="282" y1="94" x2="438" y2="98" stroke="currentColor" stroke-width="1.5" marker-end="url(#ectfp4-view-arrow)"/>
+  <line x1="282" y1="152" x2="438" y2="116" stroke="currentColor" stroke-width="1.5" marker-end="url(#ectfp4-view-arrow)"/>
+  <line x1="282" y1="210" x2="438" y2="210" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ectfp4-view-arrow)"/>
+  <rect x="440" y="50" width="228" height="96" rx="6" fill="var(--copper-soft)" stroke="currentColor"/>
+  <text x="554" y="90" text-anchor="middle" font-weight="bold">one 32 KB SRAM</text>
+  <text x="554" y="112" text-anchor="middle">the same cells</text>
+  <rect x="440" y="186" width="228" height="48" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="554" y="215" text-anchor="middle">its stored check bits</text>
+</svg>`,
+    },
+
+    {
       t: 'widget',
       name: 'memory-map',
       props: { platform: 'mspm0l2228' },
       caption:
         'Select each of the three SRAM views in turn and compare the base, the size and the error checking. Then try the quiz question: which view contains 0x20100124?',
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `The map file puts the bottom of the stack area at \`0x20207F00\`. In a debugger you want to read the same cell through the ECC-checked view. Which address do you type?`,
+          kind: 'arch',
+          choices: [
+            {
+              t: `0x20007F00`,
+              ok: true,
+              why: `The views differ only in their base. The offset into the RAM is 0x20207F00 − 0x20200000 = 0x7F00, and the ECC view starts at 0x20000000, so the same cell is at 0x20007F00.`,
+            },
+            {
+              t: `0x20107F00`,
+              why: `This is the same offset in the window at 0x20100000, which is the parity-checked view. Match the base to the view you want.`,
+            },
+            {
+              t: `0x20307F00`,
+              why: `The window at 0x20300000 returns the stored check bits for that cell. It doesn't return the data itself.`,
+            },
+            {
+              t: `0x20027F00`,
+              why: `That address lies past the end of the 32 KB ECC window, which stops at 0x20007FFF. The views are separated by 0x100000, so the offset 0x7F00 stays the same in each.`,
+            },
+          ],
+        },
+      ],
     },
 
     {
@@ -291,6 +354,18 @@ Three wiring mistakes all look exactly like dead firmware: an adapter on the wro
 The distinction matters for security too, because the two interfaces face different parties. UART1's peer is *another device*. In the attack phase the attacker may have modified or simulated that device, and the Listen command answers it without any PIN.`,
     },
 
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: joining two boards, or a board and an adapter',
+      md: `The transfer interface is the first time you wire this board to another powered device, and the GPIO electrical limits (thresholds, drive current) are among the facts this lesson has not verified. They are in datasheet SLASF94A, section 7.
+
+- Read section 7 before you connect anything, and check the other device's logic level against it. A USB-serial adapter's level is that adapter's specification, not this board's.
+- Connect ground first, then cross TX to RX in both directions. Two TX pins wired together are two outputs driving against each other.
+- Connect with both boards unpowered, then power them together.
+- Change one wire at a time when something doesn't work, and check the pin labels against the table above, not against memory of another board.`,
+    },
+
     `## Development environment and build
 
 **Host software.** You need Git, Docker and **uv** on your PC. The MITRE tools run as \`uvx ectf …\`, so nothing else is installed on the host${src('2026 machine setup', S.r26setup)}. The pre-approved languages are C, C++ and Rust.
@@ -389,6 +464,60 @@ uvx ectf hw /dev/ttyACM0 start`,
 On **attack boards** the stakes are higher. They come with a keyed *secure* bootloader that loads encrypted \`.prot\` images. A UniFlash factory reset removes it, and it cannot be put back.`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Two boards both stop answering in update mode. One is a design-phase board, one an attack board. Why is a UniFlash factory reset a far worse idea on one of them?`,
+          kind: 'security',
+          choices: [
+            {
+              t: `The attack board's keyed bootloader can't be put back`,
+              ok: true,
+              why: `The secure bootloader on an attack board is preinstalled and keyed, and a factory reset removes it for good. The design board's insecure bootloader is a file you installed yourself with UniFlash in the first place.`,
+            },
+            {
+              t: `The design board has no NONMAIN memory, so a reset damages it`,
+              why: `NONMAIN is part of the chip, so every MSPM0L2228 has it whichever phase the board is used in. The difference lies in what is installed on each board.`,
+            },
+            {
+              t: `Factory resets work only through a LaunchPad's on-board probe`,
+              why: `UniFlash reaches the competition board through the external XDS110. The probe isn't what makes the reset dangerous.`,
+            },
+            {
+              t: `The attack board has no debug port at all, so the reset fails`,
+              why: `If the reset couldn't run, nothing would be lost. The danger is that it runs and removes something you can't restore.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Diagnosing a board that never shows the red update-mode LED',
+      problem: `You installed a bootloader with UniFlash on a new 2026 practice board. You reset it while holding the button and the LED doesn't flash red, so \`uvx ectf hw <port> flash\` gets no answer. Work out what to check, in an order that changes nothing on the board until you know the cause.`,
+      steps: [
+        {
+          ask: `Which board is it, and does the bootloader file match it?`,
+          md: `If it is an LP-MSPM0L2228 LaunchPad and not the MSP-LITO-L2228, it needs \`launchpad.out\`, which uses button S1 (PA18) and a **blue** LED. With \`insecure.out\` on a LaunchPad you are pressing the wrong button and waiting for the wrong light.`,
+        },
+        {
+          ask: `On the competition board, are you holding the right button at the right moment?`,
+          md: `Update mode is entered by resetting the board **while holding S2 (PB21)**. Pressing S2 after reset, or holding another button, leaves the bootloader to start the installed image. The expected sign is D1 (PB14) flashing red.`,
+        },
+        {
+          ask: `Did the bootloader install actually happen?`,
+          md: `Design-phase boards ship without a bootloader. Go back over the UniFlash steps: device **MSPM0L2228**, connection **Texas Instruments XDS110 USB Debug Probe** chosen manually (not an auto-detected LaunchPad), the \`.out\` file loaded, and the erase setting **"Erase MAIN and NONMAIN necessary sectors only"**. Check the 8 jumpers against the silkscreen labels on both sides. Then load the same file again with the same settings.`,
+        },
+        {
+          ask: `What do you leave alone while you diagnose?`,
+          md: `Any other erase setting, a factory reset, and flashing with OpenOCD. NONMAIN holds the boot policy, and erasing or misprogramming it is how these boards get locked or bricked. The rules name one setting for a reason, and the OpenOCD flashing paragraph is commented out of the rules with a warning that the wrong sector can brick the device.`,
+        },
+      ],
+      takeaway: `Most "dead" boards here are the wrong bootloader file, the wrong button or timing, or an install that didn't complete, and all three are checked without changing flash. Order a diagnosis so that the read-only and repeatable steps come first and anything that touches boot configuration is not on the list at all.`,
+    },
+
     `## Debugging workflow
 
 OpenOCD is the documented **debugging** tool for 2026. It is not the flashing tool. (The rules page's paragraph about flashing with OpenOCD is commented out in its source, with a warning that erasing the wrong sector can brick the device.)
@@ -417,6 +546,17 @@ gdb-multiarch ./build/hsm.elf -ex "target extended-remote :3333"`,
           md: 'Give GDB the `.elf` and not the `.bin`, because the ELF carries the symbols that turn addresses into function and variable names. Remember that your variables will show `0x202xxxxx` addresses, which is the unchecked SRAM view.',
         },
       ],
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: keep OpenOCD to reading and stepping',
+      md: `OpenOCD gives you full access to the chip, including commands that erase and write flash. The 2026 rules document it for debugging only, and the paragraph on flashing with it is commented out of the rules page with a warning that erasing the wrong sector can brick the device.
+
+- Load images through the MITRE bootloader, and install the bootloader itself with UniFlash and the erase setting the rules name.
+- In a debug session, read memory, set breakpoints and step. Don't issue flash erase or write commands, and don't write to the NONMAIN range at \`0x41C00000\`.
+- Use debug sessions on design-phase boards, where the rules allow them.`,
     },
 
     `You have three other sources of information alongside the debugger. The XDS110 also carries a serial channel. The control UART at 115200 baud is your log. And the LED tells you which mode the bootloader is in. TI's own tools, Code Composer Studio and UniFlash, are the vendor alternative${src('SDK tools docs', S.tiTools, 'debug_program.rst', S.tiDebug)}.
@@ -472,6 +612,60 @@ Before you design around any of these features, do three things in this order:
 3. Only then try it, on a design-phase board you can afford to lose.
 
 What the secure bootloader verifies internally is not published.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You are experimenting with NONMAIN on a practice board and want to keep a way back in through the debug port, even after a mistake elsewhere. Which SWD setting gives up that way back?`,
+          kind: 'security',
+          choices: [
+            {
+              t: `Level 2, the highest of the three`,
+              ok: true,
+              why: `Level 2 disables the debug port fully, so the probe is no longer a route to the chip. Choosing it is a decision to stop relying on SWD for recovery.`,
+            },
+            {
+              t: `Level 0, the factory default`,
+              why: `Level 0 places no restrictions on debug, so the probe keeps full access.`,
+            },
+            {
+              t: `Level 1 with factory reset password-protected`,
+              why: `A password-protected command is still available to whoever holds the 128-bit password. Keep that password safe and this setting leaves you a way in.`,
+            },
+            {
+              t: `Static write protection on the first 32 sectors`,
+              why: `Write protection limits what code and the BSL can modify. It doesn't close the debug port, and an enabled SWD mass erase or factory reset overrides it.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Choosing write-protection sectors that leave file storage writable',
+      problem: `As a paper exercise, plan static write protection for team code on the 2026 layout. Code is linked from \`0x6000\`, and you assume it stays below \`0x10000\` (40 KB). File slots are assumed to run contiguously from \`0x10000\` to \`0x22000\`, as in the earlier exercise, and the firmware must keep writing them. APP1 ends at \`0x3A000\`. Sectors are 1 KB. Protection is per sector for the first 32 sectors and per group of 8 sectors after that. Which sectors could you protect, and what must happen before you set any of it?`,
+      steps: [
+        {
+          ask: `Which sector numbers do the code, the file area and the end of APP1 correspond to?`,
+          md: `Divide each address by 0x400 (1024). Code starts at sector 0x6000 / 0x400 = **24** and stays below sector 0x10000 / 0x400 = **64**. The file area covers sectors **64** to 0x22000 / 0x400 − 1 = **135**. APP1 ends below sector 0x3A000 / 0x400 = **232**.`,
+        },
+        {
+          ask: `How does the code range split between per-sector and per-group protection?`,
+          md: `Sectors 24 to 31 fall in the first 32, so each can be protected on its own: **8 single sectors**. Sectors 32 to 63 are 32 sectors, which is **4 groups of 8** (32 to 39, 40 to 47, 48 to 55, 56 to 63), assuming the groups start at sector 32. Confirm that alignment in TRM section 1.4.2.3.`,
+        },
+        {
+          ask: `Can you protect the whole of APP1 in one go?`,
+          md: `No. Sectors 64 to 135 hold the file slots, and the Write command has to change them. Protecting them would break a functional requirement. They are 72 sectors, exactly 9 groups, so the group boundaries at 64 and 136 let you leave them out cleanly. The unused part of APP1 above them, sectors 136 to 231, is 96 sectors or 12 groups.`,
+        },
+        {
+          ask: `What has to be settled before any of this goes into NONMAIN?`,
+          md: `Three things. Whether the 2026 rules let teams configure NONMAIN on a board whose bootloader belongs to the organisers. Whether the setting is reversible, from TRM section 1.4. And the debug policy, because an enabled SWD mass erase or factory reset overrides write protection anyway. Until all three are answered, this stays a plan on paper, and any trial happens on a design-phase board you can afford to lose.`,
+        },
+      ],
+      takeaway: `Protect sectors 24 to 31 one by one and 32 to 63 as four groups; leave 64 to 135 writable for files. The arithmetic is the small part. The method that carries over is to map every protection boundary onto what the firmware must still write, check the granularity, and settle permission and reversibility before you touch boot configuration.`,
     },
 
     {
@@ -850,6 +1044,66 @@ Even the key sizes differ: 128/192/256 bits in the MAX78000 driver, and 128/256 
 **Boot.** Each chip has code or configuration that runs before yours and that you can't change (mask ROM; ROM; NONMAIN-driven boot). In the eCTF years there is also a MITRE bootloader that owns the start of flash. Your design's root of trust is whichever of these the *rules* let you rely on.`,
 
     {
+      t: 'figure',
+      caption:
+        'The competition flash layouts of the two eCTF parts. Each bar is that chip’s whole flash drawn to its own scale (512 KB above, 256 KB below), so compare proportions and start addresses, not bar lengths. The two 1 KB regions at the top of the lower bar are widened slightly so that they show.',
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <text x="40" y="24" font-weight="bold">MAX78000, eCTF 2024 and 2025 (512 KB from 0x10000000)</text>
+  <rect x="40" y="36" width="66" height="38" fill="var(--copper-soft)" stroke="currentColor"/>
+  <rect x="106" y="36" width="262" height="38" fill="var(--ok-soft)" stroke="currentColor"/>
+  <rect x="368" y="36" width="262" height="38" fill="var(--surface)" stroke="currentColor"/>
+  <rect x="630" y="36" width="10" height="38" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="73" y="60" text-anchor="middle">boot</text>
+  <text x="237" y="60" text-anchor="middle">team image</text>
+  <text x="499" y="60" text-anchor="middle">RESERVED</text>
+  <text x="40" y="94">0x10000000</text>
+  <text x="106" y="114">0x1000E000: your code starts</text>
+  <text x="640" y="94" text-anchor="end">ROM_BL_PAGE, 8 KB</text>
+  <text x="40" y="152" font-weight="bold">MSPM0L2228, eCTF 2026 (256 KB from 0x0)</text>
+  <rect x="40" y="164" width="56" height="38" fill="var(--copper-soft)" stroke="currentColor"/>
+  <rect x="96" y="164" width="488" height="38" fill="var(--ok-soft)" stroke="currentColor"/>
+  <rect x="584" y="164" width="4" height="38" fill="var(--warn-soft)" stroke="currentColor"/>
+  <rect x="588" y="164" width="48" height="38" fill="var(--ok-soft)" stroke="currentColor"/>
+  <rect x="636" y="164" width="4" height="38" fill="var(--copper-soft)" stroke="currentColor"/>
+  <text x="68" y="188" text-anchor="middle">boot</text>
+  <text x="340" y="188" text-anchor="middle">APP1: team image</text>
+  <text x="612" y="188" text-anchor="middle">APP2</text>
+  <text x="40" y="222">0x0</text>
+  <text x="96" y="242">0x6000: your code starts</text>
+  <text x="640" y="222" text-anchor="end">FAT at 0x3A000, RESERVED 1 KB at top</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You keep the MAX78000 linker script's RAM line, \`ORIGIN = 0x20000000, LENGTH = 128K\`, when porting to the MSPM0L2228. What goes wrong first?`,
+          kind: 'arch',
+          choices: [
+            {
+              t: `The linker may place data beyond the 32 KB that exists`,
+              ok: true,
+              why: `The origin is valid RAM on this part, but only the first 32 KB, up to 0x20007FFF, is the SRAM. A 128 KB region lets the linker put data, heap or stack at addresses where this chip has no RAM in that view.`,
+            },
+            {
+              t: `Nothing, because 0x20000000 is the standard Cortex-M RAM base`,
+              why: `The architecture reserves the range for SRAM. How much RAM a part has, and where, belongs to the device, and this part has a quarter of the MAX78000's.`,
+            },
+            {
+              t: `The link fails at once, because this chip has no RAM at 0x20000000`,
+              why: `This chip does have RAM at that address, as its ECC-checked view. The link can succeed, which is what makes the length error dangerous.`,
+            },
+            {
+              t: `The parity view at 0x20100000 fills in the missing 96 KB`,
+              why: `The views are aliases of one 32 KB memory, and the parity window starts 1 MB above, not right after the first 32 KB. They add no capacity.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'predict',
       q: `Your MAX78000 design defends against PIN brute force with a counter of failed attempts, stored in its own flash page and erased/rewritten on each failure. You port it to the MSPM0L2228 keeping "one page per counter". Before reading on: name two things about this mechanism that change on the new chip, and one that does not.`,
       reveal: `**What changes.** There are two things.
@@ -872,6 +1126,35 @@ Here is the pattern to remember. The mechanism survives, the parameters don't, a
       md: `A secure design is code plus an argument: "this key cannot be read because…", "this comparison is constant-time because…", "this counter cannot be skipped because…". Each "because" rests on hardware facts.
 
 What teams tend to do is port the code, see the functional tests pass, and never revisit the arguments. But functional tests can't tell you that a constant-time comparison stopped being constant-time when the compiler and core changed. They can't tell you that a key you believed unreadable now sits in ordinary flash either.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `After the port, every host-tool command works on the MSPM0L2228 exactly as it did on the MAX78000. Which claim from the old design does that result give you no evidence for?`,
+          kind: 'security',
+          choices: [
+            {
+              t: `PIN comparison is still constant-time`,
+              ok: true,
+              why: `A functional test checks answers, not how long they took. Division and floating point are now library calls on a different core and compiler, so timing has to be measured again.`,
+            },
+            {
+              t: `The UART baud divisors suit the new clock`,
+              why: `Wrong divisors garble the serial link, so commands that work over it are evidence the divisors are close enough.`,
+            },
+            {
+              t: `The image is linked for the new flash layout`,
+              why: `An image linked for the wrong layout wouldn't start under the bootloader, so working commands are evidence about the layout.`,
+            },
+            {
+              t: `The protocol handler parses valid packets`,
+              why: `Valid packets from the host tools are exactly what a functional test sends, so this one is covered. Malformed packets are a separate question.`,
+            },
+          ],
+        },
+      ],
     },
 
     {
@@ -903,6 +1186,50 @@ This is the checklist that a one-week porting estimate based on "same core famil
 12. **Boot chain.** What runs before you, what it verifies, and what it leaves configured.
 13. **Rules.** Which hardware features this year's rules allow, require or forbid.
 14. **The security arguments.** Re-run each one with the new facts.`,
+
+    {
+      t: 'worked',
+      title: 'Catching an erase that is eight times too large',
+      problem: `Your MAX78000 code has a HAL call \`flash_erase_page(addr)\` that rounds \`addr\` down to an 8 KB boundary and erases 8 KB from there, because that was the page size. Ported to the MSPM0L2228, its new backend erases each 1 KB sector in that 8 KB range. The firmware calls it for a record kept in the last sector of APP1, at \`0x39C00\`, and a later version moves the record to the first sector of APP2, at \`0x3A400\`. What does each call erase, and how should the port be changed? This is a paper exercise on the 2026 layout; the HAL is a sketch.`,
+      code: `/* ported unchanged from the MAX78000 build: the sketch under test */
+#define PAGE_SIZE 0x2000u               /* 8 KB, the MAX78000 page */
+void flash_erase_page(uint32_t addr) {
+    uint32_t base = addr & ~(PAGE_SIZE - 1u);
+    for (uint32_t a = base; a < base + PAGE_SIZE; a += 0x400u)
+        sector_erase(a);                /* new MSPM0 backend: 1 KB sectors */
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: `What range does the first call erase?`,
+          md: `0x39C00 rounded down to a multiple of 0x2000 is **0x38000**. The loop erases 0x38000 to 0x39FFF: **8 sectors**, of which only the last one holds the record. The other 7, 0x38000 to 0x39BFF, are APP1, where your code may sit.`,
+        },
+        {
+          ask: `What does the second call erase?`,
+          md: `0x3A400 rounds down to **0x3A000**, so the loop erases 0x3A000 to 0x3BFFF. That range starts with the file allocation table, whose fixed address exists because the secure bootloader has to find it. An erase meant for one record would wipe the table of every file.`,
+        },
+        {
+          ask: `Which two changes make the call safe on the new chip?`,
+          md: `First, take the erase size from this chip: 0x400, so the call erases exactly the sector that holds the address. Second, make the function check its range against the layout before erasing anything, and refuse any sector outside the regions your firmware owns (the bootloader region, the FAT and the reserved top sector are not yours).`,
+        },
+        {
+          ask: `How do you test the fix without risking a board?`,
+          md: `Run it first with \`sector_erase\` replaced by a function that only reports the address it was given, and compare the reported addresses with the layout. Only then let it erase, on a design-phase board.`,
+        },
+      ],
+      takeaway: `The unchanged HAL erased 8 sectors for one record and, in the second case, the FAT. An abstraction that hides the erase size is exactly the kind that hides a destructive difference. When you port flash code, derive every size from the new chip's documents and make the code refuse addresses outside its own region.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: port the dangerous code last',
+      md: `Of the fourteen checklist items, three can damage a board if you get them wrong on the hardware: flash behaviour (an erase in the wrong place), the boot chain (anything that touches what runs before you), and debug access (a restriction you can't lift).
+
+- Port and test everything else first. Then port flash writes and erases with the destructive call disabled, as in the worked example, and check every address it would touch against the region table.
+- Keep anything that changes boot or debug configuration out of the port until the rules and the vendor manual say it is permitted and reversible.
+- Try each change on a design-phase board, one change at a time, with the last known-good image at hand to flash back.`,
+    },
 
     {
       t: 'exercise',
@@ -1132,6 +1459,74 @@ When the sources disagree, the rules win over the reference design, and the data
 One consequence comes up constantly. A constant in the reference code is a *fact about the reference code* until the specification says it is a requirement.`,
 
     {
+      t: 'figure',
+      caption:
+        'Which source feeds which of the five extractions in this lesson. Security requirements come from the rules alone; the repository only hints at them (dashed).',
+      svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <g stroke="var(--muted)" stroke-width="1.5" fill="none">
+    <line x1="212" y1="62" x2="440" y2="34"/>
+    <line x1="212" y1="62" x2="440" y2="90"/>
+    <line x1="212" y1="62" x2="440" y2="146"/>
+    <line x1="212" y1="62" x2="440" y2="202"/>
+    <line x1="212" y1="150" x2="440" y2="34"/>
+    <line x1="212" y1="150" x2="440" y2="90" stroke-dasharray="6 5"/>
+    <line x1="212" y1="150" x2="440" y2="146"/>
+    <line x1="212" y1="150" x2="440" y2="202"/>
+    <line x1="212" y1="150" x2="440" y2="258"/>
+    <line x1="212" y1="238" x2="440" y2="146"/>
+  </g>
+  <rect x="12" y="40" width="200" height="44" rx="6" fill="var(--copper-soft)" stroke="currentColor"/>
+  <text x="112" y="67" text-anchor="middle">Rules site</text>
+  <rect x="12" y="128" width="200" height="44" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="112" y="155" text-anchor="middle">Reference repository</text>
+  <rect x="12" y="216" width="200" height="44" rx="6" fill="var(--sunk)" stroke="currentColor"/>
+  <text x="112" y="243" text-anchor="middle">Vendor documents</text>
+  <g>
+    <rect x="440" y="16" width="228" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+    <text x="452" y="39">1 Functional requirements</text>
+    <rect x="440" y="72" width="228" height="36" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+    <text x="452" y="95">2 Security requirements</text>
+    <rect x="440" y="128" width="228" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+    <text x="452" y="151">3 Hardware definition</text>
+    <rect x="440" y="184" width="228" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+    <text x="452" y="207">4 Build and flash flow</text>
+    <rect x="440" y="240" width="228" height="36" rx="4" fill="var(--surface)" stroke="currentColor"/>
+    <text x="452" y="263">5 Host-tool interface</text>
+  </g>
+  <text x="12" y="292" fill="var(--muted)">Dashed: hints only</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `The datasheet for this year's MCU describes a debug lock-down setting. The rules pages you have read so far don't mention it. What do you know?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: `The chip has it; whether you may use it is still open`,
+              ok: true,
+              why: `The datasheet is the authority on the silicon, and the rules are the authority on what you may change. Silence in the pages read so far settles neither way, so it goes on the open-questions list with the rules as the place to answer it.`,
+            },
+            {
+              t: `You may use it, since the rules don't forbid it anywhere`,
+              why: `You haven't read all of the rules yet, and some settings belong to the organisers' bootloader. A feature that can lock a board needs an explicit answer, not an absence.`,
+            },
+            {
+              t: `The chip lacks it, because the rules would describe it otherwise`,
+              why: `The rules describe the competition, not the silicon. The datasheet already told you the feature exists.`,
+            },
+            {
+              t: `The reference design decides: use it only if the design does`,
+              why: `The reference design is deliberately insecure and isn't an authority on what is permitted. What it leaves out tells you nothing about the rules.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Treating reference-design behaviour as the specification',
@@ -1175,6 +1570,35 @@ Let's work through eCTF 2026. The repository alone gives you only hints. The fir
 | SR3: only receive files generated by a valid HSM with write permission for that group | Integrity and authenticity of stored files | A modified or simulated neighbour on the transfer UART | What a received file carries to prove who made it |
 
 So how good was the inference from the headers? It was right in outline, and it was silent on the part that matters most: *which attacker*. The requirements page and the attack-flag descriptions add exactly that, which is why you read them first.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Your test for 2026 SR3 sends files to your HSM from a second, genuine HSM built from the same deployment with write permission, and checks they arrive. What does this test leave untested?`,
+          kind: 'security',
+          choices: [
+            {
+              t: `A neighbour the attacker modified or simulated`,
+              ok: true,
+              why: `The test only shows that genuine files are accepted. SR3 is about refusing files that a valid HSM with write permission didn't generate, and that needs a sender the attacker controls.`,
+            },
+            {
+              t: `Whether the host can list files on your own HSM`,
+              why: `Listing is a host-interface operation guarded by the PIN. It is worth testing, but it isn't what SR3 constrains.`,
+            },
+            {
+              t: `Whether the PIN entered at the host is correct`,
+              why: `The PIN belongs to SR2. SR3 concerns where a received file came from.`,
+            },
+            {
+              t: `Whether a genuine file arrives intact over UART1`,
+              why: `That is exactly what this test already covers. Ask what the test never sends.`,
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'predict',
@@ -1272,6 +1696,35 @@ Now look at that list from the other side. Every field in it is attacker-control
 Take the length field as an example. It's 16 bits wide, so it can claim 65 535 bytes, while the buffer it describes holds 8192. What the reference firmware does with such a packet is one of the first things an attacker will try, and so it's one of the first things you should read.`,
 
     {
+      t: 'check',
+      questions: [
+        {
+          q: `A WRITE packet's header claims a length of \`0x2001\`. File contents are at most 8192 bytes. What should your firmware do, and when?`,
+          kind: 'code',
+          choices: [
+            {
+              t: `Reject it from the header, before reading the body`,
+              ok: true,
+              why: `0x2001 is 8193, one more than the largest legal contents. The length is attacker-controlled, so it is checked against the limit before any byte is copied into an 8192-byte buffer.`,
+            },
+            {
+              t: `Read all 8193 bytes, then reject the file once it is stored`,
+              why: `Reading the body first means writing 8193 bytes into a buffer sized for 8192. The check has to come before the copy, not after.`,
+            },
+            {
+              t: `Accept the first 8192 bytes and discard the extra byte`,
+              why: `Truncating silently stores a file the sender didn't send, and it still trusts a length the firmware should have refused.`,
+            },
+            {
+              t: `Accept it, as 0x2001 is below the 16-bit maximum of 65 535`,
+              why: `The field's width only bounds what can be claimed. The limit that matters is the size of the contents the specification allows.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'decision',
       title: 'Write the platform brief before writing firmware',
@@ -1298,6 +1751,43 @@ Here is everything from this lesson gathered into one list, in the order I'd wor
 12. **Open questions.** Everything you couldn't establish, with the document or person that can answer it.
 
 Notice which steps need hardware. Steps 5 to 7 need the board. Steps 1 to 4 and 8 to 12 need only documents, so you can do them before the kit arrives.`,
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: the first day with the board',
+      md: `Steps 5 to 7 are where a board can be lost, and the checklist order is what protects it. By the time you plug the board in, steps 1 to 4 have told you the flashing procedure, who owns the bootloader and what runs before your code.
+
+- Flash only the unmodified reference image, with the official procedure, exactly as written. If it fails, the cause is in the setup and not in your code.
+- Leave erase options, factory resets, boot configuration and debug lock-down alone on day one. In this track those are the operations that remove a bootloader or lock a board (lessons 3 and 4), and step 8 hasn't yet told you what the rules allow.
+- Keep your design in a private repository cloned from MITRE's, not a public fork, as the 2026 README asks.
+- Practise attacks only on builds you made yourself, on boards you own. The reference designs are legitimate practice targets because you run them yourself; other teams' designs are a matter for the rules of the attack phase.`,
+    },
+
+    {
+      t: 'worked',
+      title: 'Turning the 2026 time limits into tests for a wrong-PIN delay',
+      problem: `Your 2026 design adds a deliberate delay when a PIN is wrong, to slow guessing. The rules set these maximum times: list 500 ms, read/write/receive 3 s, interrogate 1 s, and any operation with an invalid PIN 5 s. Suppose that your own timing of a PIN check plus its reply, without any delay, comes to at most 0.4 s on a design-phase board (an illustrative figure: use the one you record). Choose the delay and the tests that show it meets the specification.`,
+      steps: [
+        {
+          ask: `Which limit applies when the PIN is wrong, and which when it is right?`,
+          md: `With a wrong PIN, every operation falls under the **5 s** limit. With the right PIN, each operation has its own limit, and the tightest one that takes a PIN is List at **500 ms**.`,
+        },
+        {
+          ask: `Can the delay sit in front of every PIN check?`,
+          md: `No. A correct-PIN List must finish within 500 ms, and a delay of seconds on every check would fail it. The delay belongs on the failure path only.`,
+        },
+        {
+          ask: `How long may the delay be?`,
+          md: `The ceiling is 5 s − 0.4 s = **4.6 s**. Your 0.4 s figure has some variation you haven't seen, so leave headroom: a 4.0 s delay gives 4.0 + 0.4 = **4.4 s** in total, 0.6 s inside the limit.`,
+        },
+        {
+          ask: `Which tests show both sides of the requirement?`,
+          md: `Time a correct-PIN List and confirm it is under 500 ms. Time each PIN-protected operation (List, Read, Write, Interrogate, Receive) with a wrong PIN and confirm each is under 5 s. Then reset the board in the middle of a delay and confirm that the next attempt still pays the delay. Write the rules page next to each test, so anyone can see which limit it checks.`,
+        },
+      ],
+      takeaway: `A 4.0 s delay on wrong PINs only, with a 0.6 s margin, and five timing tests plus a reset test. The method carries over to any specification number: find which operations it governs, put the cost where only the attacker pays it, compute the margin from your own measurement, and write a test that cites the page.`,
+    },
 
     {
       t: 'exercise',

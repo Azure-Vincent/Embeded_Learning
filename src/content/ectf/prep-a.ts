@@ -1011,6 +1011,34 @@ Start from what you need, in the left column, and read across. The right column 
 | A message is accepted once | Counter, or a nonce chosen by the verifier | Anything, unless it is covered by the MAC, signature or AEAD tag |
 | Separate keys for separate purposes | Key derivation function (HKDF, NIST SP 800-108 constructions) | More entropy than the input secret had |`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A configuration record in flash is not secret, but a change to it must be detected. The device that checks it shares a key with the tool that writes it. Which single building block fits best?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Encryption of the record under the shared key.',
+              why: `Encryption hides the content, which this record doesn't need, and its row in the table says it gives no detection of changes.`,
+            },
+            {
+              t: 'A MAC over the record.',
+              ok: true,
+              why: `A MAC detects changes and shows the record came from a holder of the shared key, and secrecy isn't asked for. That matches the second row of the table.`,
+            },
+            {
+              t: 'A counter stored next to the record and bumped on each write.',
+              why: `A counter only helps when it's covered by a MAC, signature or tag. On its own anyone can change the record and the counter together.`,
+            },
+            {
+              t: 'A KDF applied to the shared key before writing.',
+              why: `A KDF makes separate keys for separate purposes. It doesn't protect any data by itself, so the record could still be changed unnoticed.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'security',
       title: 'Use reviewed primitives; write the protocol',
@@ -1074,12 +1102,74 @@ What about random nonces? They depend on the quality of the random number genera
 - Encrypt the same plaintext twice and require different outputs. Do it again across a reset and compare the nonces.
 - Move a stored record to another slot, and put an older copy back in its place. Both must be rejected.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'What is wrong with this sequence for reading a stored settings record?',
+          kind: 'code',
+          lang: 'c',
+          code: `aead_decrypt(key, nonce, ad, ct, ct_len, tag, out);
+apply_settings(out);`,
+          choices: [
+            {
+              t: 'The associated data should have been encrypted along with the settings.',
+              why: `Associated data is meant to travel in clear and be authenticated. Putting it in the ciphertext wouldn't fix what happens on the second line.`,
+            },
+            {
+              t: 'The return value is ignored, so a failed tag still applies `out`.',
+              ok: true,
+              why: `Decryption reports a tag failure through its result. Ignoring it means tampered settings are applied, which is the "use before checking the tag" mistake. Check for the success value before touching \`out\`.`,
+            },
+            {
+              t: 'Stored records should use a random nonce, never one derived from the slot.',
+              why: `The rule is that a (key, nonce) pair is never reused; how you get there is a design choice. Nothing in this code shows the nonce is wrong, and the bug is elsewhere.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'widget',
       name: 'crypto-lab',
       props: { tab: 'aead' },
       title: 'AES-GCM: tamper, and reuse a nonce',
       caption:
         'Try it yourself. Encrypt, flip one ciphertext bit and watch decryption fail. Then encrypt two messages with the same nonce and compare the ciphertexts. This runs real WebCrypto in your browser on data you type.',
+    },
+    {
+      t: 'worked',
+      title: 'Choosing a nonce scheme for a key that never changes',
+      problem: `A course-written sensor sends one AES-GCM message per second, under one key fixed for its planned 10-year service life. The team has three nonce schemes on the table:
+
+- **(a)** a counter in RAM;
+- **(b)** a random 96-bit nonce from the chip's random number generator for every message;
+- **(c)** a counter persisted in flash.
+
+Choose one, and say how you'd show it works without breaking the receiver.`,
+      steps: [
+        {
+          ask: 'Which option breaks the one rule of AEADs outright?',
+          md: `(a). A RAM counter restarts at every reset, so nonces that were already used under this key come round again. It's out, however convenient it is.`,
+        },
+        {
+          ask: 'How many messages does the key protect over its life?',
+          md: `One year is 365 × 24 × 3600 = 31,536,000 seconds. Ten years at one message per second is 10 × 31,536,000 = **315,360,000** messages.`,
+        },
+        {
+          ask: 'Does (b) stay within the limit NIST SP 800-38D sets for random 96-bit nonces?',
+          md: `The limit is 2^32 = 4,294,967,296 encryptions per key. 315,360,000 / 4,294,967,296 ≈ 0.073, so ten years uses about 7.3 % of it. Put the other way, at one message per second the limit is reached after 2^32 / 31,536,000 ≈ 136 years. By count, (b) fits.`,
+        },
+        {
+          ask: 'What does (b) depend on that the count does not show?',
+          md: `The quality of the random number generator, and what the code does when it fails. If the generator reports an error, the fail-closed answer is to send nothing. Falling back to a fixed or zero nonce would turn one fault into nonce reuse.
+
+(c) is sound too. Its cost is a flash write for every message, which you'd have to weigh against flash wear and the time each write takes.`,
+        },
+        {
+          md: `Decision: (b), with the generator's return value checked before every encryption. Verify it with three tests: the same plaintext sent twice gives different outputs, including across a reset; a host build with the random call made to fail sends nothing; and the receiver still decrypts every genuine message in a long run, so the functional link is unharmed.`,
+        },
+      ],
+      takeaway: `Rule out the options that can repeat a nonce, then check the survivors against the message count over the key's whole life. Whatever you pick, decide what happens when its source of uniqueness fails, and test that path.`,
     },
     `## 3. Freshness
 

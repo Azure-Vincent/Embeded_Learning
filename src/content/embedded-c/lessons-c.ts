@@ -2132,7 +2132,7 @@ with a terminated string.
 | \`memcpy(d, s, n)\` | \`n\` | not applicable | \`n\` must not exceed either buffer |
 | \`sprintf\`, \`strcat\`, \`gets\` | nothing | yes | do not use on external data; \`gets\` was removed from C11 |
 
-### The strncpy trap
+### Two functions that don't do what their names say
 
 Two rows of that table need a closer look, because the functions behave differently from what their names suggest.
 

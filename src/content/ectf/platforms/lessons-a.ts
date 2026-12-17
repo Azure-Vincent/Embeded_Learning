@@ -1270,6 +1270,59 @@ The board also carries its own debug adapter: "an integrated MAX32625PICO ('PICO
 So when "the board" misbehaves, first decide which of the two you're talking to. The DAPLINK drive and the debug connection belong to the adapter. Your firmware's console output is the MAX78000's UART0, relayed through the adapter. And the MAINTENANCE drive is the *adapter's* bootloader. It has nothing to do with the target's.`,
     },
 
+    {
+      t: 'figure',
+      caption:
+        'The MAX78000FTHR seen from your PC: everything on the USB cable goes through the MAX32625PICO adapter, which reaches the MAX78000 over SWD and relays its UART0 console. Block sizes are illustrative.',
+      svg: `<svg viewBox="0 0 700 264" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="ectfp3-usb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <rect x="12" y="84" width="100" height="56" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="62" y="117" text-anchor="middle">Your PC</text>
+  <line x1="112" y1="112" x2="158" y2="112" stroke="currentColor" stroke-width="1.5" marker-start="url(#ectfp3-usb-arrow)" marker-end="url(#ectfp3-usb-arrow)"/>
+  <text x="135" y="104" text-anchor="middle">USB</text>
+  <rect x="160" y="30" width="212" height="164" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="266" y="54" text-anchor="middle" font-weight="bold">MAX32625PICO</text>
+  <text x="266" y="72" text-anchor="middle" fill="var(--muted)">debug adapter</text>
+  <text x="176" y="106">DAPLINK drive</text>
+  <text x="176" y="134">SWD debug</text>
+  <text x="176" y="162">serial bridge</text>
+  <line x1="372" y1="130" x2="438" y2="130" stroke="currentColor" stroke-width="1.5" marker-end="url(#ectfp3-usb-arrow)"/>
+  <text x="405" y="122" text-anchor="middle">SWD</text>
+  <line x1="372" y1="158" x2="438" y2="158" stroke="currentColor" stroke-width="1.5" marker-start="url(#ectfp3-usb-arrow)" marker-end="url(#ectfp3-usb-arrow)"/>
+  <text x="405" y="150" text-anchor="middle">UART0</text>
+  <rect x="440" y="12" width="248" height="236" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="564" y="36" text-anchor="middle" font-weight="bold">MAX78000</text>
+  <rect x="452" y="48" width="224" height="82" rx="4" fill="var(--sunk)" stroke="var(--line)"/>
+  <text x="462" y="70">Cortex-M4 (Arm core)</text>
+  <text x="462" y="94">flash 0x10000000:</text>
+  <text x="472" y="116" fill="var(--muted)">MITRE bootloader</text>
+  <text x="462" y="152">0x1000E000: team image</text>
+  <text x="462" y="176">UART0: your console</text>
+  <rect x="452" y="192" width="224" height="46" rx="4" fill="var(--mask-soft)" stroke="var(--line)"/>
+  <text x="462" y="212">RISC-V core:</text>
+  <text x="462" y="231">its own JTAG port</text>
+  <text x="266" y="222" text-anchor="middle">erase.act on this drive</text>
+  <text x="266" y="242" text-anchor="middle">mass-erases the target</text>
+</svg>`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: the two files and one button that erase or rewrite',
+      md: `Three things on this board change flash. Know which device each one changes before you use it.
+
+- **\`erase.act\` on the DAPLINK drive** mass-erases the MAX78000. That takes the MITRE bootloader at \`0x10000000\` with it, so afterwards update mode won't answer until you reinstall the bootloader by dragging it onto the drive again.
+- **Holding SW5 while plugging in** puts the *adapter* into MAINTENANCE mode, which exists to update the adapter's own firmware. If you didn't mean to update the adapter, unplug the board and copy nothing onto that drive.
+- **Dragging any image onto DAPLINK** writes the target through the adapter, not through the competition bootloader. Use it for the bootloader install the README describes, and send team images through update mode.
+
+Attack-phase boards arrive with a keyed secure bootloader preinstalled. The sources this lesson uses don't describe any way for a team to put it back, so treat an erase of an attack board as permanent unless that year's rules say otherwise.`,
+    },
+
     `## Memory map, and the layout eCTF puts on top of it
 
 Now we can answer the question from the start of the lesson. The chip gives you 512 KB of flash from \`0x10000000\`. The stock MSDK linker script lets an application use that flash from the very start${src('max78000.ld', S.maxLd)}.
@@ -1317,6 +1370,35 @@ An example built with the stock linker script is linked to run from \`0x10000000
 So three independent files agree: the vendor header, the linker script and the host flasher. That agreement is how you gain confidence in a layout you can't yet test on hardware.
 
 If they had *disagreed*, that would be a finding. Either the tool could write beyond the region the linker uses, or part of the region could never be updated. Cross-checking constants between the host tool and the firmware's linker script is a cheap habit, and it finds real bugs.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Your firmware wants to check that a pointer lies inside the team FLASH region of the 2024/2025 layout. What is the last byte address that belongs to that region?`,
+          kind: 'arch',
+          choices: [
+            {
+              t: `0x10045FFF`,
+              ok: true,
+              why: `The region starts at 0x1000E000 and is 0x38000 long, so it ends at 0x1000E000 + 0x38000 − 1 = 0x10045FFF. The next byte, 0x10046000, is where RESERVED begins.`,
+            },
+            {
+              t: `0x10037FFF`,
+              why: `That is 0x38000 − 1 added to the flash base, as if the team region started at 0x10000000. The region starts after the bootloader's 0xE000 bytes.`,
+            },
+            {
+              t: `0x1007DFFF`,
+              why: `That is the byte below ROM_BL_PAGE, at the end of RESERVED. Everything between 0x10046000 and there belongs to another region.`,
+            },
+            {
+              t: `0x10046FFF`,
+              why: `This runs 0x1000 bytes past the region's end into RESERVED. Add the length to the start and subtract one, and the result has no stray 0x1000.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Boot process, as far as the sources go

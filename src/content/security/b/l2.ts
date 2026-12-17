@@ -397,7 +397,7 @@ The tests for this lesson differ from the last one in one respect: the interesti
 
 - **Boundary tests at the type limits as well as the buffer limits.** For a 16-bit field: 0, 1, size−1, size, size+1, 0x7FFF, 0x8000, 0xFFFF, and pairs whose sum is exactly 2¹⁶ and 2¹⁶+1.
 - Run them in a host build with \`-fsanitize=address,undefined\`. ASan catches the copy that the wrapped check let through.
-- Compile the parser with \`-Wconversion -Wsign-conversion -Werror\`, so that a later edit which reintroduces a narrow temporary fails the build.
+- Compile the parser with \`-Wconversion -Wsign-conversion -Werror\`, so that a later edit which narrows a wider value into a small field (for example a \`size_t\` sum stored in a \`uint16_t\`) fails the build. Don't rely on the flags alone for the 16-bit case: when both operands are already \`uint16_t\`, GCC and Clang don't warn about \`uint16_t end = offset + len;\`, so the boundary tests above are what catch that one.
 - If the code must also run on a 16-bit target, run the tests there or under an emulator, because promotion gives different results when \`int\` is 16 bits.`,
     {
       t: 'worked',

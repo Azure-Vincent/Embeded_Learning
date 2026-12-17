@@ -339,6 +339,83 @@ The worked example below shows the checks for one call. It's a plain-C model tha
       ],
     }),
     {
+      t: 'figure',
+      caption:
+        'The order of the checks in the model `sys_queue_send()` above. Each check either rejects the call with its own error code or passes it on, and the privileged copy is the last step, reached only when all four have passed.',
+      svg: `<svg viewBox="0 0 700 420" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="defb-l1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <rect x="20" y="20" width="360" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="45" text-anchor="middle" fill="currentColor">comms task: SVC with (handle, buf, len)</text>
+  <line x1="10" y1="85" x2="690" y2="85" stroke="var(--muted)" stroke-dasharray="6 4"/>
+  <text x="690" y="78" text-anchor="end" fill="var(--muted)">unprivileged</text>
+  <text x="690" y="104" text-anchor="end" fill="var(--muted)">privileged (kernel)</text>
+  <line x1="200" y1="60" x2="200" y2="113" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <rect x="20" y="115" width="360" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="140" text-anchor="middle" fill="currentColor">1. handle &lt; MAX_QUEUES?</text>
+  <rect x="20" y="175" width="360" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="200" text-anchor="middle" fill="currentColor">2. queue in use, and caller may send?</text>
+  <rect x="20" y="235" width="360" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="260" text-anchor="middle" fill="currentColor">3. len &lt;= MSG_MAX?</text>
+  <rect x="20" y="295" width="360" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="200" y="320" text-anchor="middle" fill="currentColor">4. whole buffer in a caller region?</text>
+  <rect x="20" y="360" width="360" height="40" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="200" y="385" text-anchor="middle" fill="currentColor">copy len bytes into the queue, SYS_OK</text>
+  <line x1="200" y1="155" x2="200" y2="173" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <line x1="200" y1="215" x2="200" y2="233" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <line x1="200" y1="275" x2="200" y2="293" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <line x1="200" y1="335" x2="200" y2="358" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <text x="212" y="170" fill="var(--muted)" font-size="13">yes</text>
+  <text x="212" y="230" fill="var(--muted)" font-size="13">yes</text>
+  <text x="212" y="290" fill="var(--muted)" font-size="13">yes</text>
+  <text x="212" y="352" fill="var(--muted)" font-size="13">yes</text>
+  <line x1="380" y1="135" x2="458" y2="135" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <line x1="380" y1="195" x2="458" y2="195" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <line x1="380" y1="255" x2="458" y2="255" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <line x1="380" y1="315" x2="458" y2="315" stroke="currentColor" marker-end="url(#defb-l1-arrow)"/>
+  <text x="418" y="128" text-anchor="middle" fill="var(--muted)" font-size="13">no</text>
+  <text x="418" y="188" text-anchor="middle" fill="var(--muted)" font-size="13">no</text>
+  <text x="418" y="248" text-anchor="middle" fill="var(--muted)" font-size="13">no</text>
+  <text x="418" y="308" text-anchor="middle" fill="var(--muted)" font-size="13">no</text>
+  <rect x="460" y="115" width="220" height="40" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="570" y="140" text-anchor="middle" fill="currentColor">SYS_EBADHANDLE</text>
+  <rect x="460" y="175" width="220" height="40" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="570" y="200" text-anchor="middle" fill="currentColor">SYS_EPERM</text>
+  <rect x="460" y="235" width="220" height="40" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="570" y="260" text-anchor="middle" fill="currentColor">SYS_ESIZE</text>
+  <rect x="460" y="295" width="220" height="40" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="570" y="320" text-anchor="middle" fill="currentColor">SYS_EFAULT</text>
+  <text x="400" y="385" fill="var(--muted)">nothing is copied on any "no" path</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "The comms task has one readable data region, which starts at address `B` and is 4096 bytes long. It calls `queue_send` with a valid handle it is permitted to use, `buf = B + 4095` and `len = 2`. What does `sys_queue_send()` return?",
+          kind: 'code',
+          choices: [
+            {
+              t: '`SYS_EFAULT`',
+              ok: true,
+              why: 'The offset into the region is 4095, which is inside it, but only 4096 - 4095 = 1 byte remains. A length of 2 is larger than that, so `task_may_access()` returns false and nothing is copied.',
+            },
+            {
+              t: '`SYS_OK`, because the buffer starts inside the region',
+              why: 'A start inside the region is not enough. The second byte is at `B + 4096`, one past the end, and the function checks the whole range.',
+            },
+            {
+              t: '`SYS_ESIZE`, because the message crosses a region edge',
+              why: 'The size check only compares `len` with `MSG_MAX`, which is 64, and 2 is well under it. Crossing the end of a region is caught by a different test.',
+            },
+            {
+              t: '`SYS_EPERM`, because the task does not own `B + 4096`',
+              why: 'That error comes from the queue permission check, which asks whether this task may send to this queue. With a permitted handle it passes.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Validating in the wrapper the task calls',
@@ -480,6 +557,81 @@ How do you check that the isolation does what the matrix says? Test the *negativ
 3. Call every system call with an unissued handle, another task's handle, a pointer into kernel memory, a pointer to the last valid byte with a length of 2, a zero length and the maximum length. Each must return an error and change nothing.
 4. Overflow each stack deliberately (a recursive test function) and confirm the reaction is a recorded fault and a reset.
 5. Inspect the release image: no shell, no assertion strings, no trace facility symbols.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In negative test 1, the comms task reads one word from the crypto task\'s stack in your test build. No fault is recorded, and the read returns data. What should you conclude?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'The real map differs from the matrix; stop and find why',
+              ok: true,
+              why: 'The matrix gives comms no access to the crypto stack, so the read should have faulted. Something grants it: a per-task region that was not reloaded, a larger region that overlaps, or a default map open to unprivileged code. That has to be found before release.',
+            },
+            {
+              t: 'Reads are harmless, so only the write half of the test matters',
+              why: 'Reading the crypto task\'s memory is exactly how the key would leak. The matrix forbids reads as well as writes, and the test checks both for that reason.',
+            },
+            {
+              t: 'The MPU checks only instruction fetches, so the test itself is wrong',
+              why: 'An MPU checks data reads and writes against each region\'s access rights, as well as instruction fetches. A forbidden read is supposed to fault.',
+            },
+            {
+              t: 'The fault handler must have reset the board before it could log',
+              why: 'The read returned data and the task carried on running. A fault followed by a reset would not look like that.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Trimming the release configuration without losing a working product',
+      md: `Each item in the secure-configuration list removes something, and removing the wrong thing breaks the product in ways that only show later: a task that called a kernel function you compiled out, or the console that was your only recovery path on the bench.
+
+So build the development and release configurations from the same source, change one setting at a time, and run the product's full functional test on the release configuration, not only on the development one. Before you remove a console or shell, make sure the update path and a debug-probe connection on your development unit still let you put a known-good image back. Run the negative tests in a dedicated test build on your own board or an emulator, never on a unit in service.`,
+    },
+    {
+      t: 'worked',
+      title: 'A protection fault on the first isolated build',
+      problem: `You build the field node with the MPU port and the access matrix from the worked example, and flash it to your development board. The development fault handler records the fault and halts (it does not reset). Within seconds of boot it stops with this record:
+
+- task: **sensor**
+- access: **data write**
+- address: inside \`log_buf\`, a global array that all three tasks write their debug lines into
+
+The crypto task already uses all **3** of its per-task regions, and the sensor and comms tasks use **2** each. Find the cause and stage a fix that you can back out.`,
+      steps: [
+        {
+          ask: 'Is this a bug in the MPU set-up, or the MPU doing its job?',
+          md: 'Look up the address in the linker map file: it belongs to `log_buf`, which sits in ordinary RAM outside every task\'s regions. The default memory map is privileged-only, so an unprivileged write there faults. The MPU is enforcing exactly the matrix you wrote. The design missed a data flow: every task writes to one shared buffer.',
+        },
+        {
+          ask: 'Three quick fixes come to mind: set `portPRIVILEGE_BIT` on the sensor task, give every task a region over `log_buf`, or send log lines through a queue. Which survives review?',
+          md: 'Setting the privilege bit makes the fault go away by switching the MPU off for that task, and the sensor task (which parses data from a bus) then has the whole device. A shared region would cost every task one more region: sensor and comms would reach 3, but crypto is already at 3 and has no slot left. It would also let a compromised comms task overwrite what the other tasks log. A queue copies each line by value into the kernel and costs no region at all, so it fits the matrix unchanged.',
+        },
+        {
+          ask: 'How do you make the change so that you can back out of it?',
+          md: 'Change only the logging path: tasks send fixed-size log records to a queue, and one task (or the kernel side) owns the buffer. Keep the last known-good image and confirm that you can still flash it through the debug probe before you load the new one. The halting fault handler stays in the development build, so a remaining fault shows up as a record rather than as a reset loop.',
+        },
+        {
+          ask: 'What tells you the fix is complete?',
+          md: 'Two things, and you need both. The normal workload runs for a soak period with zero recorded faults, which shows the legitimate paths work. Then the negative tests from the lesson still fault where the matrix says they must, which shows the fix did not widen anything. Only after both do you switch the release fault reaction to "record and reset".',
+        },
+      ],
+      takeaway:
+        'A fault on the first isolated build usually means the design missed a data flow, and the fix is to route that flow through a queue or a system call, never to widen privilege. Change one thing, keep a known-good image you can restore, and verify both the positive and the negative cases before release.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Turning isolation on without a reset loop',
+      md: `In a release build the safe reaction to a protection fault is "record and reset". That same reaction turns a missed data flow into a device that faults, resets and faults again on every boot, possibly before it ever reaches the code that would accept an update.
+
+So turn isolation on in stages. Start on a development board with a debug probe attached and a fault handler that records and halts. Run the full workload and the negative tests there. Keep a known-good image and check that you can restore it before each new build. Only switch to "record and reset" once the soak run is clean, and roll a change like this out to a few of your own units before the rest.`,
+    },
     {
       t: 'exercise',
       prompt: `The comms task needs 2600 bytes of private data (frame buffers and parser state). The MPU is an ARMv7-M one, where a region's size must be a power of two and its base address a multiple of its size. What is the smallest region size, in bytes, that covers the task's data with a single region?`,

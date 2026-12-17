@@ -1577,17 +1577,17 @@ void mpu_setup(void)
     {
       t: 'figure',
       caption:
-        'The three regions set up by the code above. Region 2 overlaps the bottom of region 1 and wins because it has the higher number. Sizes are not to scale.',
+        'The three regions set up by the code above. Region 2 overlaps the bottom of region 1 and wins because it has the higher number. The addresses are the placeholders from the code, and sizes are not to scale.',
       svg: `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
   <text x="140" y="30" text-anchor="middle" fill="var(--muted)">flash</text>
   <rect x="40" y="40" width="200" height="190" rx="4" fill="var(--surface)" stroke="currentColor"/>
   <text x="140" y="110" text-anchor="middle" fill="currentColor">region 0</text>
-  <text x="140" y="134" text-anchor="middle" fill="currentColor">0x10000000, 512 KiB</text>
+  <text x="140" y="134" text-anchor="middle" fill="currentColor">base 0x10000000, 512 KiB</text>
   <text x="140" y="158" text-anchor="middle" fill="currentColor">read-only, executable</text>
   <text x="430" y="30" text-anchor="middle" fill="var(--muted)">RAM</text>
   <rect x="330" y="40" width="200" height="190" rx="4" fill="var(--surface)" stroke="currentColor"/>
   <text x="430" y="80" text-anchor="middle" fill="currentColor">region 1</text>
-  <text x="430" y="104" text-anchor="middle" fill="currentColor">0x20000000, 128 KiB</text>
+  <text x="430" y="104" text-anchor="middle" fill="currentColor">base 0x20000000, 128 KiB</text>
   <text x="430" y="128" text-anchor="middle" fill="currentColor">read/write, XN</text>
   <text x="430" y="160" text-anchor="middle" fill="var(--muted)">stack grows down</text>
   <rect x="330" y="180" width="200" height="34" fill="var(--bad-soft)" stroke="currentColor"/>
@@ -1660,7 +1660,7 @@ Rounding up to \`0x20002000\` puts the guard at \`0x20002000\` to \`0x200020FF\`
       t: 'callout',
       kind: 'safe',
       title: 'Without breaking anything: turning on the MPU',
-      md: `A wrong region does no permanent harm, because your own code writes the MPU at every boot, but it can fault on every start-up, and then the only way to load a fixed image is the probe or the loader. So bring the MPU up before any debug lockdown, on a development board, in a test build with a fault handler that records the fault type and address. Add one region at a time and check the board still boots after each, and leave execute rights on any routine that really runs from RAM before you mark the rest of RAM execute-never.`,
+      md: `A wrong region does no permanent harm, because your own code writes the MPU at every boot, but it can fault on every start-up, and then the only way to load a fixed image is the probe or the loader. So bring the MPU up before any debug lockdown, on a development board, in a test build with a fault handler that records the fault type and address. Add one region at a time and check the board still boots after each, and give any routine that really runs from RAM its own executable region before you mark the rest of RAM execute-never.`,
     },
 
     `## A bounds-checking exercise
@@ -1925,6 +1925,42 @@ The table below gives each phase, what you produce in it, and who checks the res
 
 One thing ties all the phases together, and it's the threat table from the threat-modelling lesson. Each row gets a requirement, a design element, tests, a line on the release checklist and a plan for when it fails.`,
 
+    {
+      t: 'figure',
+      caption:
+        'One threat row followed through the lifecycle, using the rollback threat from the update lesson. Each box is something a person can check.',
+      svg: `<svg viewBox="0 0 700 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="lcArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <rect x="20" y="12" width="660" height="40" rx="6" fill="var(--copper-soft)" stroke="currentColor"/>
+  <text x="350" y="37" text-anchor="middle" fill="currentColor">Threat row: an old, validly signed image is installed (rollback)</text>
+  <line x1="120" y1="52" x2="120" y2="86" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
+  <rect x="20" y="90" width="200" height="72" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="120" y="112" text-anchor="middle" fill="currentColor" font-weight="600">Requirement</text>
+  <text x="120" y="133" text-anchor="middle" fill="currentColor">an image below the</text>
+  <text x="120" y="152" text-anchor="middle" fill="currentColor">floor is refused</text>
+  <rect x="250" y="90" width="200" height="72" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="350" y="112" text-anchor="middle" fill="currentColor" font-weight="600">Design</text>
+  <text x="350" y="133" text-anchor="middle" fill="currentColor">floor in OTP, raised</text>
+  <text x="350" y="152" text-anchor="middle" fill="currentColor">after confirm</text>
+  <rect x="480" y="90" width="200" height="72" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="580" y="112" text-anchor="middle" fill="currentColor" font-weight="600">Verification</text>
+  <text x="580" y="133" text-anchor="middle" fill="currentColor">test: an older signed</text>
+  <text x="580" y="152" text-anchor="middle" fill="currentColor">image is refused</text>
+  <line x1="220" y1="126" x2="247" y2="126" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
+  <line x1="450" y1="126" x2="477" y2="126" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
+  <path d="M580 162 V182 H235 V202" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
+  <rect x="135" y="205" width="200" height="72" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="235" y="227" text-anchor="middle" fill="currentColor" font-weight="600">Release</text>
+  <text x="235" y="248" text-anchor="middle" fill="currentColor">checklist: floor at the</text>
+  <text x="235" y="267" text-anchor="middle" fill="currentColor">expected value</text>
+  <rect x="365" y="205" width="200" height="72" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="465" y="227" text-anchor="middle" fill="currentColor" font-weight="600">Field</text>
+  <text x="465" y="248" text-anchor="middle" fill="currentColor">a security fix raises</text>
+  <text x="465" y="267" text-anchor="middle" fill="currentColor">the security version</text>
+  <line x1="335" y1="241" x2="362" y2="241" stroke="currentColor" stroke-width="1.5" marker-end="url(#lcArr)"/>
+</svg>`,
+    },
+
     `## Requirements and design review
 
 Start with how you write a security requirement. Write it as an outcome that can be tested. "A production unit shall not execute an application image that is not signed by the release key" is a requirement. "The device shall be secure" isn't one, because there's no test that could show it. Each requirement also names its threat row.
@@ -1938,6 +1974,35 @@ Then comes the design review. A design review for security asks a fixed set of q
 5. Which settings are irreversible, and when in the factory flow are they applied?
 6. How is each mitigation verified, on every unit or by type test?
 7. How does a fix reach devices, and what is the slowest device to receive it?`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A factory script writes the debug-disable setting before the functional test, so a unit that fails the test can no longer be examined with a probe. Which of the seven review questions should have caught this?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Question 5, on irreversible settings',
+              ok: true,
+              why: 'It asks which settings are irreversible and when in the factory flow they are applied. Locking before testing is exactly a timing problem with an irreversible step.',
+            },
+            {
+              t: 'Question 1, on the root of trust and each stage',
+              why: 'That question is about what verifies each boot stage. The chain of trust can be perfect while the factory still applies a setting at the wrong moment.',
+            },
+            {
+              t: 'Question 6, on how each mitigation is verified',
+              why: 'The lock itself may be verified perfectly well. The problem is when it is applied relative to the test that needs the port.',
+            },
+            {
+              t: 'Question 3, on input from outside a boundary',
+              why: 'That question is about validating input at trust boundaries. A probe on the factory line is not an input the firmware parses.',
+            },
+          ],
+        },
+      ],
+    },
 
     `## Secure coding rules for C
 

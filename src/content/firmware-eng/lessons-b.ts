@@ -93,6 +93,34 @@ The HAL in this lesson is **yours**. It abstracts over vendors, and on each targ
 
 A **BSP** (board support package) describes one board: which pin is the LED, which UART is the console. The MSDK's \`FTHR_RevA\` board files are a BSP. They record, for example, that the Feather's console is UART0 at 115200 and that its RGB LED is on P2.0 to P2.2, active low.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You move the door lock from the ESP32 to Bench-MCU. With the boundary drawn as this lesson describes, which files do you have to write or change?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'A new port file, plus the build rule',
+              ok: true,
+              why: `The application and services only call the five \`hal.h\` functions. A new port implements those five, and the build links it in place of the old one.`,
+            },
+            {
+              t: '`app.c` and `lock.c`, to rename the GPIO calls',
+              why: `Neither file names a GPIO number, a register or an SDK function. They call the HAL by pin role, so the change of target does not reach them.`,
+            },
+            {
+              t: '`hal.h`, to add the Bench-MCU pin numbers',
+              why: `The interface names roles and never pin numbers. Which pin carries the latch is decided inside the port.`,
+            },
+            {
+              t: 'Every file that includes `hal.h`',
+              why: `Including the header ties a file to the interface, which stays the same. Only the code behind the interface is specific to the target.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `## Two ways to implement the boundary in C
 
@@ -178,6 +206,65 @@ int main(void)
 **Function-pointer tables** are for when one image needs several implementations *at the same time*. Examples are two I2C buses with different hardware behind the same sensor driver, or a storage layer over both internal flash and an SD card. Drivers for bus devices almost always take a bus object for that reason (you'll see this in the next lesson).
 
 There is a third way, and you should avoid it: \`#ifdef TARGET_ESP32\` scattered through application code. Every new target touches every file, and no single build ever compiles all the branches, so they rot.`,
+    },
+    {
+      t: 'figure',
+      caption:
+        'The two techniques side by side, using the names from the examples above. Link-time substitution puts one implementation in each build; a table of function pointers lets several live in one image, chosen by the pointer passed in.',
+      svg: `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="fwhal-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <path d="M340,10 V230" stroke="var(--line)" stroke-width="2" fill="none"/>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="30" y="40" width="280" height="56" rx="6" fill="var(--surface)"/>
+    <rect x="30" y="150" width="130" height="40" rx="6" fill="var(--copper-soft)"/>
+    <rect x="180" y="150" width="130" height="40" rx="6" fill="var(--copper-soft)"/>
+    <rect x="370" y="40" width="280" height="56" rx="6" fill="var(--surface)"/>
+    <rect x="370" y="150" width="130" height="40" rx="6" fill="var(--mask-soft)"/>
+    <rect x="520" y="150" width="130" height="40" rx="6" fill="var(--mask-soft)"/>
+    <path d="M120,96 L97,147" fill="none" stroke-dasharray="5 4" marker-end="url(#fwhal-a)"/>
+    <path d="M220,96 L243,147" fill="none" stroke-dasharray="5 4" marker-end="url(#fwhal-a)"/>
+    <path d="M460,96 L437,147" fill="none" marker-end="url(#fwhal-a)"/>
+    <path d="M560,96 L583,147" fill="none" marker-end="url(#fwhal-a)"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="170" y="26" font-weight="bold">At link time</text>
+    <text x="510" y="26" font-weight="bold">At run time</text>
+    <text x="170" y="63" font-weight="bold">application objects</text>
+    <text x="170" y="84">call hal_uart_write()</text>
+    <text x="95" y="175">hal_fake.o</text>
+    <text x="245" y="175">hal_posix.o</text>
+    <text x="170" y="222">the build links one of them</text>
+    <text x="510" y="63" font-weight="bold">app_greet(hal)</text>
+    <text x="510" y="84">calls hal-&gt;uart_write()</text>
+    <text x="435" y="175">host_hal</text>
+    <text x="585" y="175">rec_hal</text>
+    <text x="510" y="222">both in one image</text>
+  </g>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In the function-pointer example, suppose `host_hal` were declared without `const`. What changes?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'The table sits in RAM, where a stray write can redirect it',
+              ok: true,
+              why: `A table in writable memory is a set of call targets that any stray or attacker-controlled write can change. A \`const\` table in flash cannot be overwritten by an ordinary store.`,
+            },
+            {
+              t: 'It stops compiling, because function pointers must be const',
+              why: `Function pointers in a non-\`const\` struct are ordinary C. The program compiles and runs as before; what changes is where the table is stored.`,
+            },
+            {
+              t: 'Calls get faster, because reading RAM is cheaper than flash',
+              why: `Speed was never the reason for \`const\` here, and the indirect call works the same way. Think about who else is able to write to RAM.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Worked example: one application, four backends
@@ -306,11 +393,69 @@ A fake must honour the **contract** of the interface, including the awkward part
 The best fakes go further and let a test *inject* faults: make the next write fail, deliver bytes one at a time, jump the clock.`,
     },
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A fake `hal_uart_read` always returns true, handing out a newline once its script runs out. Which application bug can the tests then never catch?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Code that mishandles "no byte waiting"',
+              ok: true,
+              why: `The real port returns false when nothing has arrived. If the fake never does, no test runs the path where the application has to wait for the rest of a line.`,
+            },
+            {
+              t: 'A ring buffer index that forgets to wrap',
+              why: `That bug lies in the service code and shows up once enough bytes pass through, whatever the fake returns at the end of its script.`,
+            },
+            {
+              t: 'A latch that opens after a wrong PIN',
+              why: `A test can still send a wrong PIN through this fake and check the latch, so that bug stays within reach.`,
+            },
+            {
+              t: 'A timeout that fails across the wrap',
+              why: `Time comes from \`hal_millis\`, which the test controls separately. The UART fake has no effect on it.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'security',
       md: `A HAL is also a security boundary that you can review. If the only way to drive the latch is \`hal_gpio_write(HAL_PIN_LATCH, …)\`, then a search for that one call shows you every place the door can open. In the example that's exactly one line in \`app.c\`.
 
 When any file can write any GPIO register, the question "where can the door open?" has no short answer.`,
+    },
+    {
+      t: 'worked',
+      title: 'Porting the latch to a board whose driver is active low',
+      problem: `Suppose a new board switches the latch through a driver that opens the latch when its MCU pin is **low** and keeps it closed when the pin is high. The application still calls \`hal_gpio_write(HAL_PIN_LATCH, true)\` to open it. Write the port side so that the application does not change, and so that the latch cannot pulse open while the board starts up.`,
+      steps: [
+        {
+          ask: 'Which side has to know about the inversion?',
+          md: `Only the port. The contract says \`true\` means "latch open", in the application's terms. The port for this board translates that into a pin level: \`hal_gpio_write\` drives the pin low for \`true\` and high for \`false\`. \`app.c\`, \`lock.c\` and the fake HAL stay exactly as they are.`,
+        },
+        {
+          ask: 'What level must the pin have from power-on until the application first runs?',
+          md: `High, because high means closed on this board. On many MCUs a pin starts as an input after reset and drives nothing, so the board also needs a pull resistor that holds the driver in its closed state by itself until \`hal_init\` runs. Check the schematic for it.`,
+        },
+        {
+          ask: 'In `hal_init`, which do you write first: the output level or the pin direction?',
+          md: `The level. On most GPIO blocks you can load the output data register while the pin is still an input. If you make the pin an output first, it drives whatever the data register held after reset, often 0, and on this board a 0 opens the latch until your next write corrects it. So write the level high, then make the pin an output. Register names, and whether this order is possible, differ between chips, so check the reference manual.`,
+        },
+        {
+          ask: 'How do you confirm it before connecting the real latch?',
+          md: `Put a logic analyser or an LED on the pin, reset the board several times and check that the pin never goes low during start-up. Then check that \`true\` from the application gives a low pin. Only then connect the driver.`,
+        },
+      ],
+      takeaway: `Polarity is a fact about the board, so it lives in the port and the application keeps its meaning. When a pin drives something that matters, set its level before you make it an output, and watch the start-up on an analyser before you connect the load.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: the first run of a new port',
+      md: `A new port is the first code that drives real pins on that board. A wrong role-to-pin mapping can drive a pin that another device is also driving, or a pin the chip samples at reset to decide how to boot. Before you enable any output, check each role against the board schematic. Power the board from a current-limited supply for the first runs, and leave actuators disconnected until the pins behave as expected on a logic analyser. Bring the port up one function at a time: UART output first, then time, then each GPIO.`,
     },
 
     {

@@ -35,6 +35,36 @@ There are three separate ideas packed into that definition, so let's take them o
       kind: 'why',
       md: `On any product that stays in the field for years, prevention fails eventually. A new attack technique appears, or a library you depend on turns out to be flawed, or someone makes a mistake in a release. A design that can only prevent has nothing to offer after that day. That's why this section spends as much time on detection and response as it does on new controls.`,
     },
+    {
+      t: 'figure',
+      caption:
+        'The five verbs in the order an incident meets them. The spacing is illustrative: only the first verb acts before an attack, and the other four are what a design offers once prevention has failed.',
+      svg: `<svg viewBox="0 0 660 200" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Prevent, detect, investigate, contain, mitigate along a timeline"><text x="70" y="26" text-anchor="middle" fill="var(--muted)">before an attack</text><text x="400" y="26" text-anchor="middle" fill="var(--muted)">on the day prevention fails</text><path d="M8 38H132M140 38H652" stroke="var(--muted)" fill="none"/><path d="M8 34V42M132 34V42M140 34V42M652 34V42" stroke="var(--muted)" fill="none"/><rect x="8" y="54" width="124" height="70" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/><rect x="140" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="272" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="404" y="54" width="124" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="536" y="54" width="116" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="70" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Prevent</text><text x="202" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Detect</text><text x="334" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Investigate</text><text x="466" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Contain</text><text x="594" y="84" text-anchor="middle" fill="currentColor" font-weight="bold">Mitigate</text><text x="70" y="108" text-anchor="middle" fill="currentColor" font-size="13">stop it</text><text x="202" y="108" text-anchor="middle" fill="currentColor" font-size="13">notice it</text><text x="334" y="108" text-anchor="middle" fill="currentColor" font-size="13">work out how</text><text x="466" y="108" text-anchor="middle" fill="currentColor" font-size="13">limit its reach</text><text x="594" y="108" text-anchor="middle" fill="currentColor" font-size="13">recover trust</text><path d="M8 150H640" stroke="currentColor" fill="none"/><path d="M652 150L638 144V156Z" fill="currentColor"/><text x="652" y="172" text-anchor="end" fill="var(--muted)">time</text><text x="8" y="190" fill="currentColor">A design that can only prevent has nothing for the four on the right.</text></svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'The gateway from the start of this lesson keeps no records. One unit in the field starts rebooting at random. Which of the five verbs can its design not support at all?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Detect and investigate, since nothing is recorded',
+              ok: true,
+              why: `With no record, nobody can tell whether the reboots are an attack, and nobody can reconstruct what happened. Those are exactly the jobs of detection and investigation.`,
+            },
+            {
+              t: 'Prevent, since the signature check relies on the log',
+              why: `Verifying a signature and keeping a record are separate controls. The update check works whether or not anything is logged, which is why the lesson calls it sound.`,
+            },
+            {
+              t: 'None, since a reboot loop already counts as detection',
+              why: `A symptom tells you something is wrong. Detection in the security sense means being able to tell an attack from a bug, and a random reboot on its own can't do that.`,
+            },
+          ],
+        },
+      ],
+    },
     `## The seven domains
 
 A whole system is too much to hold in your head at once, so the field is split into seven **domains**. Each one is an area of work with its own question to answer.
@@ -77,6 +107,34 @@ The domains aren't independent. A control in one domain usually rests on an assu
         v
   if it was, somebody notices and can revoke it          (monitoring and response)`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In the chain above, suppose the signing key has been copied off the build server. The device and its fuses are unchanged. What does a passing signature check now tell you about an image?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Only that whoever signed it holds the key',
+              ok: true,
+              why: `A signature check proves possession of the private key and nothing more. Once someone else holds that key, the check can no longer tell your release from theirs, so the layer below (notice and revoke) has to act.`,
+            },
+            {
+              t: 'That the vendor released it, as the check is unchanged',
+              why: `The check is unchanged, and that's the problem. It never knew who released an image, only that the matching key signed it.`,
+            },
+            {
+              t: 'Nothing, because the stored verification key is now wrong',
+              why: `The value in the device still matches the stolen key, which is why forged images pass. The stored value is correct; what it vouches for is no longer exclusive.`,
+            },
+            {
+              t: 'That it is safe, provided the debug port stays locked',
+              why: `A locked debug port closes one way to rewrite flash. It has no bearing on what a valid signature proves.`,
+            },
+          ],
+        },
+      ],
+    },
     `Now go back to the gateway from the start of this lesson. Its firmware domain was done well, and three others weren't: the operating system (a privileged shell), secure development (a shared default credential) and monitoring (no record).
 
 That's the first skill a defender needs: take a weakness and say which domain it belongs to. The domain tells you who has to fix it and with what kind of control.
@@ -95,6 +153,34 @@ Here are six findings from a design review. For each one, ask where the flaw sit
 | Failed update attempts are not recorded anywhere | Monitoring and response | An attack would leave no evidence |
 
 Some findings touch two domains. An unauthenticated CAN command that reflashes a node is a communication weakness, and it's a firmware-update weakness too. When that happens, place the finding where the fix will be made, and note the other domain alongside it.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "A review finds that release images are signed on one developer's laptop, with the private signing key stored in that laptop's home directory. Which domain does the finding belong to?",
+          kind: 'security',
+          choices: [
+            {
+              t: 'Secure development and supply chain',
+              ok: true,
+              why: `The flaw is in the path that produces and signs the image. Who can reach the signing key is a question about that path, so the fix (a controlled signing environment) is made there.`,
+            },
+            {
+              t: 'Firmware security, as the signed image is firmware',
+              why: `The image itself may be free of defects. Nothing in the finding is about the code; it is about where the key that vouches for the code is kept.`,
+            },
+            {
+              t: 'Hardware security, as the key digest is held in fuses',
+              why: `The device side of the chain is working as designed. The fuses hold the matching value correctly; the weakness is upstream of the device.`,
+            },
+            {
+              t: 'Monitoring, as nobody would notice the key being copied',
+              why: `That's a real second concern worth noting alongside. But the fix for the finding itself is to move the key, and that is made in another domain.`,
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'predict',
       q: 'A team has one week before release and two open findings. A: the device has no security event log. B: a remotely reachable parser copies a length field without checking it. A colleague argues A should come first because "detection is half of defense". Which do you fix first?',

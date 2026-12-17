@@ -178,6 +178,84 @@ The code below is the receiver's side of such a scheme. Read it with one questio
       ],
     }),
     {
+      t: 'figure',
+      caption:
+        'The authenticated frame from the code above: what travels in the 8 data bytes, and the longer input the receiver rebuilds and passes to the MAC. Only the counter low byte is sent; the rest of the counter comes from the receiver.',
+      svg: `<svg viewBox="0 0 680 252" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="An 8-byte CAN data field holding data, a counter low byte and a 4-byte tag, above the MAC input of identifier, full counter and data">
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="60" y="32" width="210" height="40" fill="var(--surface)"/>
+    <rect x="270" y="32" width="70" height="40" fill="var(--copper-soft)"/>
+    <rect x="340" y="32" width="280" height="40" fill="var(--mask-soft)"/>
+    <rect x="60" y="152" width="124" height="40" fill="var(--surface)"/>
+    <rect x="184" y="152" width="248" height="40" fill="var(--copper-soft)"/>
+    <rect x="432" y="152" width="186" height="40" fill="var(--surface)"/>
+  </g>
+  <g stroke="currentColor" stroke-width="1" stroke-dasharray="3 3">
+    <line x1="130" y1="32" x2="130" y2="72"/>
+    <line x1="200" y1="32" x2="200" y2="72"/>
+    <line x1="410" y1="32" x2="410" y2="72"/>
+    <line x1="480" y1="32" x2="480" y2="72"/>
+    <line x1="550" y1="32" x2="550" y2="72"/>
+    <line x1="122" y1="152" x2="122" y2="192"/>
+    <line x1="246" y1="152" x2="246" y2="192"/>
+    <line x1="308" y1="152" x2="308" y2="192"/>
+    <line x1="370" y1="152" x2="370" y2="192"/>
+    <line x1="494" y1="152" x2="494" y2="192"/>
+    <line x1="556" y1="152" x2="556" y2="192"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="60" y="22" text-anchor="start" font-weight="600">Data field on the bus: 8 bytes</text>
+    <text x="95" y="57">d0</text>
+    <text x="165" y="57">d1</text>
+    <text x="235" y="57">d2</text>
+    <text x="305" y="57">ctr</text>
+    <text x="375" y="57">t0</text>
+    <text x="445" y="57">t1</text>
+    <text x="515" y="57">t2</text>
+    <text x="585" y="57">t3</text>
+    <text x="165" y="94">data, up to 3 bytes</text>
+    <text x="305" y="94">counter low byte</text>
+    <text x="480" y="94">truncated tag, 4 bytes</text>
+    <text x="60" y="140" text-anchor="start" font-weight="600">Input the receiver passes to the MAC</text>
+    <text x="122" y="177">identifier</text>
+    <text x="308" y="177">full 32-bit counter</text>
+    <text x="525" y="177">data</text>
+    <text x="122" y="214">2 bytes</text>
+    <text x="308" y="214">4 bytes, rebuilt by the receiver</text>
+    <text x="525" y="214">up to 3 bytes</text>
+    <text x="340" y="242">The first 4 bytes of MAC(key, input) must equal the tag in the frame.</text>
+  </g>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In `auth_frame_accept`, `last_ctr` is 0x1F0 and a frame arrives whose counter byte is 0x05. What does the function do?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Refuses it: 0x205 is outside the window',
+              ok: true,
+              why: 'The rebuilt value 0x105 is not above 0x1F0, so 0x100 is added to give 0x205. That is 0x15, or 21, ahead of the stored counter, past the window of 16, so `fail_count` rises and no MAC is computed.',
+            },
+            {
+              t: 'Checks the tag using 0x105 as the counter',
+              why: 'The rebuilt counter must be ahead of the stored one. A value of 0x105 is behind 0x1F0, and the code moves it up by 0x100 before any other test.',
+            },
+            {
+              t: 'Accepts it as 0x205 if the tag is right',
+              why: 'A tag is only compared for counters inside the acceptance window. Work out how far 0x205 is from 0x1F0 and compare that distance with `AUTH_WINDOW`.',
+            },
+            {
+              t: 'Sets `last_ctr` to 0x05 to resynchronise',
+              why: 'Nothing in the function moves the stored counter backwards, and it changes only after a valid tag. A frame on its own cannot force a resynchronisation.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'exercise',
       prompt: `The frame above carries a 32-bit tag. A compromised node can inject 1000 forged frames per second and each guess is independent. On average, a blind guess succeeds once in 2³² attempts. **How many days of continuous injection does that correspond to?** (Then repeat the estimate in your head for an 8-bit tag.)`,
       hints: [

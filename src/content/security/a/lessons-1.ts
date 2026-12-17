@@ -347,7 +347,7 @@ Then apply three rules of thumb. They hold across products.
       t: 'check',
       questions: [
         {
-          q: 'Two findings are equally cheap for your adversary and both affect every unit. One is a flaw in the application\'s BLE command parser, and the update mechanism is sound. The other is a flaw in the boot ROM. Which do you rank first?',
+          q: "Two findings are equally cheap for your adversary and both affect every unit. One is a flaw in the application's BLE command parser, and the update mechanism is sound. The other is a flaw in the boot ROM. Which do you rank first?",
           kind: 'security',
           choices: [
             {
@@ -1414,7 +1414,7 @@ Some chips offer a further option: a boot-time *hash* check against a digest sto
       t: 'check',
       questions: [
         {
-          q: 'A chip\'s boot check compares a hash of the application with a digest held in protected configuration memory. What must the vendor do to ship a new application version?',
+          q: "A chip's boot check compares a hash of the application with a digest held in protected configuration memory. What must the vendor do to ship a new application version?",
           kind: 'arch',
           choices: [
             {
@@ -1427,7 +1427,7 @@ Some chips offer a further option: a boot-time *hash* check against a digest sto
               why: `A hash has no notion of who built the image. Every change to the image, the vendor's included, gives a different digest.`,
             },
             {
-              t: 'Sign the new image with the vendor\'s private key',
+              t: "Sign the new image with the vendor's private key",
               why: `This check involves no key, so a signature has nothing to be verified against. That is the gap between pinning an image and authenticating one.`,
             },
             {
@@ -2011,7 +2011,7 @@ Here's what you get for the effort. The keys most exposed to compromise (the one
           kind: 'security',
           choices: [
             {
-              t: 'Revoke the leaked key\'s slot and move devices to the second release key',
+              t: "Revoke the leaked key's slot and move devices to the second release key",
               ok: true,
               why: `The hierarchy was built for this: the leaked key is retired, the next key is already trusted by the hardware, and the root is used only to authorise the change.`,
             },
@@ -2152,7 +2152,7 @@ Here's how that table maps onto the hardware you'll meet in this course.
       t: 'check',
       questions: [
         {
-          q: 'A provisioning station has just written a device\'s storage key into an eFuse key block. Which step comes next?',
+          q: "A provisioning station has just written a device's storage key into an eFuse key block. Which step comes next?",
           kind: 'security',
           choices: [
             {
@@ -2223,6 +2223,47 @@ Assume that during the product's life a key will leak or an algorithm will weake
 You can find both kinds of hardware in one product family. According to the ESP-IDF Secure Boot V2 guide, the ESP32 at chip revision v3.0 holds one key digest with no revocation. Chips such as the ESP32-S3 and ESP32-C3 hold up to three, with a revoke eFuse each, and their unused slots must be revoked before the device leaves the factory so that nobody can add a key later.
 
 Write the procedure down before you need it. It should say who decides, how the new key is authorised, how devices learn of it, and what happens to devices that are offline for a year.`,
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `Revocation is one-way, and it can brick a unit. If a device revokes its only working slot before it has booted an image signed with the next key, no image you can sign will ever boot on it again. So the next key has to be proven on each device before the old one is retired, and the whole procedure has to be rehearsed on development units provisioned exactly like production. On a chip with a single digest slot and no revoke bit there is nothing to rehearse: don't write a rotation plan that the hardware can't carry out.`,
+    },
+
+    {
+      t: 'figure',
+      caption: `The digest slots of a three-slot chip before and after retiring key K0, as in the worked example below. Slot 2 was revoked in the factory because it was never used.`,
+      svg: figRevokeSlots,
+    },
+
+    {
+      t: 'worked',
+      title: 'A revocation dry run on development units',
+      problem: `Devices hold the digests of release keys K0 (slot 0) and K1 (slot 1); slot 2 was revoked in the factory. The fleet runs version 12, signed with K0. Treat K0 as leaked and plan its retirement. You have five development units provisioned exactly like production. The dry run must end with check 5 of the verification list at the end of this lesson: images signed with K0 refused, images signed with K1 booting.`,
+      steps: [
+        {
+          ask: "What must be true before you start, and what do you do if it isn't?",
+          md: `On every unit, slot 1 must hold the K1 digest and must not be revoked; read that back. The K1 private key must work in its signing system; sign a test image and verify it on the host. If either check fails, stop. Revoking slot 0 on a unit without a working slot 1 leaves it with no key it can boot.`,
+        },
+        {
+          ask: "What is the first update, and why doesn't it revoke anything yet?",
+          md: `Version 13, signed with K1, with no revocation in it. Install it and confirm it boots on all five units. This proves the K1 path end to end while slot 0 still works, so a mistake at this stage costs nothing.`,
+        },
+        {
+          ask: 'What does the second update do?',
+          md: `Version 14, also signed with K1, sets the revoke bit for slot 0 and raises the anti-rollback floor to 14. The revoke stops anything new signed with K0; the floor stops the old K0-signed version 12 from being reinstalled.`,
+        },
+        {
+          ask: 'How do you confirm the result on each unit?',
+          md: `Read back the slot states: slot 0 revoked, slot 1 in use, slot 2 revoked. Offer an image signed with K0: refused. Offer an image signed with K1 at version 14 or later: boots. Do this on all five units, then record the procedure and its results.`,
+        },
+        {
+          ask: 'How do you take it to the field?',
+          md: `In stages. Send version 13 to a small group first, then the fleet; watch for units that fail to boot before going further. Then do the same with version 14. Units that are offline keep trusting K0 until they take both updates, so the written procedure has to say how long you wait for them and what happens to the ones that never return.`,
+        },
+      ],
+      takeaway: `Prove the new key on the device first, revoke the old one second, and raise the rollback floor in the same step, rehearsed on units provisioned like production and rolled out in stages. Splitting the move to K1 from the revocation is what keeps a mistake recoverable.`,
+    },
 
     `## What must never be in source control or a firmware image
 

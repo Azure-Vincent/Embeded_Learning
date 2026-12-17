@@ -1666,6 +1666,73 @@ You've seen the finished lock. Now here's how you get from blocking code to that
 3. The code after the wait becomes the **action** on the event that ends the wait.
 4. Call the function repeatedly from the main loop. It returns immediately every time.`,
     { t: 'widget', name: 'c-lab', props: clNonBlocking },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Following the recipe, which states replace this blocking sequence?',
+          kind: 'code',
+          code: C`uart_send_str("AT\r\n");
+wait_for_reply("OK", 500);     /* blocks for up to 500 ms */
+led_on();`,
+          choices: [
+            {
+              t: 'IDLE and WAIT_OK, with a deadline 500 ms ahead',
+              ok: true,
+              why: `The only wait becomes the state WAIT_OK. Entering it sends the command and stores the deadline; an OK reply turns the LED on, and a TICK past the deadline handles the timeout.`,
+            },
+            {
+              t: 'SEND, WAIT and LED_ON, each run once in order',
+              why: `Sending and switching the LED on are actions that take no time. Making them states adds steps without representing any wait.`,
+            },
+            {
+              t: 'One state that calls `wait_for_reply` inside it',
+              why: `Calling the blocking function from inside a step keeps the wait, so the step still does not return for up to 500 ms.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Turning a fault blink into a non-blocking machine',
+      problem: `When the lock detects a fault it must blink the LED three times, 200 ms on and 200 ms off, while still answering the UART and feeding a watchdog every 100 ms. The blocking version below (a sketch of the original) holds the CPU for the whole sequence. Rewrite it as a state machine stepped by TICK events and a FAULT event, using the recipe above.`,
+      code: C`void show_fault(void)              /* blocking version */
+{
+    for (int i = 0; i < 3; i++) {
+        led_on();  delay_ms(200);
+        led_off(); delay_ms(200);
+    }
+}`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'How long does the blocking version hold the CPU, and why does that break the watchdog requirement?',
+          md: `Six waits of 200 ms each: 6 × 200 = **1200 ms**. A single wait is already twice the 100 ms watchdog period, so a watchdog fed from the main loop would expire during the first one.`,
+        },
+        {
+          ask: 'What is each wait waiting for, and so what are the states?',
+          md: `Each wait is either "LED on, waiting for 200 ms to pass" or "LED off, waiting for 200 ms to pass". That gives **BLINK_ON** and **BLINK_OFF**, plus **IDLE** for when no blink is running.`,
+        },
+        {
+          ask: 'What extended state does the machine need?',
+          md: `A deadline (the moment the current 200 ms ends) and \`blinks_left\`, starting at 3. These are quantities, so they belong in variables and not in six separate states.`,
+        },
+        {
+          ask: 'What does each state do with each event?',
+          md: `- **IDLE**: FAULT → \`blinks_left = 3\`, deadline = now + 200, go to BLINK_ON. TICK → nothing.
+- **BLINK_ON**: TICK past the deadline → deadline += 200, go to BLINK_OFF. FAULT → nothing, as a blink is already running.
+- **BLINK_OFF**: TICK past the deadline → \`blinks_left--\`; if it is now 0, go to IDLE, otherwise deadline += 200 and go to BLINK_ON. FAULT → nothing.
+
+The LED output is derived from the state in one place: on in BLINK_ON, off otherwise.`,
+        },
+        {
+          ask: 'How long does one step take now?',
+          md: `Each call compares two numbers and perhaps updates a variable, so it returns in microseconds. The sequence still lasts 1200 ms, but between ticks the main loop runs, answers the UART and feeds the watchdog.`,
+        },
+      ],
+      takeaway: `Every delay became a state, every quantity became a variable, and every (state, event) pair got a decision, "nothing" included. The blink takes as long as before; the difference is that the CPU is free during it.`,
+    },
 
     `## Worked example: debouncing a button
 
@@ -1742,6 +1809,12 @@ Beyond two levels, use a framework or a generator in place of hand-nesting. For 
       md: `The mistake is to write a state machine and then call \`delay_ms(50)\` or a blocking \`uart_read_line()\` in one of its actions.
 
 The machine's whole value is that a step returns promptly. One blocking action brings back every problem you removed. If an action needs time, it shouldn't be an action at all. Make it another state.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: a state machine that drives a real actuator',
+      md: `A latch, motor or heater can be damaged, or can hurt someone, if a logic error leaves it driven. Run the machine against a fake HAL on a host first, with a test for every (state, event) pair. On the board, put an LED in place of the actuator for the first runs, and connect the real one only once the output follows the states you expect. Make the power-on state and the \`default:\` case the safe one, as the lock does with LOCKED. Keep the watchdog running so that a step that hangs ends in a reset, and check that the pin's level during reset is also the safe one.`,
     },
 
     {

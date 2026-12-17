@@ -74,6 +74,26 @@ int store_write(const uint8_t *msg, size_t msg_len)
 }
 `;
 
+const figWrap = `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="A 16-bit number line from 0 to 65535. The buffer occupies 0 to 255. The copy starts at 65530. The sum 65530 plus 10 wraps past 65535 back to 4, which is what the check compares with 256">
+<defs><marker id="secb2-arrow-wrap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<text x="340" y="26" text-anchor="middle" font-weight="600" fill="currentColor">16-bit values, 0 to 65535</text>
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="40" y="96" width="100" height="24" fill="var(--ok-soft)"/>
+<rect x="560" y="96" width="60" height="24" fill="var(--bad-soft)"/>
+<path d="M40 120H620M62 114V126M140 114V126M620 114V126" fill="none"/>
+</g>
+<g text-anchor="middle" fill="currentColor">
+<text x="90" y="113">buffer</text><text x="590" y="113">copy</text>
+<text x="36" y="86">0</text><text x="64" y="86">4</text><text x="140" y="86">256</text>
+<text x="555" y="86">65530</text><text x="630" y="86">65535</text>
+</g>
+<path d="M620 128C620 200 62 200 62 132" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#secb2-arrow-wrap)"/>
+<g text-anchor="middle" fill="var(--muted)">
+<text x="340" y="206">65530 + 10 = 65540, stored in 16 bits as 4</text>
+<text x="340" y="228">the check asks "is 4 &gt; 256?", gets no, and lets the copy run</text>
+</g>
+</svg>`;
+
 export default {
   id: 'sec-b-integer-overflow',
   title: 'Integer overflows and length handling',

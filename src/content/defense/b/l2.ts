@@ -391,15 +391,15 @@ So confine one service at a time, on a test unit or an image you own. Check \`sy
             },
             {
               t: 'Nothing changes, because the directive only affects network devices',
-              why: 'The directive is about device nodes under `/dev`, and hardware nodes such as the sensor\'s are among what it hides.',
+              why: "The directive is about device nodes under `/dev`, and hardware nodes such as the sensor's are among what it hides.",
             },
             {
-              t: 'It can open the node without belonging to the device\'s group',
-              why: 'A private `/dev` narrows what the service can see. It never grants access that the service\'s user identity lacks.',
+              t: "It can open the node without belonging to the device's group",
+              why: "A private `/dev` narrows what the service can see. It never grants access that the service's user identity lacks.",
             },
             {
               t: 'The sensor driver is unloaded for every other process as well',
-              why: 'The directive changes one service\'s private view of the filesystem. The driver and its node stay as they were for every other process.',
+              why: "The directive changes one service's private view of the filesystem. The driver and its node stay as they were for every other process.",
             },
           ],
         },
@@ -412,7 +412,7 @@ So confine one service at a time, on a test unit or an image you own. Check \`sy
       steps: [
         {
           ask: 'Which identity should it run as, and how does it keep access to the device node?',
-          md: 'Create a user and group `sensor` at image build time, with no password and no login shell. Change the node from mode 0666 to 0660 with group `sensor`, through the device manager\'s rules (the next lesson shows the rule). Now `sensord` can open the node and other services cannot.',
+          md: "Create a user and group `sensor` at image build time, with no password and no login shell. Change the node from mode 0666 to 0660 with group `sensor`, through the device manager's rules (the next lesson shows the rule). Now `sensord` can open the node and other services cannot.",
         },
         {
           ask: 'Which capabilities does it need?',
@@ -424,7 +424,7 @@ So confine one service at a time, on a test unit or an image you own. Check \`sy
         },
         {
           ask: 'How do you test it before it ships?',
-          md: 'On a test unit: restart the service, check `systemd-analyze security sensord.service`, confirm that readings still arrive at the other services, and read the log for refused operations. Then check the negative cases: as `webui`, opening `/dev/acme_sensor` fails; from `sensord`\'s context, writing outside `/var/lib/sensord` fails. Reboot once and repeat, because the node\'s permissions are applied at every boot.',
+          md: "On a test unit: restart the service, check `systemd-analyze security sensord.service`, confirm that readings still arrive at the other services, and read the log for refused operations. Then check the negative cases: as `webui`, opening `/dev/acme_sensor` fails; from `sensord`'s context, writing outside `/var/lib/sensord` fails. Reboot once and repeat, because the node's permissions are applied at every boot.",
         },
         {
           ask: 'What is the way back if a unit in the field misbehaves?',
@@ -588,7 +588,7 @@ So bring it up on a development unit you own, with both A/B slots and the fallba
         },
         {
           ask: 'How large must the hash partition be?',
-          md: 'Data blocks: 100 MiB ÷ 4 KiB = **25 600**. Hashes per hash block: 4096 ÷ 32 = **128**. Level 0: 25 600 ÷ 128 = **200** blocks. Level 1: 200 ÷ 128 = 1.56, rounded **up** to **2** blocks. Level 2: **1** block. Total 200 + 2 + 1 = **203** blocks × 4096 = 831 488 bytes, or **812 KiB**. Reserve at least that per slot, and take the exact figure (with its small superblock) from the tool\'s output on the build machine.',
+          md: "Data blocks: 100 MiB ÷ 4 KiB = **25 600**. Hashes per hash block: 4096 ÷ 32 = **128**. Level 0: 25 600 ÷ 128 = **200** blocks. Level 1: 200 ÷ 128 = 1.56, rounded **up** to **2** blocks. Level 2: **1** block. Total 200 + 2 + 1 = **203** blocks × 4096 = 831 488 bytes, or **812 KiB**. Reserve at least that per slot, and take the exact figure (with its small superblock) from the tool's output on the build machine.",
         },
         {
           ask: 'Where does the root hash go, and how do you check that it got there?',

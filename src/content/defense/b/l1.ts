@@ -229,7 +229,7 @@ Not every region changes. A few are common to all tasks (for example the code in
             },
             {
               t: 'Only its own regions, because the MPU tracks which task is running',
-              why: 'The MPU has no idea which task is running. It applies whatever region table was last written, and writing that table at each switch is the kernel\'s job.',
+              why: "The MPU has no idea which task is running. It applies whatever region table was last written, and writing that table at each switch is the kernel's job.",
             },
             {
               t: 'Everything, because a skipped reload leaves the MPU switched off',
@@ -391,7 +391,7 @@ The worked example below shows the checks for one call. It's a plain-C model tha
       t: 'check',
       questions: [
         {
-          q: "The comms task has one readable data region, which starts at address `B` and is 4096 bytes long. It calls `queue_send` with a valid handle it is permitted to use, `buf = B + 4095` and `len = 2`. What does `sys_queue_send()` return?",
+          q: 'The comms task has one readable data region, which starts at address `B` and is 4096 bytes long. It calls `queue_send` with a valid handle it is permitted to use, `buf = B + 4095` and `len = 2`. What does `sys_queue_send()` return?',
           kind: 'code',
           choices: [
             {
@@ -561,7 +561,7 @@ How do you check that the isolation does what the matrix says? Test the *negativ
       t: 'check',
       questions: [
         {
-          q: 'In negative test 1, the comms task reads one word from the crypto task\'s stack in your test build. No fault is recorded, and the read returns data. What should you conclude?',
+          q: "In negative test 1, the comms task reads one word from the crypto task's stack in your test build. No fault is recorded, and the read returns data. What should you conclude?",
           kind: 'security',
           choices: [
             {
@@ -571,11 +571,11 @@ How do you check that the isolation does what the matrix says? Test the *negativ
             },
             {
               t: 'Reads are harmless, so only the write half of the test matters',
-              why: 'Reading the crypto task\'s memory is exactly how the key would leak. The matrix forbids reads as well as writes, and the test checks both for that reason.',
+              why: "Reading the crypto task's memory is exactly how the key would leak. The matrix forbids reads as well as writes, and the test checks both for that reason.",
             },
             {
               t: 'The MPU checks only instruction fetches, so the test itself is wrong',
-              why: 'An MPU checks data reads and writes against each region\'s access rights, as well as instruction fetches. A forbidden read is supposed to fault.',
+              why: "An MPU checks data reads and writes against each region's access rights, as well as instruction fetches. A forbidden read is supposed to fault.",
             },
             {
               t: 'The fault handler must have reset the board before it could log',
@@ -606,7 +606,7 @@ The crypto task already uses all **3** of its per-task regions, and the sensor a
       steps: [
         {
           ask: 'Is this a bug in the MPU set-up, or the MPU doing its job?',
-          md: 'Look up the address in the linker map file: it belongs to `log_buf`, which sits in ordinary RAM outside every task\'s regions. The default memory map is privileged-only, so an unprivileged write there faults. The MPU is enforcing exactly the matrix you wrote. The design missed a data flow: every task writes to one shared buffer.',
+          md: "Look up the address in the linker map file: it belongs to `log_buf`, which sits in ordinary RAM outside every task's regions. The default memory map is privileged-only, so an unprivileged write there faults. The MPU is enforcing exactly the matrix you wrote. The design missed a data flow: every task writes to one shared buffer.",
         },
         {
           ask: 'Three quick fixes come to mind: set `portPRIVILEGE_BIT` on the sensor task, give every task a region over `log_buf`, or send log lines through a queue. Which survives review?',
@@ -668,7 +668,7 @@ Second, alignment wastes address space between sections, and with several tasks 
         },
         {
           ask: 'Which goes lower in memory, the stack or the data, and are the bases valid?',
-          md: 'The stack grows downwards, so whatever sits directly below it is what an overflow hits. Put the **stack lower**: \`0x20003000\` to \`0x200037FF\`, then the data at \`0x20003800\` to \`0x20003BFF\`. \`0x20003000\` is a multiple of 2048 and \`0x20003800\` a multiple of 1024 (both remainders are 0), so both bases are valid. An overflow now runs below \`0x20003000\`, outside the task\'s map, and faults. With the data below the stack, the overflow would have overwritten the task\'s own data with no fault at all.',
+          md: "The stack grows downwards, so whatever sits directly below it is what an overflow hits. Put the **stack lower**: `0x20003000` to `0x200037FF`, then the data at `0x20003800` to `0x20003BFF`. `0x20003000` is a multiple of 2048 and `0x20003800` a multiple of 1024 (both remainders are 0), so both bases are valid. An overflow now runs below `0x20003000`, outside the task's map, and faults. With the data below the stack, the overflow would have overwritten the task's own data with no fault at all.",
         },
         {
           ask: 'Does the plan fit the budget, and how do you confirm it on the board?',
@@ -676,7 +676,7 @@ Second, alignment wastes address space between sections, and with several tasks 
         },
       ],
       takeaway:
-        'Round each region up to a power of two, give any rounding of the stack to the stack itself, pad data sections, and place each stack so that the memory below it is outside the task\'s map. Then prove the layout with the overflow test before you trust it.',
+        "Round each region up to a power of two, give any rounding of the stack to the stack itself, pad data sections, and place each stack so that the memory below it is outside the task's map. Then prove the layout with the overflow test before you trust it.",
     },
     {
       t: 'exercise',

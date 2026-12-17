@@ -421,6 +421,49 @@ The gateway's rule set follows directly from that list. Status flows outward. In
 
 What if *nothing* needs to flow inward? Then enforce that in hardware. A **one-way flow**, also called a [[Data diode]], is a link that is physically able to carry data in one direction only: a serial link with only the transmit line connected, an opto-isolator, a bus interface with no transmit path wired. Its value is that it holds even if the software on the information side is completely compromised.`,
     {
+      t: 'figure',
+      caption:
+        'The information/control split inside one product: status flows out freely, and only a short, checked list of messages crosses the gateway inwards. Where nothing at all must flow inwards, a one-way link replaces the inward path.',
+      svg: `<svg viewBox="0 0 700 276" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Information domain and control domain joined by a gateway; status flows out, a few checked commands flow in">
+  <defs>
+    <marker id="dl4-dom-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker>
+    <marker id="dl4-dom-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker>
+  </defs>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="20" y="20" width="220" height="190" rx="8" fill="var(--surface)"/>
+    <rect x="290" y="60" width="130" height="110" rx="6" fill="var(--copper-soft)"/>
+    <rect x="470" y="20" width="210" height="190" rx="8" fill="var(--surface)"/>
+  </g>
+  <g stroke="var(--ok)" stroke-width="3" fill="none">
+    <line x1="468" y1="75" x2="428" y2="75" marker-end="url(#dl4-dom-ok)"/>
+    <line x1="288" y1="75" x2="248" y2="75" marker-end="url(#dl4-dom-ok)"/>
+    <line x1="30" y1="234" x2="80" y2="234"/>
+  </g>
+  <g stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 4" fill="none">
+    <line x1="242" y1="155" x2="284" y2="155" marker-end="url(#dl4-dom-warn)"/>
+    <line x1="422" y1="155" x2="464" y2="155" marker-end="url(#dl4-dom-warn)"/>
+    <line x1="30" y1="258" x2="80" y2="258"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="130" y="46" font-weight="600">Information domain</text>
+    <text x="130" y="86">connectivity</text>
+    <text x="130" y="112">user interface</text>
+    <text x="130" y="138">apps and media</text>
+    <text x="130" y="164">update client</text>
+    <text x="355" y="92" font-weight="600">Gateway</text>
+    <text x="355" y="114">allow-list</text>
+    <text x="355" y="136">range and rate</text>
+    <text x="355" y="158">state checks</text>
+    <text x="575" y="46" font-weight="600">Control domain</text>
+    <text x="575" y="86">control bus</text>
+    <text x="575" y="112">actuators</text>
+    <text x="575" y="138">their controllers</text>
+    <text x="92" y="239" text-anchor="start">status and telemetry out: many values, frequently</text>
+    <text x="92" y="263" text-anchor="start">inward: a short list, each checked for range, rate and state</text>
+  </g>
+</svg>`,
+    },
+    {
       t: 'callout',
       kind: 'decision',
       title: 'Filtering gateway or hardware one-way link?',

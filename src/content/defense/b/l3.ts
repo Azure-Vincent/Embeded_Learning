@@ -206,11 +206,11 @@ Before you read any driver source, look at what the image exposes. That tells yo
       steps: [
         {
           ask: 'Who legitimately opens the node today?',
-          md: 'Before you take access away, list who uses it: from the design and from each service\'s configuration, only `sensord`. If any other service, script or factory tool opens it, it must either join the group or stop using the node, decided before the change and not discovered after it.',
+          md: "Before you take access away, list who uses it: from the design and from each service's configuration, only `sensord`. If any other service, script or factory tool opens it, it must either join the group or stop using the node, decided before the change and not discovered after it.",
         },
         {
           ask: 'What has to be in the image for the new mode to work?',
-          md: 'Two things that ship together: the group `sensor` with `sensord`\'s user in it, and the device-manager rule above (or the mdev line on a BusyBox image). Shipping the rule without the group membership would lock `sensord` out.',
+          md: "Two things that ship together: the group `sensor` with `sensord`'s user in it, and the device-manager rule above (or the mdev line on a BusyBox image). Shipping the rule without the group membership would lock `sensord` out.",
         },
         {
           ask: 'What do you check on the test unit, and why after a reboot?',
@@ -442,6 +442,43 @@ Compare your corrections with this version.`,
         },
       ],
     }),
+    {
+      t: 'worked',
+      title: 'Choosing the boundary tests for the fixed handler',
+      problem: `You have the fixed \`sensor_ioctl()\` above, with \`CAL_SLOTS = 16\` and \`LOG_SIZE = 64\`, and \`first\`, \`count\` and \`len\` as 32-bit unsigned values. Choose the requests a host test harness should send so that each check is shown to hold on both sides of its boundary, and say what result each must give.`,
+      steps: [
+        {
+          ask: 'For `CMD_SET_CAL`, which values sit on each side of the index and count boundaries?',
+          md: 'Accept: `first = 15, count = 1` (the last slot) and `first = 0, count = 16` (the whole table). Reject with `DRV_EINVAL`: `first = 16` (one past the end), `first = 15, count = 2` (runs one slot over, since 16 - 15 = 1), `count = 0`, and `first = 0, count = 17`.',
+        },
+        {
+          ask: 'Why also send `first = 1, count = 0xFFFFFFFF`, and what would the tempting form `first + count > CAL_SLOTS` do with it?',
+          md: 'In 32-bit arithmetic 1 + 0xFFFFFFFF wraps to **0**, and 0 > 16 is false, so the sum form would accept a request that writes far past the table. The fixed handler computes 16 - 1 = 15 and rejects 0xFFFFFFFF > 15. This one request tells you which form was written.',
+        },
+        {
+          ask: 'Which lengths test `CMD_GET_LOG`?',
+          md: 'Accept: `len = 1` and `len = 64`. Reject: `len = 0`, `len = 65`, and `len = 0xFFFFFFFF`. The last one matters because it is the bit pattern of -1: the old signed version saw -1, which is not greater than 64, and let it through.',
+        },
+        {
+          ask: 'How do you test authorisation, and what do you compare?',
+          md: 'Send an otherwise valid `CMD_SET_CAL` from a caller with `is_admin = false`, and send `CMD_FACTORY_MODE` from any caller. Both must return `DRV_EPERM`. Snapshot the whole structure before each rejected request and compare it afterwards: a rejection that still changed `cal`, `factory_mode` or anything else is a failure, whatever the return code.',
+        },
+        {
+          ask: 'Where do these tests run?',
+          md: 'First in the host harness, also under the address and undefined-behaviour sanitizers, then against the real driver on a development unit you own. Never against a product in service: a check that turns out to be wrong corrupts kernel memory.',
+        },
+      ],
+      takeaway:
+        'For every check, test the last accepted value, the first rejected value, zero and the maximum of the type, and compare the state after each rejected request, not only the return code. One wrap-around request (here `first = 1, count = 0xFFFFFFFF`) tells you whether a bound was written in a form that can overflow.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Hostile requests belong on a development unit',
+      md: `Boundary tests and fuzzing exist to find the request a driver gets wrong. On a real kernel, the request it gets wrong can corrupt kernel memory, hang the device or damage data on its storage.
+
+So run the request-parsing logic on the host first, then test the real driver on a development unit you own, with a known-good image you can restore and no data you need on it. Turn on the kernel's debugging aids in that development build so a failure is reported where it happens. Never point these tests at a unit in service or at equipment that belongs to someone else.`,
+    },
     `Look at what the fix needed: no cryptography and no new mechanism, only a handful of comparisons placed before the data is used. The checks are easy to write. Driver vulnerabilities of this kind persist because nobody reads the handler with a hostile caller in mind.
 
 **Verifying a driver.** Review every handler against the seven origins above. Build the request-parsing logic on the host, as this lesson did, and test the boundary values of each field. Then run the same harness under a fuzzer (the testing lessons in Firmware Engineering).
@@ -490,6 +527,14 @@ Treat that service the way this lesson treated the driver:
 - State what a compromised update task can still do after all your checks pass, and which control from *Secure firmware updates and anti-rollback* bounds that.
 
 Then map the five rows of the escalation table onto this system. For each row, say whether an equivalent path exists on a microcontroller with an MPU-backed RTOS, and what closes it.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Taking kernel updates without bricking units',
+      md: `Taking every point release is the right policy, and each one is still a change to the most privileged code on the device. An update can fail to boot on your board, or leave an out-of-tree driver that no longer loads, which for the gateway means no sensor readings.
+
+So build every kernel update into the full image, run the automated regression tests on real hardware or an emulator, and deliver it through the A/B mechanism, whose fallback slot you have tested. Roll it out to a few of your own units before the fleet. The same staging applies to a temporary mitigation such as removing a module: check first that nothing the product needs depends on it.`,
+    },
     {
       t: 'refs',
       items: [

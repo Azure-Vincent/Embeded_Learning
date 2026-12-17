@@ -325,6 +325,40 @@ The general rule is: first try to remove the crossing, then authenticate, then a
 If you thought of J3, that's a good second thought. A false 4-20 mA signal also defeats the stop. But that's a sensor-input problem, and it needs a different control.`,
     },
     {
+      t: 'worked',
+      title: 'Reading a 4-20 mA pressure input so a broken wire is not "safe"',
+      problem: `Suppose the J3 transmitter maps 0 to 10 bar linearly onto 4 to 20 mA, and the stored maximum-pressure limit is 6 bar. (These numbers are for this example and are not part of the Tidewater list.) At different times the firmware reads 12.0 mA, 14.4 mA, 3.1 mA and 0.0 mA. For each reading, work out what it means and what the firmware should do.`,
+      steps: [
+        {
+          ask: 'What is the conversion, and what current corresponds to the 6 bar limit?',
+          md: `The span is 20 − 4 = 16 mA for 10 bar, so 1.6 mA per bar, and pressure = (I − 4 mA) / 1.6 mA per bar. The limit sits at 4 + 6 × 1.6 = 13.6 mA.`,
+        },
+        {
+          ask: 'What do 12.0 mA and 14.4 mA mean?',
+          md: `12.0 mA: (12.0 − 4) / 1.6 = 5.0 bar, below the limit, so the pump may run. 14.4 mA: (14.4 − 4) / 1.6 = 6.5 bar, above 6 bar, so the pump stops.`,
+        },
+        {
+          ask: 'What does the same formula make of 3.1 mA and 0.0 mA?',
+          md: `(3.1 − 4) / 1.6 = −0.5625 bar, and (0.0 − 4) / 1.6 = −2.5 bar. Both are below the limit, so a plain comparison keeps the pump running. But the real pressure is unknown: 0 mA is what an open circuit gives, so a cut cable or an unplugged sensor reads as "safe". The safety function fails open.`,
+        },
+        {
+          ask: 'What should the firmware do instead?',
+          md: `Check the current before converting it. Below 4 mA or above 20 mA is a fault that stops the pump and is reported, as in row 3 of the solution. Add the stuck-value and rate-of-change checks, and where the hazard justifies it, an independent mechanical pressure switch in series with the contactor, which works even if the firmware is wrong.`,
+        },
+        {
+          ask: 'How do you verify it?',
+          md: `On the bench, on your own unit, feed J3 from a loop calibrator at 3.9, 4.0, 13.5, 13.7, 20.0 and 20.1 mA, and with the loop disconnected, and watch the relay output. Each out-of-range value and the open loop must stop the pump; 13.5 mA (5.9375 bar) must not; 13.7 mA (6.0625 bar) must.`,
+        },
+      ],
+      takeaway: `A sensor input needs a range check before any conversion, because the values outside the signal's range are how wiring faults and tampering show up. Decide what each fault does (here, stop the pump), and test every edge on the bench before the unit goes near a station.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: testing a safety function',
+      md: `Never test the over-pressure stop or the sensor fault range on a working station. If the test, or the change it checks, is wrong, a real pump keeps running past its limit. Run it on the bench, on a unit you own, with nothing connected to the contactor and the relay output watched on a meter or an indicator, and feed J3 from a loop calibrator. Change one check at a time, and keep the previous firmware so that you can go back.`,
+    },
+    {
       t: 'exercise',
       prompt: `Now do the full enumeration for Tidewater PC-2. Assume the adversary is (a) a person with a few minutes at the cabinet and (b) a person who takes a unit away for a week.
 
@@ -374,6 +408,34 @@ Row 3 comes next. A sensor input can't be authenticated, so the fault-range chec
       'This part is optional. You can record your Tidewater PC-2 table here. Put each surface item under entry points, with its control as the mitigation, and export it to your notebook. The worksheet is a note-taking aid, and it does not grade what you write.',
       'Worksheet: Tidewater PC-2 surface',
     ),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Row 12 of the Tidewater answer calls for a power-cut test during an EEPROM update. Where and how do you run it?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'On a bench development unit, with no pump connected',
+              ok: true,
+              why: `The test is meant to interrupt a write and see whether the unit recovers. If it doesn't, you want that to happen on a unit you own, with the relay output watched instead of a real contactor, so that a failure costs a reflash and nothing else.`,
+            },
+            {
+              t: 'At a live station, since only real wiring shows real faults',
+              why: `If the write handling is wrong, a live station is left with a corrupted limit and a running pump. The test exists to find that out before it reaches a station.`,
+            },
+            {
+              t: 'On any production unit, as brown-out reset makes it harmless',
+              why: `Brown-out reset is one of the things under test. Assuming it works defeats the purpose, and a production unit is one someone depends on.`,
+            },
+            {
+              t: 'Nowhere: an interrupted write can ruin the EEPROM for good',
+              why: `An interrupted write leaves a record half-written, which is exactly the case the firmware must handle. The test is safe on a development unit, and skipping it leaves that path unchecked.`,
+            },
+          ],
+        },
+      ],
+    },
     `## How you detect gaps in someone else's enumeration
 
 Sooner or later you'll review a table like this that someone else wrote. These six checks show you where it has holes:

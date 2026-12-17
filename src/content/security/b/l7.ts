@@ -405,6 +405,59 @@ The code below combines several of these measures in one verification function.`
       ],
     }),
     {
+      t: 'worked',
+      title: 'Counting the bit flips between pass and fail',
+      problem: `The hardened code encodes results as \`SEC_PASS = 0x3CA5965A\` and \`SEC_FAIL = 0xC35A69A5\`, and accepts only an exact match with \`SEC_PASS\`. Compare that with a \`bool\`, where 0 is fail and anything else is pass. For each encoding, work out how far a corrupted value has to move to read as "pass".`,
+      steps: [
+        {
+          ask: 'How many bits differ between SEC_PASS and SEC_FAIL?',
+          md: 'XOR them: 0x3CA5965A XOR 0xC35A69A5 = 0xFFFFFFFF. All 32 bits differ; each constant is the complement of the other.',
+        },
+        {
+          ask: 'How many bits must change to turn a cleared register (0x00000000) into SEC_PASS? And an all-ones register?',
+          md: '0x3CA5965A has 16 bits set, so a cleared register is 16 flips away from pass. An all-ones register is 32 - 16 = 16 flips away as well. Neither common corruption comes close.',
+        },
+        {
+          ask: 'With a `bool`, how many flips turn fail into pass?',
+          md: 'One. Fail is 0, and any single set bit makes it non-zero. Worse, almost every garbled 32-bit value is non-zero, so nearly all corruptions read as pass.',
+        },
+        {
+          ask: 'How many 32-bit values does the hardened check accept?',
+          md: 'Exactly one out of 2^32 = 4,294,967,296. A value garbled at random has about 1 chance in 4.3 billion of reading as pass, against nearly certain for the `bool`.',
+        },
+      ],
+      takeaway:
+        'Choose pass and fail far apart and away from 0 and all ones, and test for equality with pass. Then confirm in the disassembly that the compare uses the full 32-bit constant and has not been reduced to a simpler test.',
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In `image_check`, a fault ends the loop in `digest_equal` after 3 of its 32 iterations. The first 3 bytes happened to match, so `diff` is still 0. What does that call to `digest_equal` return?',
+          kind: 'code',
+          choices: [
+            {
+              t: '`SEC_FAIL`, because `i` is 3 and not `DIGEST_LEN`',
+              ok: true,
+              why: 'The completion check after the loop compares the counter with its bound. An early exit leaves `i` short, and that path returns failure before `diff` is looked at.',
+            },
+            {
+              t: '`SEC_PASS`, because `diff` is 0',
+              why: 'That is what the loop alone would give, and it is why a zero accumulator cannot be trusted on its own. Look at what runs between the loop and the test of `diff`.',
+            },
+            {
+              t: 'Nothing; the fault resets the device',
+              why: 'Some faults do reset a chip, but this one ended the loop and let execution continue. The code has to handle that case.',
+            },
+            {
+              t: 'It depends on whether `diff` is declared `volatile`',
+              why: '`volatile` stops the compiler from removing reads and writes. It does not decide the result here; the test after the loop does.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Redundancy the compiler removed',
@@ -423,6 +476,36 @@ Apply them to the few decisions that guard the product's assets: boot verificati
 How far you go depends on the threat model. If it has no adversary with physical possession, fail-closed structure and non-trivial constants are still worth having, because they are nearly free. Redundant computation and random delays are for products, and competitions, where the board will be on someone's bench.
 
 If the asset justifies it, choose a microcontroller or secure element with documented fault countermeasures, and treat software hardening as the second layer.`,
+    {
+      t: 'worked',
+      title: 'What a detection counter does to the odds',
+      problem: `To compare defences you need a number for how often a fault works. Use an invented one: each timed attempt skips a given check with probability p = 1 in 10,000 (0.0001), independently for each check. This is an illustrative value, not a property of any chip or equipment.
+
+Compare three designs, all facing a modified image (so an unfaulted first check fails normally and returns before the second):
+
+- (a) one check;
+- (b) the redundant check of this lesson, where skipping only the first check is caught by the second and counted as a detected fault;
+- (c) design (b), plus a reaction that refuses to operate after 3 detected faults.`,
+      steps: [
+        {
+          ask: 'In design (a), how many attempts does a success take on average?',
+          md: '1/p = 10,000 attempts on average. Each failed attempt costs only a retry, so with no limit, success is a matter of time.',
+        },
+        {
+          ask: 'In design (b), what can happen on an attempt that skips the first check?',
+          md: 'Either the second check is also skipped, with probability p, so p × p = 0.00000001 per attempt, and the image boots. Or the second check runs, with probability 1 - p, giving a detected fault: p × (1 - p) ≈ 0.0001 per attempt. Without a reaction, success now takes about 1/p² = 100,000,000 attempts, with about 10,000 detections along the way.',
+        },
+        {
+          ask: 'In design (c), what is the chance that a success comes before the third detection?',
+          md: 'Look only at attempts that do something other than fail normally. Of those, the share that are successes is p² / (p² + p(1 - p)) = p, so each such event is a success with probability 0.0001 and a detection otherwise. The unit stops after 3 detections, so the chance of at least one success first is 1 - (1 - p)³ ≈ 3p = 0.0003, about 3 in 10,000 per unit. Lockout comes after about 3 / 0.0001 ≈ 30,000 attempts.',
+        },
+        {
+          ask: 'What does design (c) cost the owner, and how do you keep that cost acceptable?',
+          md: 'A unit that records 3 detections stops working, whatever caused them. So test the reaction on a development unit, choose the threshold with the lockout trade-off from lesson 3 in mind, and decide whether there is an authenticated way for the owner to recover the unit.',
+        },
+      ],
+      takeaway:
+        'Redundancy turns most successful faults into detections, and a persistent detection counter turns detections into a fixed budget per unit. The figures came from an invented p, so carry the shape of the argument over, not the numbers.',
     },
     `## Verifying the defence
 
@@ -434,6 +517,45 @@ Each of these checks covers something the others can't, so you need all of them:
 - **Reaction test.** Force the fault handler in a debug build and confirm that keys are erased, the event is counted persistently, and the device resets to a safe state.
 - **Detector configuration.** Read back the brown-out and monitor settings at start-up in production firmware, and refuse to continue if they aren't as required.
 - State the limit honestly in the report: simulation covers the single-skip model you tested, not every physical fault.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Testing the reaction path without locking yourself out',
+      md: `Two items in this list can stop a unit for good if they are wrong: a reaction that refuses to operate after a threshold, and start-up code that refuses to continue when a detector setting isn't as required.
+
+- Test both first on a development unit whose debug port is still open, so a unit that refuses to start can be reflashed.
+- Force the fault handler in a debug build, as the list says, instead of disturbing the hardware.
+- Before shipping, check that a correctly configured production unit passes the detector read-back on its first boot, and that the persistent fault counter starts at zero after provisioning.
+- Decide whether there is an authenticated way to recover a unit that has locked itself. If there is none, write that down as a deliberate choice.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Instruction-skip simulation of `boot_decide` skips each of its 18 instructions in turn, and no single skip reaches `jump_to_app`. Which statement belongs in the report?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'No single skipped instruction boots this build',
+              ok: true,
+              why: 'That is exactly what was tested: one skip at a time, on this compiled code. It says nothing about two faults, other fault models or another build.',
+            },
+            {
+              t: 'The function resists fault injection on the target chip',
+              why: 'The simulation modelled one kind of fault on an emulator. Physical faults can also corrupt values or affect neighbouring instructions, which the run did not model.',
+            },
+            {
+              t: 'Two skips cannot reach the jump either',
+              why: 'Pairs of skips were never tried, and redundant checks are expected to fall to two well-placed faults.',
+            },
+            {
+              t: 'The result holds for future compiler versions',
+              why: 'A new compiler can reorder or remove the redundant tests, which is why the simulation and the disassembly check are repeated after every toolchain change.',
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'exercise',
       prompt: `Review this boot decision. Using the single-instruction-skip model, identify each instruction-level fault that would start an unverified application, then rewrite the function so that no single skip does.`,

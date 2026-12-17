@@ -337,6 +337,60 @@ The function below implements the floor. Notice that it has a fourth outcome: it
       ],
     }),
     {
+      t: 'figure',
+      caption:
+        'How `cert_time_check` reasons without a trusted clock: real time is somewhere at or after the floor, so only a certificate that expired before the floor can be called expired. Proportions are illustrative.',
+      svg: `<svg viewBox="0 0 680 232" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Time line with a floor marker; certificate A ends before the floor and is expired, certificate B extends past it and is unchecked">
+  <defs>
+    <marker id="dl2-time-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="420" y="128" width="240" height="30" fill="var(--ok-soft)"/>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="60" y="40" width="270" height="28" rx="4" fill="var(--bad-soft)"/>
+    <rect x="150" y="80" width="490" height="28" rx="4" fill="var(--surface)"/>
+    <line x1="30" y1="128" x2="664" y2="128" marker-end="url(#dl2-time-arrow)"/>
+  </g>
+  <line x1="420" y1="30" x2="420" y2="165" stroke="var(--warn)" stroke-width="2" stroke-dasharray="6 4"/>
+  <g fill="currentColor">
+    <text x="420" y="22" text-anchor="middle">floor</text>
+    <text x="195" y="59" text-anchor="middle">A: not_after is before the floor</text>
+    <text x="160" y="99">B: not_after is after the floor</text>
+    <text x="30" y="122">time</text>
+    <text x="540" y="148" text-anchor="middle">real time lies in here</text>
+    <text x="30" y="194">A → CERT_TIME_EXPIRED: expired whatever the true time is</text>
+    <text x="30" y="220">B → CERT_TIME_UNCHECKED: policy decides until time is authenticated</text>
+  </g>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: '`cert_time_check` is called with `synced = false` and `floor` = 1 750 000 000. Certificate X has `not_after` = 1 740 000 000; certificate Y has `not_after` = 1 760 000 000. What are the two results?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'X expired, Y unchecked',
+              ok: true,
+              why: "Without a trusted clock only the floor is used. X's not_after lies below the floor, so it has expired whatever the true time is. Y's could still be in the future, so the function can't decide and says so.",
+            },
+            {
+              t: 'X expired, Y valid',
+              why: "Only a synced clock can report a certificate as valid. With `synced = false` the function doesn't know that the current time is before Y's expiry.",
+            },
+            {
+              t: 'Both unchecked',
+              why: "For X the floor already lies after not_after. Real time can't be earlier than the floor, so the function has enough to decide.",
+            },
+            {
+              t: 'Both expired, as the clock reads 1970',
+              why: "The function doesn't use the unsynced clock value at all. It reasons only from the floor, which is a lower bound on real time.",
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: '"We will turn verification back on before release"',
@@ -347,6 +401,45 @@ Turning the check off hides that problem until the day it's turned back on. That
 Fix the cause during bring-up instead: give staging a proper certificate from a test CA, put the test anchor in development builds only, and implement the time floor.
 
 Then add a release-build test that connects to a server with an untrusted certificate, an expired certificate and a wrong-name certificate, and requires all three to fail.`,
+    },
+    {
+      t: 'worked',
+      title: 'Turning verification on in a fleet that shipped without it',
+      problem: `Back to the 20 000 sensors that shipped with \`MBEDTLS_SSL_VERIFY_NONE\`. A new image sets \`VERIFY_REQUIRED\`, stores the vendor's anchor, sets the expected hostname and implements the time floor.
+
+The sensors use A/B slots with a trial boot, as in the secure update lesson in Embedded Security: a new image runs on trial, and the device falls back to the previous slot unless the image confirms itself. Plan the rollout so that a mistake in the new configuration can't leave sensors that are unable to reach the server, and therefore unable to be fixed.`,
+      steps: [
+        {
+          ask: 'What should the new image check before it confirms itself?',
+          md: "That it can complete a verified handshake with the real server and fetch its configuration. An image whose verification fails (wrong anchor, wrong name, a clock problem the floor doesn't cover) then never confirms, and the device returns to the old slot. If the image confirmed on boot alone, a broken channel would be permanent, because updates arrive over that channel.",
+        },
+        {
+          ask: 'What do you test before any field unit gets it?',
+          md: 'The release negative tests from the callout above (untrusted, expired and wrong-name certificates must all fail), and a positive test from a development unit on your own network against the production server name. The positive test is the one that catches a wrong anchor or a misspelt hostname.',
+        },
+        {
+          ask: 'How large are the stages?',
+          md: 'For example 1 % first, then 10 % in total, then the rest: 200 sensors, then 1 800 more (2 000 in total), then the remaining 18 000. Check: 200 + 1 800 + 18 000 = 20 000. Between stages, compare the number of trial boots with the number of confirmations.',
+        },
+        {
+          ask: 'Three of the first 200 do not confirm. What do you do?',
+          md: '3 ÷ 200 = 1.5 %. Across the fleet that would be 0.015 × 20 000 = 300 sensors. Stop the rollout. The three have fallen back to the old image, which is insecure but reachable, so you can collect their logs and find the cause, fix it, and start again at the first stage.',
+        },
+        {
+          ask: 'When do you remove the way back?',
+          md: 'Only once the whole fleet has confirmed. Then raise the anti-rollback floor, so the old image, which accepts any server, can no longer be installed. That step is deliberately last, because it removes the way back.',
+        },
+      ],
+      takeaway:
+        'Make the self-test exercise the thing you changed, roll out in stages while counting confirmations, keep the old image as the way back, and remove it only when the fleet has shown that the new configuration works.',
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Negative tests belong on your own test network',
+      md: `The tests that prove verification works need a server that presents the wrong certificate, which is what a party on the path would do. Build it with your own test CA, on your own network, against your own devices.
+
+Keep the test anchor out of release images. A release image that trusts the test CA accepts every certificate that CA issues, and a leaked test key then works against the fleet.`,
     },
     `### One credential for the fleet, and weak entropy
 
@@ -365,6 +458,34 @@ There's a check that is cheap to add: generate keys on a sample of units at end 
 Certificates cost code and time. Is there a lighter way to authenticate? TLS and DTLS can authenticate with a symmetric [[Pre-shared key (PSK)]] in place of certificates (RFC 4279 for TLS 1.2; built into TLS 1.3).
 
 The client names an identity, and both sides prove they know the key for it. There's no chain to parse and no public-key signature, which removes most of the code and time cost.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'At end of line you generate keys on 500 units and find two with the same public key. Which explanation fits best?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'The generator ran before its entropy was valid',
+              ok: true,
+              why: 'Equal keys mean the random input was equal. A generator seeded from something predictable at first boot, before the hardware source is valid, gives the same values on different units.',
+            },
+            {
+              t: 'The two units were given the same serial number',
+              why: "A serial number isn't an input to key generation from a random source. Equal keys point at equal random values.",
+            },
+            {
+              t: 'Elliptic-curve keys collide in about 1 in 500 units',
+              why: 'Properly generated keys come from a space far too large for two to collide in a batch of this size. A collision points at the random input.',
+            },
+            {
+              t: 'The CA issued both units the same certificate',
+              why: "The CA certifies a public key the device generated. It doesn't choose the key, so it can't make two equal.",
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'callout',
       kind: 'decision',

@@ -121,6 +121,77 @@ They gain the secret that the computation depends on: a PIN or MAC tag from a co
 
 Keep the channels separate in your head. A software-only countermeasure that is perfect against timing doesn't stop power analysis, so each channel needs its own answer.`,
     {
+      t: 'figure',
+      caption:
+        'Illustrative, not measured: the time a 16-byte tag comparison takes against the number of leading bytes that match. The early-exit loop gives seventeen levels, one for each count from 0 to 16, and the constant-time loop takes the same time for all of them.',
+      svg: `<svg viewBox="0 0 700 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <line x1="90" y1="200" x2="665" y2="200" stroke="currentColor"/>
+  <line x1="90" y1="30" x2="90" y2="200" stroke="currentColor"/>
+  <text x="80" y="40" text-anchor="end" fill="currentColor">time</text>
+  <line x1="100" y1="70" x2="644" y2="70" stroke="var(--sig2)" stroke-width="3"/>
+  <text x="100" y="56" fill="currentColor">constant time: the same for every input</text>
+  <circle cx="100" cy="190" r="4.5" fill="var(--sig1)"/><circle cx="134" cy="183.5" r="4.5" fill="var(--sig1)"/><circle cx="168" cy="177" r="4.5" fill="var(--sig1)"/><circle cx="202" cy="170.5" r="4.5" fill="var(--sig1)"/><circle cx="236" cy="164" r="4.5" fill="var(--sig1)"/><circle cx="270" cy="157.5" r="4.5" fill="var(--sig1)"/><circle cx="304" cy="151" r="4.5" fill="var(--sig1)"/><circle cx="338" cy="144.5" r="4.5" fill="var(--sig1)"/><circle cx="372" cy="138" r="4.5" fill="var(--sig1)"/><circle cx="406" cy="131.5" r="4.5" fill="var(--sig1)"/><circle cx="440" cy="125" r="4.5" fill="var(--sig1)"/><circle cx="474" cy="118.5" r="4.5" fill="var(--sig1)"/><circle cx="508" cy="112" r="4.5" fill="var(--sig1)"/><circle cx="542" cy="105.5" r="4.5" fill="var(--sig1)"/><circle cx="576" cy="99" r="4.5" fill="var(--sig1)"/><circle cx="610" cy="92.5" r="4.5" fill="var(--sig1)"/><circle cx="644" cy="86" r="4.5" fill="var(--sig1)"/>
+  <text x="370" y="178" fill="currentColor">early exit: one step per matching byte</text>
+  <text x="100" y="220" text-anchor="middle" fill="currentColor">0</text>
+  <text x="236" y="220" text-anchor="middle" fill="currentColor">4</text>
+  <text x="372" y="220" text-anchor="middle" fill="currentColor">8</text>
+  <text x="508" y="220" text-anchor="middle" fill="currentColor">12</text>
+  <text x="644" y="220" text-anchor="middle" fill="currentColor">16</text>
+  <text x="372" y="248" text-anchor="middle" fill="var(--muted)">leading tag bytes that match</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A product moves from a 16-byte MAC tag to a 32-byte tag but keeps the early-exit comparison. How does that change what the reply timing gives away?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'There are now 33 timing groups, each still revealing a prefix',
+              ok: true,
+              why: 'An early exit after 0 to 32 matching bytes gives 33 distinct durations. Each byte still shows up in the timing on its own, so a longer tag adds bytes to the leak and does not remove it.',
+            },
+            {
+              t: 'The leak closes, because 32 bytes are too many to guess',
+              why: 'Guessing the whole tag at once would be hopeless, but the timing lets each byte be confirmed separately. Doubling the length roughly doubles the work; the signal is still there.',
+            },
+            {
+              t: 'There are still 17 groups, since the loop compares in 16-byte blocks',
+              why: 'An early-exit byte loop has no blocks. It stops at the first wrong byte, wherever that byte is among the 32.',
+            },
+            {
+              t: 'Timing now depends on the message, not on the tag',
+              why: 'The message affects how long the MAC computation takes, and that is the same for every guess at the tag. The comparison afterwards still depends on how many leading tag bytes match.',
+            },
+          ],
+        },
+        {
+          q: 'Using the model in which a precharged bus draws current in proportion to the number of ones it carries, which 32-bit value moves the most charge when it is loaded?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: '0x7FFFFFFF',
+              ok: true,
+              why: 'It has 31 bits set, more than any other choice. In this model the current follows the Hamming weight, so the value with the most ones draws the most.',
+            },
+            {
+              t: '0x80000000',
+              why: 'It is the largest number when read as unsigned, but it has only one bit set. The model counts ones, not numeric size.',
+            },
+            {
+              t: '0xFFFF0000',
+              why: 'Sixteen bits are set. That is a lot, but another choice has more.',
+            },
+            {
+              t: '0x0F0F0F0F',
+              why: 'Sixteen bits are set, spread across every byte. Where the ones sit makes no difference in this model, only how many there are.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'predict',
       q: 'In the timing model below, each matching byte adds 8 time units to a comparison and each measurement has random noise with a spread of about 6 units. With one measurement per candidate, the right candidate is often not the slowest. What does averaging 25 measurements per candidate do?',
       choices: [
@@ -220,6 +291,34 @@ The comparison from lesson 3 follows the first two. Selection and table lookup n
       ],
     }),
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A caller passes `choose_a = 2` to `ct_select_u32(choose_a, a, b)`. What comes back?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Bit 0 from `b` and the other 31 bits from `a`',
+              ok: true,
+              why: '0 - 2 is 0xFFFFFFFE, so the mask keeps every bit of `a` except bit 0, and `~mask` takes bit 0 from `b`. That is why the comment requires exactly 0 or 1: the function has no branch that could catch a bad argument.',
+            },
+            {
+              t: '`a`, because any non-zero value counts as true',
+              why: 'That is how `if` treats a value. This function never tests the value; it builds a mask from it with arithmetic, and only 1 gives a mask of all ones.',
+            },
+            {
+              t: '`b`, because only 1 selects `a`',
+              why: 'Only 0 gives a mask of all zeros. With 2, the mask has 31 ones in it, so most bits come from the other argument.',
+            },
+            {
+              t: 'Zero, because the mask is invalid',
+              why: 'Unsigned arithmetic has no invalid mask. 0 - 2 wraps to a definite value, and the AND and OR then mix the two inputs bit by bit.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Assuming the compiler preserves constant-time source',
@@ -242,6 +341,33 @@ Constant-time code does nothing about the current the chip draws. For power and 
 - **Limiting use.** Fewer operations with one key means fewer traces. Derive a session key per exchange, cap the number of failed operations (the limiter from lesson 3 doubles as a trace limiter), and keep long-term keys for rare operations.
 - **Dedicated hardware.** A [[Secure element]] or a certified accelerator implements these countermeasures in silicon and keeps the key out of the application processor entirely.`,
     {
+      t: 'worked',
+      title: 'Following one masked byte through an XOR',
+      problem: `Masking splits a secret byte \`s\` into two shares with \`s = s1 XOR s2\`, where \`s1\` is fresh and random on each run. Take \`s = 0x3C\`, and on this run \`s1 = 0xA7\`. The computation has to XOR the secret with a public byte \`p = 0x55\`. Follow the values to see what a register ever holds.
+
+This is a concept example. A real cipher has non-linear steps that need far more care, which is why the lesson tells you to use an evaluated implementation.`,
+      steps: [
+        {
+          ask: 'What is the second share?',
+          md: '`s2 = s XOR s1 = 0x3C XOR 0xA7 = 0x9B`. The device stores and processes 0xA7 and 0x9B; neither of them is 0x3C.',
+        },
+        {
+          ask: 'How do you apply the XOR with `p` without ever forming `s`?',
+          md: 'XOR is linear, so apply it to one share only: `s2\' = 0x9B XOR 0x55 = 0xCE`. The pair (0xA7, 0xCE) now represents `s XOR p`. To check the arithmetic: 0xA7 XOR 0xCE = 0x69, and 0x3C XOR 0x55 = 0x69. The masked code itself never does that recombination until a result is meant to leave.',
+        },
+        {
+          ask: 'On the next run `s1` is different. What happens to the register that held 0x9B?',
+          md: 'It holds `s XOR s1` for the new `s1`, a different value. Because `s1` is uniformly random, over many runs that register takes every value from 0x00 to 0xFF equally often, whatever `s` is. The current drawn when it is loaded follows `s1`, so averaging many traces averages over `s1`, and the statistics no longer converge on `s`.',
+        },
+        {
+          ask: 'What would undo the protection without changing any result?',
+          md: 'Any moment where the two shares meet in one register, for example code (or a compiler) that computes `s1 XOR s2` early. Or a random source that returns the same `s1` every run: then `s2` is `s` XOR a constant, and its Hamming weight depends on `s` again. Both mistakes pass every functional test.',
+        },
+      ],
+      takeaway:
+        'Masking works only while every intermediate value is a share that depends on fresh randomness. Its two failure modes, shares combined too early and randomness that is not fresh, are invisible to functional tests, so use an evaluated implementation and treat the random source as part of the countermeasure.',
+    },
+    {
       t: 'callout',
       kind: 'decision',
       title: 'Software countermeasures or a secure element?',
@@ -261,6 +387,79 @@ As with any defence, you need evidence that it works. For side channels the evid
 - **Two-class timing measurement** on the target, at release optimisation. Record the result together with its limits (resolution, sample count).
 - **Uniform-path tests.** Send a wrong first byte, a wrong last byte, a wrong length, and a correct tag. Expect the same response length each time, and the same side effects apart from the outcome.
 - **For power/EM:** evidence from the supplier (an evaluation report or certification of the library or element), or a leakage assessment by someone equipped to do one. "We did not see anything on a multimeter" is not evidence.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Timing your own board without harming it or the product',
+      md: `The timing measurement needs a probe on a board you own. Two things can go wrong.
+
+- **The probe.** Connect the logic analyser's ground to the board's ground first, and check that the analyser's input range covers the board's logic voltage before you attach a signal lead. Clip onto a test pad or header pin, never across adjacent pins of a fine-pitch package, where a slip shorts them.
+- **The timing pin.** A GPIO toggled around the comparison is a ready-made timing reference, the kind lesson 7 says an adversary looks for. Put the toggle in a measurement build only, behind a compile-time switch, and confirm in the release disassembly that it is gone. A cycle counter read over the debugger avoids the pin altogether while the board is still in development.`,
+    },
+    {
+      t: 'worked',
+      title: 'Reading a two-class timing result',
+      problem: `You time the fixed \`msg_verify\` from the exercise below on a board you own, at release optimisation, with a cycle counter. Class A sends tags wrong in the first byte, class B tags wrong in the last byte. The numbers are illustrative, chosen to show the method, and are not a measurement of any chip:
+
+| | samples | mean (cycles) | standard deviation (cycles) |
+|---|---|---|---|
+| class A | 10,000 | 1,203.4 | 4.0 |
+| class B | 10,000 | 1,203.9 | 4.0 |
+
+Welch's t statistic is the difference of the means divided by \`sqrt(sA²/nA + sB²/nB)\`.`,
+      steps: [
+        {
+          ask: 'What is the standard error of the difference?',
+          md: 'sA²/nA = 16 / 10,000 = 0.0016, and the same for class B. The sum is 0.0032, and its square root is about 0.0566 cycles.',
+        },
+        {
+          ask: 'What is t, and could the difference be noise?',
+          md: 't = (1,203.9 - 1,203.4) / 0.0566 = 0.5 / 0.0566 ≈ 8.8. With samples this large, t behaves like a standard normal variable when there is no real difference, and a value beyond about 3 turns up by chance only about 0.3% of the time in a single comparison. 8.8 is far past that, so the classes really differ: the build leaks where the tag went wrong, by half a cycle on average.',
+        },
+        {
+          ask: 'With only 100 samples per class and the same means and spread, what would t be, and what could you report?',
+          md: 'The standard error becomes sqrt(16/100 + 16/100) = sqrt(0.32) ≈ 0.566, so t ≈ 0.88, which is indistinguishable from noise. The honest report is "no difference detected at 100 samples per class and one-cycle resolution". "Constant-time" would be wrong, as the larger run shows.',
+        },
+        {
+          ask: 'How many samples per class would make a 0.5-cycle difference reach t ≈ 5 with this spread?',
+          md: 'Solve 0.5 / (4 × sqrt(2/n)) = 5. Then sqrt(2/n) = 0.025, 2/n = 0.000625, and n = 3,200 per class. That is the sample count to plan for when the test must be able to see differences of half a cycle.',
+        },
+        {
+          ask: 'What do you do about the difference the large run found?',
+          md: 'Treat it as a finding. Look in the release disassembly of the comparison for a branch or early exit the compiler introduced (the mistake callout above), fix it, and repeat the same 10,000-sample measurement on the new build. Write the sample count and resolution into the report with the result.',
+        },
+      ],
+      takeaway:
+        'A measured difference means something only next to its noise. Compute t, state the sample count and resolution with every result, and choose the sample count from the smallest difference the test must be able to see.',
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A report on the fixed `msg_verify` says: "Two-class test, 200 samples per class, logic analyser at 1 µs resolution, no difference. Function is constant-time." The function takes a few microseconds. What is wrong with the conclusion?',
+          kind: 'security',
+          choices: [
+            {
+              t: '1 µs is too coarse to see a difference of a few cycles',
+              ok: true,
+              why: 'At the clock speeds of a typical MCU, one microsecond is many cycles, so a leak of a few cycles falls inside a single sample step. The report may only say "no difference detected at this resolution and sample count".',
+            },
+            {
+              t: 'Nothing: 200 samples per class is enough for any timing test',
+              why: 'No sample count is enough for every test. The number needed depends on the size of the difference compared with the noise, and a small difference needs thousands.',
+            },
+            {
+              t: 'Constant-time behaviour can only be confirmed with power traces',
+              why: 'Timing is tested by measuring time. Power traces answer a different question, about the current drawn, and do not replace the timing test.',
+            },
+            {
+              t: 'The test should have compared two correct tags',
+              why: 'Two correct tags take the same path, so comparing them cannot reveal anything. The classes have to differ in where the tag goes wrong.',
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'exercise',
       prompt: `Review this MAC verification. Find every way its externally observable behaviour depends on how much of the tag was right, and write a corrected version.`,

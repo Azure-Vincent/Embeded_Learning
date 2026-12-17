@@ -186,6 +186,98 @@ Now that you have the fault models, you can read code with them in mind. For eac
 | A single read of a lock or lifecycle value from fuses or flash | one corrupted read at boot changes the device state for the whole session |
 | Fixed timing from reset to the security decision | lets an adversary find the moment by sweeping a delay |`,
     {
+      t: 'figure',
+      caption:
+        "The lesson's bootloader example on the left, and the fail-closed shape of this lesson's exercise solution on the right. On the left one skipped branch reaches the jump; on the right the result starts as failure and is tested twice, so no single skip reaches the jump.",
+      svg: `<svg viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="secb-l7-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <text x="20" y="24" fill="currentColor" font-weight="bold">One check: fails open</text>
+  <rect x="20" y="40" width="280" height="36" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="160" y="63" text-anchor="middle" fill="currentColor">result = verify_signature()</text>
+  <line x1="160" y1="76" x2="160" y2="98" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l7-arrow)"/>
+  <rect x="20" y="100" width="280" height="36" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="160" y="123" text-anchor="middle" fill="currentColor">if result != 0: halt()</text>
+  <line x1="160" y1="136" x2="160" y2="178" stroke="var(--bad)" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#secb-l7-arrow)"/>
+  <text x="170" y="162" fill="currentColor">valid, or branch skipped</text>
+  <rect x="20" y="180" width="280" height="36" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="160" y="203" text-anchor="middle" fill="currentColor">jump_to_application()</text>
+  <text x="20" y="250" fill="var(--muted)">one fault on one branch</text>
+  <text x="20" y="270" fill="var(--muted)">reaches the jump</text>
+  <text x="380" y="24" fill="currentColor" font-weight="bold">Fail closed: no single skip boots</text>
+  <rect x="380" y="40" width="300" height="36" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="530" y="63" text-anchor="middle" fill="currentColor">r = SEC_FAIL; r = image_verify()</text>
+  <line x1="475" y1="76" x2="475" y2="98" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l7-arrow)"/>
+  <rect x="380" y="100" width="190" height="36" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="475" y="123" text-anchor="middle" fill="currentColor">r == SEC_PASS ?</text>
+  <line x1="475" y1="136" x2="475" y2="158" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l7-arrow)"/>
+  <rect x="380" y="160" width="190" height="36" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="475" y="183" text-anchor="middle" fill="currentColor">test r again</text>
+  <line x1="475" y1="196" x2="475" y2="218" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l7-arrow)"/>
+  <rect x="380" y="220" width="190" height="36" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+  <text x="475" y="243" text-anchor="middle" fill="currentColor">jump_to_app()</text>
+  <rect x="600" y="100" width="90" height="96" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="645" y="145" text-anchor="middle" fill="currentColor">halt_safe()</text>
+  <line x1="570" y1="118" x2="598" y2="118" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l7-arrow)"/>
+  <line x1="570" y1="178" x2="598" y2="178" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb-l7-arrow)"/>
+  <text x="380" y="285" fill="var(--muted)">a skipped test or call leaves r failing or halts</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Under the fault models in this lesson, which single fault opens the lock for a wrong PIN?',
+          kind: 'code',
+          code: `int err = check_pin(entered);   /* 0 means the PIN is correct */
+if (err == 0) {
+    unlock();
+}`,
+          choices: [
+            {
+              t: 'The value loaded into `err` is corrupted to 0',
+              ok: true,
+              why: 'Zero is the value that means "correct", and a cleared value is one of the most likely corruptions. Here the success value is the one a fault produces most easily.',
+            },
+            {
+              t: 'The call to `unlock()` is skipped',
+              why: 'Skipping the protected action leaves the lock shut. That fault fails safe, whatever PIN was typed.',
+            },
+            {
+              t: 'The value in `err` is corrupted to all ones',
+              why: 'All ones is non-zero, and this code treats every non-zero value as a wrong PIN. That corruption is harmless here.',
+            },
+            {
+              t: 'The `entered` buffer is corrupted to another wrong PIN',
+              why: 'A different wrong PIN is still wrong, so `check_pin` returns non-zero and the lock stays shut.',
+            },
+          ],
+        },
+        {
+          q: 'A colleague says your product is safe from fault injection because it uses ESP32 revision v3.1 silicon. What does Espressif advisory AR2023-005 say about that revision?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'EMFI can bypass Secure Boot V2 and flash encryption on it',
+              ok: true,
+              why: 'The advisory names v3.0 and v3.1, with both features in release mode, and lists no immediate mitigation. The ROM checks added in v3 answered specific 2019 attacks.',
+            },
+            {
+              t: 'It is immune, because v3 added ROM checks against fault injection',
+              why: 'Those ROM checks answered the 2019 attacks. They are not a statement about fault injection in general, and AR2023-005 is a later attack on v3 silicon.',
+            },
+            {
+              t: 'Only the original 2019 attacks still work on it',
+              why: 'The v3 ROM checks were the answer to the 2019 attacks. The concern for v3.0 and v3.1 is a different, later EMFI attack.',
+            },
+            {
+              t: 'It is vulnerable only if flash encryption is turned off',
+              why: 'The advisory applies with Secure Boot V2 and flash encryption in release mode. Turning both on is still right, but it does not close this attack.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'predict',
       q: 'A boot check is hardened by performing the signature comparison twice in a row, with identical code, and booting only if both pass. Assume a single well-timed disturbance can skip one branch with some probability. How much does the repetition help by itself?',
       choices: [
@@ -217,6 +309,16 @@ Now that you have the fault models, you can read code with them in mind. For eac
       md:
         SCOPE +
         `\n\nThe glitch simulation is a probability model. Its time offsets, its widths, the size of the vulnerable window and every success rate were chosen for teaching. They correspond to no real chip, clock speed or equipment. The simulation is there to show you the *shape* of the problem (a narrow window, mostly failed attempts, and how defences change the statistics). It is not there to provide parameters.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Keep fault injection in the simulation',
+      md: `Physical fault injection works by pushing a chip outside the voltage, clock or electromagnetic conditions it is rated for. That can destroy the chip, damage the supply and other parts on the board, and leave flash or configuration in a state nobody intended, and the equipment can be hazardous to use without training. This course gives no settings for it and does not ask you to try it.
+
+- Practise with the simulation here and with emulator-based instruction-skip simulation (described below), neither of which can damage anything.
+- If your organisation does physical fault testing, it belongs with people trained for it, on units you own that are set aside for the purpose, never on units holding production keys or on anyone else's equipment.
+- Treat a unit that has been glitched as untrustworthy afterwards: don't return it to service or use it as a reference unit.`,
     },
     widget(
       'glitch-sim',

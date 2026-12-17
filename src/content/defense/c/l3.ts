@@ -122,6 +122,42 @@ Many networks run a **transition mode** that accepts both. A station that's will
         },
       ],
     }),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "A customer's access point supports WPA2-Personal only, without Protected Management Frames. A field update changes the station configuration to `.pmf_cfg = { .required = true }`. What happens after the update?",
+          kind: 'code',
+          choices: [
+            {
+              t: 'The device no longer joins that network',
+              ok: true,
+              why: "Required PMF makes the station refuse access points that don't offer it. A headless device that refuses its only network goes offline, and an update that would undo the setting can't reach it over Wi-Fi.",
+            },
+            {
+              t: 'It joins and turns PMF on at the access point',
+              why: "The station can't change what the access point supports. PMF needs both ends to take part.",
+            },
+            {
+              t: 'It joins without PMF and logs a warning',
+              why: 'That describes `required = false`, where PMF is used only when the access point advertises it.',
+            },
+            {
+              t: 'It joins over WPA3 instead',
+              why: "This access point offers WPA2 only. The station's settings decide what it will accept, not what the access point can offer.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Raising the Wi-Fi floor on installed devices',
+      md: `A stricter floor (WPA3, or PMF required) is right where you know the access points. On devices already installed, it can make a unit refuse the network it has been using, and a headless device that is off the network can't receive the update that would undo the change.
+
+Before such a change, find out what each installed unit's network offers (have the device report it, if your stack exposes that). Apply the stricter floor only to units whose network already meets it, roll it out in stages, and check that the physical-button provisioning path still works as the owner's way back. Don't add a silent fallback to a weaker mode: that is the steering the floor exists to stop.`,
+    },
     `There are also enterprise modes (802.1X), in which each station authenticates individually to a server. They exist for managed networks. They bring certificate handling to the device, and the failures from the secure-channels lesson apply to them unchanged.
 
 For protocol detail in any mode, the authoritative sources are the Wi-Fi Alliance specifications and IEEE 802.11.
@@ -184,6 +220,33 @@ Now suppose each guess had to be a live exchange limited to one per second, as a
 
 You can draw two design conclusions from this. First, where only WPA2 is available, passphrase strength is the whole defence. A device that generates or displays a passphrase should make it long and random. Second, for your own provisioning secret, choose a protocol in which guesses can't be tested offline, and then limit attempts.`,
     },
+    {
+      t: 'worked',
+      title: 'How many guesses does a provisioning window allow?',
+      problem: `A redesigned irrigation controller uses proof of possession: the label carries an 8-digit random code, and the exchange doesn't let an observer test guesses offline. Provisioning mode opens only after a button press, closes after 120 seconds, and closes early after 10 wrong codes. (These numbers are design choices for the example.)
+
+Find the chance that a stranger within range guesses the code during one window, how many windows even odds would take, and what in the design keeps that number meaningful.`,
+      steps: [
+        {
+          ask: 'How large is the space of codes?',
+          md: '8 decimal digits give 10⁸ = 100 000 000 possible codes.',
+        },
+        {
+          ask: 'What is the chance of success in one window?',
+          md: '10 guesses out of 10⁸: 10 ÷ 10⁸ = 10⁻⁷, or 1 in 10 000 000. Each guess is a live exchange, so the device can count it and record it.',
+        },
+        {
+          ask: 'How many windows does it take to reach even odds?',
+          md: 'Half the space is 5 × 10⁷ codes. At 10 per window that is 5 × 10⁷ ÷ 10 = 5 × 10⁶ windows, and every one of them needs the owner to press the button. A stranger only gets the windows the owner opens, usually one.',
+        },
+        {
+          ask: 'Which design change would make the arithmetic meaningless?',
+          md: 'Letting the window open without the button, for example whenever the device loses its network (the mistake described above). Then a party who can disrupt the link opens windows at will, and the 10-per-window limit no longer bounds anything. Keep the button, and make the device say why a window closed, so an owner who mistyped ten times knows to press it again.',
+        },
+      ],
+      takeaway:
+        'With an online-only exchange, a per-window attempt limit and a window that only a physical action opens, the chance per window is 10 ÷ 10⁸ = 10⁻⁷. The numbers hold only while the owner controls how many windows exist.',
+    },
     `## Bluetooth Low Energy
 
 The ESP32 section used BLE's data model: a peripheral advertises, a central connects, and data lives in [[GATT]] characteristics.
@@ -240,6 +303,34 @@ Just Works has no such channel. The exchange completes, the link is encrypted, a
       reveal:
         'Here is what Just Works with Secure Connections does give you. It protects against someone who only listens, and it protects later sessions if the first pairing happened with nobody interfering. It gives no protection against someone who is actively present at pairing. For a device with no input or output, that gap has to be closed out of band or above the link.',
     },
+    {
+      t: 'figure',
+      caption:
+        'The predicted situation drawn out: an attacker present at the first pairing completes two separate, valid pairings, and only an association model with a check through the user can expose it. The layout is illustrative.',
+      svg: `<svg viewBox="0 0 680 220" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" role="img" aria-label="Phone paired to attacker with key K1, attacker paired to sensor with key K2">
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="20" y="50" width="150" height="64" rx="6" fill="var(--surface)"/>
+    <rect x="265" y="50" width="150" height="64" rx="6" fill="var(--bad-soft)"/>
+    <rect x="510" y="50" width="150" height="64" rx="6" fill="var(--surface)"/>
+    <line x1="170" y1="86" x2="265" y2="86"/>
+    <line x1="415" y1="86" x2="510" y2="86"/>
+  </g>
+  <g fill="currentColor" text-anchor="middle">
+    <text x="340" y="24" font-weight="600">First pairing, with an attacker present</text>
+    <text x="95" y="77" font-weight="600">Phone</text>
+    <text x="95" y="101">thinks: sensor</text>
+    <text x="340" y="77" font-weight="600">Attacker</text>
+    <text x="340" y="101">two radios</text>
+    <text x="585" y="77" font-weight="600">Sensor</text>
+    <text x="585" y="101">thinks: phone</text>
+    <text x="217" y="78">key K1</text>
+    <text x="462" y="78">key K2</text>
+    <text x="340" y="152">Just Works: nothing compares K1 with K2, so both pairings succeed.</text>
+    <text x="340" y="180">Numeric Comparison: the two displays would show different digits,</text>
+    <text x="340" y="204">and a user who compares them rejects the pairing.</text>
+  </g>
+</svg>`,
+    },
     `How do you tell the stack which of these outcomes is acceptable? The Bluetooth Core Specification defines four levels for an encrypted LE link (security mode 1):
 
 1. no security;
@@ -294,6 +385,34 @@ Here's the valve service with its permissions set.`,
       ],
     }),
     {
+      t: 'check',
+      questions: [
+        {
+          q: "With the valve service table above, a stranger's phone pairs using Just Works and connects. What can it do?",
+          kind: 'code',
+          choices: [
+            {
+              t: 'Read the valve state, but not write commands',
+              ok: true,
+              why: 'The state needs only an encrypted link, which any Just Works pairing gives. The command also needs an authenticated pairing, so the stack refuses the write with an insufficient-authentication error.',
+            },
+            {
+              t: 'Read and write both, since the link is encrypted',
+              why: 'Encryption satisfies the read permission. The write permission asks for more than encryption: the pairing itself must have been authenticated.',
+            },
+            {
+              t: 'Nothing, since Secure Connections only is set',
+              why: 'Secure Connections only rejects legacy pairing. Just Works under Secure Connections is still possible, and it gives an encrypted but unauthenticated link.',
+            },
+            {
+              t: 'Write commands, since min_key_size is met',
+              why: 'Key size is one condition of the write permission. Meeting it does not turn an unauthenticated pairing into an authenticated one.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'decision',
       title: 'Which pairing model for which device?',
@@ -304,6 +423,33 @@ Here's the valve service with its permissions set.`,
 - **No input, no output, no out-of-band path:** only Just Works is available. Use it for what it gives (encryption against listeners), and add application-layer authentication for anything that matters. Adding a single button that must be pressed to allow pairing doesn't authenticate the peer, but it narrows the opportunity from "any time" to "the seconds after the owner pressed it".
 
 Don't declare capabilities the device doesn't have in order to make a stack choose a stronger-sounding model. That produces a pairing that can't complete, or a fixed passkey.`,
+    },
+    {
+      t: 'worked',
+      title: 'Tightening the valve command on controllers already installed',
+      problem: `Installed controllers of the variant with a small display run firmware in which the valve command is \`BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC\`. Owners' phones bonded with Just Works, because the old firmware didn't ask for protection against an attacker in the middle. The new firmware uses the service table and security configuration above.
+
+Work out who loses control when the new firmware installs, and stage the change so that no owner is locked out of their own valve.`,
+      steps: [
+        {
+          ask: 'Which existing bonds still satisfy the new write permission on the valve command?',
+          md: 'None. Every existing bond came from Just Works, so none is authenticated, and `WRITE_AUTHEN` refuses all of them. Reading the valve state still works, because `READ_ENC` accepts any encrypted link.',
+        },
+        {
+          ask: 'What has to reach the owners before the firmware changes?',
+          md: 'An app version that handles the insufficient-authentication error by starting pairing again, and tells the owner what to do: read six digits from the controller\'s display and type them. Ship it first and check how many owners run it. An old app that ignores the error would show a command that silently does nothing.',
+        },
+        {
+          ask: 'What does re-pairing ask of the owner, and why is that acceptable?',
+          md: 'Standing at the controller to read the passkey. That is the point of the change: only someone who can see the display can create an authenticated bond. It also means the change can\'t complete remotely, so tell owners before it happens.',
+        },
+        {
+          ask: 'How do you stage it, and what is the way back?',
+          md: 'Start with your own test units, then a small group of owners, and check that re-pairing works with each phone platform the app supports before you widen. Keep the previous image so a unit can be returned to it through the update path. Check, too, that the valve\'s safe behaviour (closing after its time limit) never depends on a BLE command, so a unit that nobody can command for a day is still safe.',
+        },
+      ],
+      takeaway:
+        'Tightening a permission cuts off every peer that met only the old one. Find those peers first, ship the client that can meet the new requirement, give owners a way to re-pair, and stage the change with the old image as the way back.',
     },
     `### Address privacy
 
@@ -334,6 +480,34 @@ The model below is the one from the Replay lesson. Read it as a phone sending a 
       { defence: 'nonce' },
       'With challenge-response, a recorded command is useless against the next challenge. That holds whether or not the link below was encrypted or the pairing authenticated.',
     ),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "An owner's phone has an authenticated bond with the controller. A second app on the same phone, with Bluetooth permission, sends a valve command. Which design lets the controller refuse it?",
+          kind: 'security',
+          choices: [
+            {
+              t: "A per-user secret held by the owner's app",
+              ok: true,
+              why: "On common phone platforms the bond belongs to the phone as a whole, so the link can't tell one app from another. A MAC over each command, with a secret only the owner's app holds, can.",
+            },
+            {
+              t: 'Requiring an authenticated pairing',
+              why: 'The pairing is already authenticated, and it authenticates the phone. Every app the phone lets use Bluetooth sits behind that same bond.',
+            },
+            {
+              t: 'A longer minimum key size',
+              why: 'Key size affects how hard the link key is to break. Both apps use the same link and the same key.',
+            },
+            {
+              t: "Filtering on the phone's Bluetooth address",
+              why: 'Both apps send from the same phone, and so from the same address. An address proves nothing on its own anyway.',
+            },
+          ],
+        },
+      ],
+    },
     `Does that make link encryption pointless? No. With application-layer authentication in place, link encryption still earns its keep: it hides traffic from passive listeners and makes tracking and traffic analysis harder. Use both.
 
 ## Verifying the defences

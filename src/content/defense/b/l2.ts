@@ -369,9 +369,6 @@ On images that use systemd as the init system, each of these mechanisms is a lin
   <text x="350" y="444" text-anchor="middle" fill="currentColor">the kernel enforces every one of these checks</text>
 </svg>`,
     },
-    `What if your image doesn't use systemd? Many embedded images don't, and BusyBox init or another small init system is common. The kernel mechanisms are the same, and other tools apply them. The service can drop privileges itself at start-up (bind the port, then change user and install its filter), a small launcher can do it on its behalf, or a container runtime can.
-
-What matters is that the image has *some* documented place where each service's user, capabilities and filter are stated.`,
     {
       t: 'callout',
       kind: 'safe',
@@ -437,7 +434,9 @@ So confine one service at a time, on a test unit or an image you own. Check \`sy
       takeaway:
         'Start from what the service really needs, grant exactly that (here, a group on one device node and one writable directory), copy only the sandbox lines that do not remove a need, and test the real function and the refusals before a staged rollout with the old slot as the way back.',
     },
-    \`## Mandatory access control: a policy root can't override
+    `What if your image doesn't use systemd? Many embedded images don't, and BusyBox init or another small init system is common. The kernel mechanisms are the same, and other tools apply them. The service can drop privileges itself at start-up (bind the port, then change user and install its filter), a small launcher can do it on its behalf, or a container runtime can.
+
+What matters is that the image has *some* documented place where each service's user, capabilities and filter are stated.
 
 ## Mandatory access control: a policy root can't override
 
@@ -570,6 +569,43 @@ Verity protects one partition against one kind of change. Three things are outsi
       reveal:
         "The adversary has moved from a persistent compromise to a denial of service that an A/B update scheme can recover from. Now ask what else that root access could have written. A configuration file on the data partition that a root-owned service parses at start-up isn't protected by any of this.",
     },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'A verified root fails closed, so test the failure first',
+      md: `dm-verity is designed to refuse data it cannot verify, and that includes your own mistakes. A root hash in the signed boot data that doesn't match the image, a hash partition that is too small, or a service that still expects to write to \`/\` will stop a unit from booting that slot or leave a service dead.
+
+So bring it up on a development unit you own, with both A/B slots and the fallback between them checked first. Corrupt one block on purpose and confirm that the unit recovers to the other slot before any unit in service receives a verified image. Then roll it out to a few units before the rest.`,
+    },
+    {
+      t: 'worked',
+      title: 'Staging a verified root on an existing A/B product',
+      problem: `The gateway already updates through A/B slots, but its root is ext4, mounted read-write. The new root image will be a **100 MiB** squashfs, verified with dm-verity using **4096-byte** data and hash blocks and SHA-256 (**32-byte** digests). Plan the change so that a mistake costs you one test unit, never a working fleet.`,
+      steps: [
+        {
+          ask: 'What will break first when the root becomes read-only, and how do you find it before verity is involved?',
+          md: 'Any service that writes under `/`. Find them with the cheaper, reversible step first: on a test unit, mount the existing root read-only and run the full workload. Each service that fails, or logs a refused write, needs its data moved to `/data` (mounted `noexec,nosuid,nodev`). Repeat until the workload runs clean.',
+        },
+        {
+          ask: 'How large must the hash partition be?',
+          md: 'Data blocks: 100 MiB ÷ 4 KiB = **25 600**. Hashes per hash block: 4096 ÷ 32 = **128**. Level 0: 25 600 ÷ 128 = **200** blocks. Level 1: 200 ÷ 128 = 1.56, rounded **up** to **2** blocks. Level 2: **1** block. Total 200 + 2 + 1 = **203** blocks × 4096 = 831 488 bytes, or **812 KiB**. Reserve at least that per slot, and take the exact figure (with its small superblock) from the tool\'s output on the build machine.',
+        },
+        {
+          ask: 'Where does the root hash go, and how do you check that it got there?',
+          md: 'Into data the boot chain verifies: the signed kernel image, its signed command line or a signed early-boot filesystem. Trace it on paper from the boot signature to the `veritysetup open` line before you build, so that it is never read from an editable file.',
+        },
+        {
+          ask: 'What must you see on the test unit before anything ships?',
+          md: 'Three results: the verified slot boots and runs the workload; one deliberately altered block in the root partition makes the unit fail that slot and recover to the other one; and a normal A/B update to a *new* verified image works, since from now on that is the only way to change the root.',
+        },
+        {
+          ask: 'How do you roll it out?',
+          md: 'As an ordinary A/B update to a few of your own units first, with the old slot as the way back, then to the rest once those have run cleanly.',
+        },
+      ],
+      takeaway:
+        'Find the writers with a reversible read-only mount before you add verification, size the hash partition with every level rounded up (203 blocks for 100 MiB here), anchor the root hash in signed boot data, and prove both the failure and the recovery on a test unit before a staged rollout.',
+    },
     `## A hardening checklist for every image
 
 Work through this list for every image. Each item names the weakness, the control and a way to check it.
@@ -607,6 +643,42 @@ Work through this list for every image. Each item names the weakness, the contro
         },
       ],
     }),
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Changing remote access without locking yourself out',
+      md: `A new SSH configuration takes effect for the next login, and a mistake in it (no key installed for the allowed account, the wrong user name in \`AllowUsers\`) can leave a remote unit with no way in.
+
+Install and test the support key for the allowed account before you turn passwords off. Keep your current session open while you restart the server, and confirm that a *new* login works before you close it. Practise on a unit you own with a working serial console or another recovery path, and roll the change out to the fleet as part of an image update with a fallback slot.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On a test unit you install the `sshd_config` above and restart the server, but the `service` account has no authorised public key yet. What happens on your next SSH login attempt?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'It is refused; you need another way in',
+              ok: true,
+              why: 'Only key authentication is enabled and only `service` may log in, and that account has no key. The configuration is doing exactly what it says, so recovery needs the console or another path.',
+            },
+            {
+              t: 'It falls back to a password, because the account has no key yet',
+              why: 'With password and keyboard-interactive authentication switched off, the server offers no password method at all. There is nothing to fall back to.',
+            },
+            {
+              t: 'Root can still log in with a password as an emergency route',
+              why: '`PermitRootLogin no` and `AllowUsers service` both exclude root, and passwords are off for every account.',
+            },
+            {
+              t: 'The server refuses to start, so the old configuration stays active',
+              why: 'Nothing in the file is invalid, so the server starts and enforces it. That is why the lockout happens.',
+            },
+          ],
+        },
+      ],
+    },
     `There are two points the configuration file doesn't show.
 
 First, the server's host keys must be generated on each device, at first boot or during provisioning. An image with host keys baked in gives every unit the same identity.

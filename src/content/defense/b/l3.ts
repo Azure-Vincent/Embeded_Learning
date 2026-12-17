@@ -105,6 +105,34 @@ But an adversary doesn't use the library. They open the node and call \`ioctl()\
 
 This is the same error as checking system-call arguments in the unprivileged wrapper in the RTOS isolation lesson. Validation only counts on the privileged side of the boundary. So when you review a driver, read the handler as if every field were chosen by someone hostile, and ignore what the documented callers do.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A handler fetches its request with `memcpy(&req, (const void *)arg, sizeof req)` in place of `copy_from_user()`. An unprivileged caller passes the address of a kernel variable as `arg`. What happens?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'The driver reads kernel memory with kernel privilege',
+              ok: true,
+              why: 'The copy runs in kernel mode, where kernel memory is accessible, so it reads the variable into `req` and acts on it. Checking that the range lies in user space is exactly what the dedicated helper adds.',
+            },
+            {
+              t: 'The MMU faults, because the address was supplied by user code',
+              why: 'The MMU checks the mode of the code making the access, which here is the kernel. Where the number came from plays no part in that check.',
+            },
+            {
+              t: '`memcpy` refuses addresses outside the calling process',
+              why: '`memcpy` copies from whatever address it is given. It knows nothing about processes or about which side of the boundary an address is on.',
+            },
+            {
+              t: 'Nothing, because a caller cannot know any kernel address',
+              why: 'Hiding kernel addresses makes them harder to find, but it is a separate layer and not a guarantee. The handler has to be correct even when the caller knows the address.',
+            },
+          ],
+        },
+      ],
+    },
     `## What exposure looks like on a running system
 
 Before you read any driver source, look at what the image exposes. That tells you which drivers an unprivileged process can reach at all. ${SCOPE}`,
@@ -143,6 +171,59 @@ Before you read any driver source, look at what the image exposes. That tells yo
         },
       ],
     }),
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A colleague\'s version of this rule sets `MODE="0600"` in place of `"0660"`, with owner root and group `sensor` as before. `sensord` runs as user `sensor`. What do you see on the test unit after the next boot?',
+          kind: 'concept',
+          choices: [
+            {
+              t: '`sensord` gets "permission denied" and readings stop',
+              ok: true,
+              why: 'Mode 0600 gives read and write to the owner, root, and nothing to the group. So `sensord` is refused at `open()` like every other non-root process, and the product stops measuring.',
+            },
+            {
+              t: 'Nothing changes, because the rule applies only when the module is first installed',
+              why: 'The node is created at every boot, and the device manager applies its rules each time. The new mode takes effect at the next boot.',
+            },
+            {
+              t: '`sensord` still opens it, because the rule names group `sensor`',
+              why: 'Naming the group sets who owns the node. With mode 0600 the group permission bits are all clear, so membership grants nothing.',
+            },
+            {
+              t: 'Every user can open it, because 0600 places no limit on the group',
+              why: 'The mode grants access to the owner alone. The group and everyone else get no permissions at all.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Tightening the sensor node without stopping the product',
+      problem: `On your own test gateway, the device-node audit prints \`/dev/acme_sensor\` with mode **0666**. \`sensord\` runs as user \`sensor\` (as set up in the previous lesson). Change the node to **0660**, owner root, group \`sensor\`, and roll the change out so that readings never stop on a unit in service.`,
+      steps: [
+        {
+          ask: 'Who legitimately opens the node today?',
+          md: 'Before you take access away, list who uses it: from the design and from each service\'s configuration, only `sensord`. If any other service, script or factory tool opens it, it must either join the group or stop using the node, decided before the change and not discovered after it.',
+        },
+        {
+          ask: 'What has to be in the image for the new mode to work?',
+          md: 'Two things that ship together: the group `sensor` with `sensord`\'s user in it, and the device-manager rule above (or the mdev line on a BusyBox image). Shipping the rule without the group membership would lock `sensord` out.',
+        },
+        {
+          ask: 'What do you check on the test unit, and why after a reboot?',
+          md: 'The mode is applied when the node is created, at every boot, so reboot and then check: `ls -l /dev/acme_sensor` shows `crw-rw----` with group `sensor`; readings still arrive; and opening the node as another service user (for example `webui`) fails with "permission denied". Rerun the node audit and confirm the node is gone from the world-writable list.',
+        },
+        {
+          ask: 'How does it reach the field, and what is the way back?',
+          md: 'In a release image through the A/B update scheme, to a few of your own units first. If readings stop, the previous slot still has the old rule, and the fix (a missing group member, usually) goes into the next image.',
+        },
+      ],
+      takeaway:
+        'Removing access is safe once you have listed every legitimate user, shipped their group membership with the rule, and checked after a reboot that the right process still works and the wrong ones are refused.',
+    },
     `That one rule stops the unprivileged shell in the gateway example at the first step, because the shell isn't in the group.
 
 It's still only half of the defence. \`sensord\` itself can reach the driver, and \`sensord\` parses data from field devices. So the driver has to be correct for callers that *are* allowed to open it.
@@ -222,6 +303,34 @@ The costs are latency (each transfer crosses the system-call boundary), the loss
 
 So choose a kernel driver when timing or interrupt handling requires it. Then keep it small, submit it upstream if you can, and remove every debugging command. Choose user space when the device is slow and its protocol is complex, because that's where parsing bugs accumulate.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A root-owned network daemon listens on a local socket with mode 0666 and rewrites the network configuration for any client that asks. The web interface uses this legitimately. Which change closes the escalation path and keeps the web interface working?',
+          kind: 'security',
+          choices: [
+            {
+              t: "Check the peer's user ID and authorise each operation",
+              ok: true,
+              why: 'The kernel can report the user ID of the process at the other end of a local socket. The daemon can then allow `webui` the operations it needs and refuse everyone else, enforced where the privilege is held.',
+            },
+            {
+              t: 'Move the socket to a path that is not documented anywhere',
+              why: 'Any process can list directories and find it, and mode 0666 still lets every process connect. Hiding the path does not decide who is allowed.',
+            },
+            {
+              t: 'Change the socket to mode 0600, owned by root',
+              why: 'That does close the path, but the web interface runs as its own user and is now refused too. The product loses a function it needs.',
+            },
+            {
+              t: "Add the check to the web interface's own request handler",
+              why: 'A check in the client binds only honest clients. Compromised code connects to the socket directly and never runs that handler.',
+            },
+          ],
+        },
+      ],
+    },
     `## Code reading: a driver-style handler
 
 Now let's put the seven origins to work on real code. The handler below is a host-buildable model of the vendor driver in the gateway example. It keeps the shape of a real ioctl handler, and it replaces the kernel's facilities with plain C so that you can compile it:
@@ -262,6 +371,39 @@ Is finding 1 real, or only theoretical? When this file was built on the host for
 Note also that a sanitizer build would not flag it. The write stays inside one structure, which is the case described in the buffer-overflow lesson.
 
 The fixed handler is shown and explained below.`,
+    },
+    {
+      t: 'figure',
+      caption:
+        'The fields of `struct sensor_dev` in order, with the byte offsets a typical compiler gives them (the C standard does not fix them; widths are not to scale). It shows where findings 1 and 2 land, and the two checks in the fixed handler that keep each request inside its own field.',
+      svg: `<svg viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14">
+  <defs><marker id="defb-l3-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <text x="20" y="26" fill="currentColor">struct sensor_dev, field by field</text>
+  <text x="260" y="62" text-anchor="middle" fill="currentColor">SET_CAL with first = 16 writes cal[16]: here</text>
+  <line x1="260" y1="70" x2="260" y2="106" stroke="var(--bad)" stroke-width="2" marker-end="url(#defb-l3-arrow)"/>
+  <rect x="20" y="110" width="180" height="50" fill="var(--surface)" stroke="currentColor"/>
+  <text x="110" y="132" text-anchor="middle" fill="currentColor">cal[0..15]</text>
+  <text x="110" y="151" text-anchor="middle" fill="var(--muted)" font-size="13">32 bytes</text>
+  <rect x="200" y="110" width="120" height="50" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="260" y="132" text-anchor="middle" fill="currentColor">factory_mode</text>
+  <text x="260" y="151" text-anchor="middle" fill="currentColor" font-size="13">1 byte</text>
+  <rect x="320" y="110" width="210" height="50" fill="var(--surface)" stroke="currentColor"/>
+  <text x="425" y="132" text-anchor="middle" fill="currentColor">log[0..63]</text>
+  <text x="425" y="151" text-anchor="middle" fill="var(--muted)" font-size="13">64 bytes</text>
+  <rect x="530" y="110" width="150" height="50" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="605" y="132" text-anchor="middle" fill="currentColor">link_key[0..15]</text>
+  <text x="605" y="151" text-anchor="middle" fill="currentColor" font-size="13">16 bytes</text>
+  <text x="20" y="180" fill="var(--muted)" font-size="13">0</text>
+  <text x="200" y="180" text-anchor="middle" fill="var(--muted)" font-size="13">32</text>
+  <text x="320" y="180" text-anchor="middle" fill="var(--muted)" font-size="13">33</text>
+  <text x="530" y="180" text-anchor="middle" fill="var(--muted)" font-size="13">97</text>
+  <text x="680" y="180" text-anchor="end" fill="var(--muted)" font-size="13">113</text>
+  <path d="M320 192 V200 H680 V192" fill="none" stroke="var(--bad)" stroke-width="2"/>
+  <text x="490" y="222" text-anchor="middle" fill="currentColor">GET_LOG, len = 80: log and all of link_key</text>
+  <line x1="20" y1="240" x2="680" y2="240" stroke="var(--line)"/>
+  <text x="20" y="262" fill="currentColor">fixed: first &lt; 16 and count &lt;= 16 - first, so writes stay in cal[ ]</text>
+  <text x="20" y="286" fill="currentColor">fixed: 1 &lt;= len &lt;= 64, so reads stay in log[ ]</text>
+</svg>`,
     },
     `### The fixed handler
 

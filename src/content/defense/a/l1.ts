@@ -153,6 +153,99 @@ So you have to set requirements for the generator itself. These four follow the 
 - **Health tests.** A noise source can fail silently: a stuck oscillator outputs a constant. Continuous tests (a repetition-count test, for example) must run in the driver. When one fails, it must stop key generation. Logging a warning and carrying on is not enough.
 - **Preconditions.** Many MCU generators only produce entropy when a particular clock or radio is running. This is chip-specific, and it's documented. A driver that reads the register without meeting the condition gets numbers that look random and aren't.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A designer stores a "debug enabled" flag in one fuse bit, where a programmed bit means debug is on. An adversary can cause extra fuse bits to be programmed. What does that give them?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'A way to switch debug on, permanently',
+              ok: true,
+              why: `Fuse bits can only be added, and here adding a bit is exactly what turns debug on. A safe encoding is one where every extra bit moves the device towards a more closed state.`,
+            },
+            {
+              t: 'Nothing, as fuse bits cannot change after provisioning',
+              why: `One-way means a bit can't be cleared. It can still be programmed later, and an encoding has to stay safe when that happens.`,
+            },
+            {
+              t: 'Nothing lasting, as the shadow registers reload at reset',
+              why: `The shadow registers are reloaded from the fuses, so a programmed bit comes back at every reset. The change is permanent.`,
+            },
+            {
+              t: 'A locked port, as programming a fuse always closes things',
+              why: `What a programmed bit means depends on the encoding the designer chose. In this one, programming the bit opens the port.`,
+            },
+          ],
+        },
+        {
+          q: "At first boot, while the device is generating its identity key, the TRNG driver's repetition-count test fails. What should the driver do?",
+          kind: 'security',
+          choices: [
+            {
+              t: 'Stop key generation and report the failure',
+              ok: true,
+              why: `A failed health test means the noise source may be stuck, and a key built from it would look normal while being predictable. Stopping is the only response that keeps a weak key from being created.`,
+            },
+            {
+              t: 'Log a warning and use the output, as one failure may be noise',
+              why: `The lesson is explicit that logging and carrying on is not enough. Nothing downstream can detect a predictable key once it exists.`,
+            },
+            {
+              t: 'Hash more raw samples, so the conditioning restores entropy',
+              why: `Conditioning concentrates the entropy that went in. It can't create entropy that a stuck source never produced.`,
+            },
+            {
+              t: 'Seed the DRBG from the serial number, so that boot completes',
+              why: `A serial number is printed on the label and often sequential. A key derived from it is predictable to anyone who knows it.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: burning fuses',
+      md: `Every row of the fuse table is one-way. A wrong key digest means the unit never boots your images again, a revoked key slot cannot be restored, and a debug-disable bit cannot be cleared. Rehearse the whole provisioning flow on development boards you are prepared to lose, with a throwaway key, as the Secure boot lesson describes. Script it so that it reads each value back and compares it with the record before the next irreversible step. Leave the steps that close debug and download mode until last, because they remove your way back.`,
+    },
+    {
+      t: 'worked',
+      title: 'Staging the fuse provisioning of a development unit',
+      problem: `You are bringing up secure boot and the lifecycle on a development board you own, with a throwaway development key. The fuse steps are:
+
+- burn the digest of the boot verification key into a key slot;
+- revoke the unused key slots;
+- enable secure boot;
+- disable or restrict the ROM download mode;
+- move the lifecycle to secured, which closes debug.
+
+Each step is irreversible. Decide the order, what you check after each step, and where your recovery path ends.`,
+      steps: [
+        {
+          ask: 'What do you check before any fuse is touched?',
+          md: `On the host, compute the digest of the public key you will sign with and compare it with the value the script is going to write. Sign a test image and verify it on the host with that key. A wrong digest is the one mistake that makes the unit refuse every image you ever give it.`,
+        },
+        {
+          ask: 'Which step goes first, and what do you do straight after it?',
+          md: `Burn the key digest, then read it back and compare it with the record. Nothing is enforced yet and debug is open, so if the readback is wrong you have lost a slot, not the board.`,
+        },
+        {
+          ask: 'When do you enable secure boot, and how do you know it works?',
+          md: `Next, once the digest reads back correctly. Boot the signed test image: it must run. Then boot an image with one byte changed: it must be refused. Debug is still open, so a failure here can still be investigated and the flash rewritten.`,
+        },
+        {
+          ask: 'Why revoke the unused slots only now?',
+          md: `The lesson says unused slots should be revoked at provisioning, because an attacker with code execution could otherwise burn a key of their own into them. Doing it after the signed image has booted means you only give up the spare slots once the slot in use is known to work.`,
+        },
+        {
+          ask: 'Why do the download mode and the lifecycle step come last?',
+          md: `They remove the loader and the debug port, which are your ways back if anything above is wrong. Before you burn them, confirm that a signed update installs through the product's normal update path, because after them that is the only way to change the firmware. Then run the negative tests: the probe fails to attach, a modified image is refused, the key does not read back. Record the values for this unit.`,
+        },
+      ],
+      takeaway: `Check on the host, then burn one step at a time with a readback after each. Put the steps that test the configuration while debug is open first, and the steps that remove your recovery path last, after the update path has been proven. The factory script follows the same order, with the production key.`,
+    },
+    {
       t: 'exercise',
       prompt: `A device generates a 256-bit key on first boot. The chip's documentation states that the raw noise source has been assessed at 0.5 bits of min-entropy per raw bit. What is the minimum number of raw bits that must be fed into the conditioning function for the key to carry 256 bits of entropy? (Real designs add margin; give the bare minimum.)`,
       hints: [
@@ -300,6 +393,12 @@ For each command your design sends to the element, ask what an attacker gains by
 Let's go back to the lifecycle state and write the code that reads it. The value is read from fuses on every boot, and everything else depends on it, so the decoder has to be right.
 
 The encoding below uses the one-way property of fuses. Each transition burns one more bit, so the legal values fill up from the bottom bit, like the column in a thermometer. That's why the code comment calls them "thermometer" patterns. The numbers are for a fictional chip. A real part defines its own encoding in ROM, and your firmware reads the state the ROM reports.`,
+    {
+      t: 'figure',
+      caption:
+        "The legal lifecycle patterns of this lesson's fictional chip. Each transition burns one more fuse bit, so the arrows only go right, and no state has debug open while its keys are usable.",
+      svg: `<svg viewBox="0 0 700 230" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="Lifecycle states Test, Provisioned, Secured, Returned, Decommissioned with their fuse patterns"><rect x="6" y="30" width="120" height="120" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="148" y="30" width="120" height="120" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/><rect x="290" y="30" width="120" height="120" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/><rect x="432" y="30" width="120" height="120" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><rect x="574" y="30" width="120" height="120" rx="6" fill="var(--surface)" stroke="currentColor"/><g text-anchor="middle"><text x="66" y="56" font-weight="bold" fill="currentColor">Test</text><text x="208" y="56" font-weight="bold" fill="currentColor">Provisioned</text><text x="350" y="56" font-weight="bold" fill="currentColor">Secured</text><text x="492" y="56" font-weight="bold" fill="currentColor">Returned</text><text x="634" y="56" font-weight="bold" font-size="13" fill="currentColor">Decommissioned</text><text x="66" y="82" fill="currentColor">0000</text><text x="208" y="82" fill="currentColor">0001</text><text x="350" y="82" fill="currentColor">0011</text><text x="492" y="82" fill="currentColor">0111</text><text x="634" y="82" fill="currentColor">1111</text><text x="66" y="108" font-size="13" fill="currentColor">debug: open</text><text x="208" y="108" font-size="13" fill="currentColor">debug: closed</text><text x="350" y="108" font-size="13" fill="currentColor">debug: closed</text><text x="492" y="108" font-size="13" fill="currentColor">debug: open</text><text x="634" y="108" font-size="13" fill="currentColor">debug: closed</text><text x="66" y="132" font-size="13" fill="currentColor">keys: none</text><text x="208" y="132" font-size="13" fill="currentColor">keys: usable</text><text x="350" y="132" font-size="13" fill="currentColor">keys: usable</text><text x="492" y="132" font-size="13" fill="currentColor">keys: unusable</text><text x="634" y="132" font-size="13" fill="currentColor">keys: unusable</text></g><path d="M128 90H138M270 90H280M412 90H422M554 90H564" stroke="currentColor" stroke-width="2" fill="none"/><path d="M146 90L137 85V95ZM288 90L279 85V95ZM430 90L421 85V95ZM572 90L563 85V95Z" fill="currentColor"/><rect x="60" y="172" width="580" height="44" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="350" y="199" text-anchor="middle" font-size="13" fill="currentColor">Any other pattern (1011, 0101, ...): LC_INVALID, no debug and no keys</text></svg>`,
+    },
     code(LC_DECODE, 'host-tested', {
       caption:
         'This was compiled with gcc -Wall -Wextra -std=c11 and tested on the host over all 16 bit patterns. On a target, combine it with the redundant-read pattern from the Fault injection lesson.',

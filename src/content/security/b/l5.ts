@@ -500,6 +500,37 @@ Look at the shape of this version. The jump is inside the success branch and eve
 
 **Tests on the product:** run the image matrix from "Verifying the defences" above. Then hold a UART break during reset, which must no longer open a loader that flashes unverified code.`,
     },
+    {
+      t: 'worked',
+      title: 'Bounding the image length without an overflow',
+      problem: `The corrected boot code in the exercise solution uses an application slot of \`SLOT_SIZE = 0x38000\` bytes. The slot holds a 12-byte header (three \`uint32_t\` fields), then \`length\` bytes of body, then a 64-byte signature (\`SIG_LEN\`). The target is a 32-bit core, so \`size_t\` and address arithmetic are 32 bits wide.
+
+Find the largest \`length\` the bootloader may accept, and work out why the code tests \`length <= SLOT_SIZE - sizeof *hdr - SIG_LEN\` instead of the more natural \`sizeof *hdr + length + SIG_LEN <= SLOT_SIZE\`.`,
+      steps: [
+        {
+          ask: 'How many bytes of the slot can never belong to the body?',
+          md: 'The header takes 3 × 4 = 12 bytes and the signature 64 bytes, so 12 + 64 = 76 bytes are fixed overhead.',
+        },
+        {
+          ask: 'What is the largest length that fits, in decimal and in hex?',
+          md: '0x38000 is 229,376 bytes. 229,376 - 76 = 229,300 bytes, which is 0x37FB4. Check the end: the body starts at offset 0xC, so the signature starts at 0xC + 0x37FB4 = 0x37FC0 and ends at 0x37FC0 + 0x40 = 0x38000, exactly the end of the slot. A length of 0x37FB5 is one byte too many and must be rejected.',
+        },
+        {
+          ask: 'A header claims `length = 0xFFFFFFC0`. What does the natural test `12 + length + 64 <= SLOT_SIZE` compute on a 32-bit core?',
+          md: '12 + 0xFFFFFFC0 + 64 = 0x1_0000_000C. Unsigned 32-bit arithmetic keeps only the low 32 bits, 0x0000000C, which is 12, and 12 ≤ 0x38000, so the test passes. The signature pointer `body + length` wraps the same way, to 12 - 64 = 52 bytes before the start of the slot, and the hash would be asked to read about 4 GiB.',
+        },
+        {
+          ask: 'Why can the form used in the boot code not wrap?',
+          md: 'Its right-hand side, `SLOT_SIZE - sizeof *hdr - SIG_LEN`, is built only from constants, and 0x38000 is larger than 76, so it is always 229,300. The one value that comes from the header, `length`, is compared and never added to anything. The same holds for `hdr->length > SLOT_SIZE` in `update_check`.',
+        },
+        {
+          ask: 'Which lengths belong in the host test for this bound?',
+          md: '0 (rejected), 1 (passes the bound), 0x37FB4 (passes), 0x37FB5 (rejected), 0xFFFFFFC0 (rejected) and 0xFFFFFFFF (rejected). Run them on the host under ASan/UBSan before any image goes to a board, so a mistake shows up as a failed test and not as a unit that reads outside its slot.',
+        },
+      ],
+      takeaway:
+        'Keep the attacker-supplied value alone on one side of the comparison and constants on the other, so no addition can wrap. Then test the exact boundary (largest accepted, smallest rejected) and values near the top of the type.',
+    },
     `## Harder application: what may your firmware assume about a bootloader you didn't write?
 
 Take the 2026 eCTF reference design. Its linker script places a MITRE bootloader in the first 0x6000 bytes of flash and the team's firmware after it. It also notes that the file allocation table address is fixed, because the bootloader must know it.

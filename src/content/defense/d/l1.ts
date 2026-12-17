@@ -176,6 +176,34 @@ The consequences range from early failure outside the temperature range to a sec
       reveal:
         "The script has two separate defects. First, it doesn't *pin*: the branch name is a moving pointer, so the input changes without any change in your repository. Second, it doesn't *verify*: nothing compares what arrived with a value you recorded when you last reviewed it. The rest of this lesson fixes both.",
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "The Python package that your image-packing script installs gets a new release. It was published from the project's real account after someone took that account over, and its signature checks out. Which of the five failures is this?",
+          kind: 'security',
+          choices: [
+            {
+              t: 'A tampered download',
+              why: 'Tampering means the bytes that arrive differ from the bytes the author published. Here the bytes arrived exactly as published, so a digest or signature check passes.',
+            },
+            {
+              t: 'A malicious dependency',
+              ok: true,
+              why: 'The published bytes themselves are hostile, and the release is authentic by every signature check. That is the compromised-maintainer case of failure 4, reaching the firmware through host-side tooling.',
+            },
+            {
+              t: 'An abandoned component',
+              why: 'An abandoned project has nobody left to publish anything. This project is active; what went wrong is who controlled the release.',
+            },
+            {
+              t: 'A known-vulnerable version',
+              why: 'That failure is an old, publicly fixed flaw that you never took. This release is new, and the problem was put into it on purpose.',
+            },
+          ],
+        },
+      ],
+    },
     `## The software bill of materials
 
 The first failure came down to a missing inventory, so that's where we start. The inventory has a standard form. An [[SBOM]] (software bill of materials) is a machine-readable inventory of the components in one specific build.
@@ -284,6 +312,72 @@ The reference value has to reach you by a path the adversary doesn't control. Th
 
 The same reasoning applies to signatures. If you check a signature against a public key fetched in the same step, you've proved nothing.`,
     },
+    {
+      t: 'figure',
+      caption:
+        'Where the reference value comes from decides what the check can detect. On the left, whoever controls the server controls both files. On the right, the digest arrives by a path the server cannot change.',
+      svg: `<svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="dfd-l1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <text x="170" y="26" text-anchor="middle" font-weight="600">Reference from the same server</text>
+  <rect x="30" y="44" width="280" height="76" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="170" y="66" text-anchor="middle" fill="var(--muted)">download server</text>
+  <text x="170" y="88" text-anchor="middle">lib.tar.gz</text>
+  <text x="170" y="108" text-anchor="middle">lib.tar.gz.sha256</text>
+  <line x1="120" y1="120" x2="140" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l1-arrow)"/>
+  <line x1="220" y1="120" x2="200" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l1-arrow)"/>
+  <rect x="90" y="170" width="160" height="40" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="170" y="195" text-anchor="middle">compare</text>
+  <line x1="170" y1="210" x2="170" y2="232" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l1-arrow)"/>
+  <rect x="30" y="234" width="280" height="56" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="170" y="257" text-anchor="middle">server swaps both files:</text>
+  <text x="170" y="279" text-anchor="middle">the check still passes</text>
+  <line x1="340" y1="20" x2="340" y2="290" stroke="var(--line)" stroke-width="1"/>
+  <text x="512" y="26" text-anchor="middle" font-weight="600">Reference from your repository</text>
+  <rect x="356" y="44" width="150" height="76" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="431" y="66" text-anchor="middle" fill="var(--muted)">download server</text>
+  <text x="431" y="88" text-anchor="middle">lib.tar.gz</text>
+  <rect x="518" y="44" width="152" height="76" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="594" y="66" text-anchor="middle" fill="var(--muted)">your repository</text>
+  <text x="594" y="88" text-anchor="middle">deps.lock</text>
+  <text x="594" y="108" text-anchor="middle">(reviewed)</text>
+  <line x1="431" y1="120" x2="482" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l1-arrow)"/>
+  <line x1="594" y1="120" x2="542" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l1-arrow)"/>
+  <rect x="432" y="170" width="160" height="40" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="512" y="195" text-anchor="middle">compare</text>
+  <line x1="512" y1="210" x2="512" y2="232" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l1-arrow)"/>
+  <rect x="372" y="234" width="280" height="56" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+  <text x="512" y="257" text-anchor="middle">server swaps the archive:</text>
+  <text x="512" y="279" text-anchor="middle">mismatch, the build stops</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Your `deps.lock` holds the SHA-256 of `examplertos-kernel-10.4.2.tar.gz`. The project quietly re-publishes that archive under the same name with one file changed. What does the fetch step shown above do on the next build?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Builds with the new archive, because the file name and the version in it have not changed',
+              why: 'The check compares content, and names play no part in it. A file with the same name and different bytes has a different digest.',
+            },
+            {
+              t: 'Stops at the digest check until someone reviews the new archive and changes `deps.lock`',
+              ok: true,
+              why: 'The recomputed digest no longer equals the committed one, so `sha256sum --check` exits non-zero and `set -e` ends the build. Accepting the new bytes takes a reviewed change to the lock file.',
+            },
+            {
+              t: 'Builds with the old archive, because `curl` keeps the earlier copy when a file is re-published',
+              why: '`curl` writes whatever the server sends now. Nothing in the script keeps or prefers an earlier download.',
+            },
+            {
+              t: 'Fails at the download, because HTTPS refuses a file that changed after the certificate was issued',
+              why: 'A certificate identifies the server and says nothing about the files it serves. The transfer succeeds, and only a content check can notice the change.',
+            },
+          ],
+        },
+      ],
+    },
     `### Hash or signature?
 
 You've now seen two kinds of reference value, a recorded hash and a signature. They answer different questions.
@@ -312,6 +406,36 @@ Each component needs a named owner who watches its advisories and proposes pin c
 **A common choice for long-lived firmware** is this: vendor or mirror everything needed to build a release, record the upstream version and digest beside each copy, keep local changes as separate patch files, and forbid unreviewed edits inside vendored directories. Git submodules pinned to commit hashes on a mirror you control are a workable middle path.
 
 The one option to rule out is fetching unpinned inputs from the internet inside a release build.`,
+    },
+    {
+      t: 'worked',
+      title: 'Moving a pin to a fixed release without breaking the fleet',
+      problem: `The fictional flight controller pins its RTOS kernel at 10.4.2. The kernel's owner sees an advisory that is fixed in 10.4.3. The current image is 310 KB and the application slot holds 384 KB. The upstream release notes say 10.4.3 changes four files, and a test build with it comes out 1.5 KB larger. Plan the pin change so that a mistake can't leave fielded units unable to boot.`,
+      steps: [
+        {
+          ask: 'What do you review before the lock data changes?',
+          md: `Read the upstream changes between the two pins: the diff between the old and new commits, and not only the release notes. You're checking that the fix is what the advisory describes and that nothing unexpected came with it. Then make the change as one reviewed commit that moves the pin (the new commit hash or archive digest) and does nothing else, so it can be reverted on its own.`,
+        },
+        {
+          ask: 'Does the new image still fit, with room to spare?',
+          md: `New size: 310 + 1.5 = **311.5 KB**. Headroom: 384 − 311.5 = **72.5 KB**, about **18.9 %** of the slot. It fits. Take the size from the linker map file of the real build, and record it with the release.`,
+        },
+        {
+          ask: "Which of this lesson's checks show that the build used what you pinned?",
+          md: `The offline rebuild succeeds with the new pin, so nothing was fetched outside the lock data. The SBOM, regenerated by the build, now lists the kernel at 10.4.3 with the new digest. Compared with the map file, every kernel object that was linked belongs to that entry.`,
+        },
+        {
+          ask: 'How does the release reach devices so that a bad image can be undone?',
+          md: `Run the release tests on bench units first. Then release to a small group of fielded units and widen only when they report a confirmed boot (lesson 3 of this part describes the staging). On each device the previous image stays in the other slot until the new one confirms, which is the confirm-or-revert scheme from the **Secure firmware updates** lesson. In the repository, rolling back is a revert of the one commit that moved the pin.`,
+        },
+      ],
+      takeaway: `The fix ships as one reviewed pin change, checked for size, inventory and provenance, and released in stages with the old image still available on the device. A pin change is a firmware change, so it gets the same release discipline as code you wrote yourself.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: updating a dependency',
+      md: `A new component version can change timing, memory use or behaviour as well as fixing the flaw, and a unit that fails to boot after an update may need a service visit to recover. Move one pin per release candidate where you can, so that a regression points at one cause. Keep the previous release's lock data and binary archived, so that you can rebuild and reship the known-good image. And don't let a fix skip the release tests because it is "only a library update".`,
     },
     `## Hardware provenance
 
@@ -365,6 +489,58 @@ Every column that matters is empty. We'll fill them in five steps, which follow 
 5. **Generate.** Have the build emit the SBOM entry from this data, so the inventory can't drift from what is built.
 
 With the row complete, the team can read the advisory, see that their version is in the affected range, and start the triage that lesson 3 describes.`,
+    {
+      t: 'worked',
+      title: 'Reconciling provisioned units against the order',
+      problem: `A contract manufacturer builds 5,000 units of the fictional flight controller. Each unit receives its per-device credential from a key service you run outside the factory. The key service log shows **5,040** credentials issued. The manufacturer's records show 5,000 units shipped, 25 units that were provisioned and then scrapped after failing final test (serial numbers listed), and 10 units that were reworked and provisioned a second time (both credentials listed against the same serial number).`,
+      steps: [
+        {
+          ask: "How many credentials do the manufacturer's records account for?",
+          md: `Shipped units hold one each: 5,000. Scrapped units used one each: 25. Reworked units used one extra each: 10. Total: 5,000 + 25 + 10 = **5,035**.`,
+        },
+        {
+          ask: 'How many are unexplained?',
+          md: `5,040 − 5,035 = **5** credentials were issued with no unit behind them in the records. Until they are explained, assume five units exist that you didn't order.`,
+        },
+        {
+          ask: 'What do you ask for, and what should you not do yet?',
+          md: `Ask for the serial number and test log behind each of the five, and for evidence that the 25 scrapped units were destroyed. Don't revoke a batch of credentials "to be safe": a credential matched to the wrong serial may belong to a shipped unit, and revoking it can take a customer's working device offline. Match each credential to a serial number first, then act on the ones that stay unexplained.`,
+        },
+        {
+          ask: 'What changes for the next batch?',
+          md: `The key service refuses to issue more credentials than the order plus an agreed rework allowance, and you reconcile after every batch instead of once a year.`,
+        },
+      ],
+      takeaway: `The count works only because the credential comes from a system you control. Reconcile per batch, explain each difference by serial number, and act on specific units, never on a guess.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: "A supplier tells you that one lot of secure elements is defective. You recorded lot and date codes for security-relevant parts against board serial numbers. What can you now do that you otherwise couldn't?",
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Name the affected boards and recall only those',
+              ok: true,
+              why: 'The lot code leads straight to the serial numbers of the boards that contain parts from that lot, so the recall can be limited to them.',
+            },
+            {
+              t: 'Prove that the parts in every other lot are genuine',
+              why: 'Traceability records where parts went. It proves nothing about whether a lot is genuine, and no inspection proves that either.',
+            },
+            {
+              t: 'Repair the defective parts with a firmware update',
+              why: 'The record tells you which boards are affected. Whether software can work around the defect depends on the defect, and the record has no bearing on it.',
+            },
+            {
+              t: 'Skip incoming inspection for that supplier from now',
+              why: 'A defective lot is a reason to look harder at a supplier, not less. Traceability and inspection do different jobs.',
+            },
+          ],
+        },
+      ],
+    },
     { t: 'callout', kind: 'note', md: PAPER },
     {
       t: 'exercise',
@@ -430,6 +606,12 @@ Write the questions you'd need answered before agreeing. Cover at least these:
 - how the substitution should be recorded so that affected serial numbers can be found later.
 
 Then state what you'd propose instead if the answers aren't available.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: testing the supply-chain controls',
+      md: `Run the tamper test on a copy. Corrupt a byte in a scratch copy of the cache or on a test mirror, never in the shared cache that other release builds read, and delete the copy afterwards so the corrupted file can't be picked up later. For hardware, destructive tests such as decapsulation consume the part: test samples taken from the lot, not boards meant for customers, and keep each sample's lot code with its result.`,
+    },
     {
       t: 'refs',
       items: [

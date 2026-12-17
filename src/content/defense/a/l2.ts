@@ -205,6 +205,40 @@ What if non-secure code tries to access a Secure address anyway? It gets no data
       caption:
         'Address attribution draws the boundary. From the left-hand side, the only way in is a call that lands on a secure gateway in the non-secure callable region.',
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'For one address, the IDAU reports Non-secure, and the SAU region that covers it is marked Secure. Code running in the Non-secure state reads that address. What happens?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'The access faults: the address counts as Secure',
+              ok: true,
+              why: `The processor combines the two attributions and uses the more secure one. The address is Secure, so a non-secure access raises a fault that is handled in the Secure state.`,
+            },
+            {
+              t: 'It succeeds, as the fixed IDAU outranks the SAU',
+              why: `Neither unit outranks the other. The rule is that the more secure of the two results wins, whichever unit produced it.`,
+            },
+            {
+              t: 'It returns zeros, so the caller learns nothing',
+              why: `The lesson describes no silent read. A non-secure access to a Secure address gets no data back because it faults.`,
+            },
+            {
+              t: 'It succeeds until the non-secure side enables the SAU',
+              why: `Only secure code can configure the SAU, and it does so at boot before any non-secure code runs. The non-secure side has no say in it.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: bringing up the boundary',
+      md: `Secure boot code programs the attribution and assigns peripherals and interrupts before the non-secure image runs. If that configuration is wrong, the non-secure image faults at its first access to something it no longer owns, and the board looks dead. Bring the partition up on a development board while debug is still open and the lifecycle is still in a development state, so that a probe can reflash both images. Keep a known-good pair of secure and non-secure images, change one region or one peripheral assignment at a time, and close debug only after the boundary has passed its tests.`,
+    },
     `### Entering and leaving the secure world
 
 The normal world needs to ask the secure world for services, so there has to be a way across. A function call from non-secure code into secure code is an ordinary branch with one condition that the hardware enforces. The first instruction executed at the destination must be a **secure gateway** instruction (\`SG\`), and it must be located in memory attributed as non-secure callable ([[Non-secure callable region]]).
@@ -292,6 +326,63 @@ Later extensions to the PMP rules exist, and so do vendor-specific world-style m
 A secure side of a few thousand reviewed lines with a handful of entry points can be audited. A secure side that has grown a TLS stack "for convenience" has recreated the problem it was meant to solve.
 
 (TF-M can further separate secure services from each other. If your secure side has more than one tenant, consult its documentation on isolation levels.)`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Secure code is part-way through a signing operation, with intermediate values in registers, when a non-secure interrupt arrives. What can the non-secure handler read from those registers?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Nothing secure: they were saved and cleared first',
+              ok: true,
+              why: `When a non-secure interrupt pre-empts secure code, the processor itself saves the secure register state on the secure stack and clears the registers before the handler starts.`,
+            },
+            {
+              t: 'The values, as interrupts run in the caller world',
+              why: `The handler does run in the Non-secure state, which is exactly why the processor clears the secure values before it starts.`,
+            },
+            {
+              t: 'Only what the compiler left in callee-saved ones',
+              why: `The compiler's clearing applies when an entry function returns. On pre-emption by an interrupt, the hardware does the saving and clearing, and it doesn't depend on what the compiler chose.`,
+            },
+            {
+              t: 'The values, since both worlds share one stack',
+              why: `Each world has its own stack pointers, and the secure state is saved on the secure stack.`,
+            },
+          ],
+        },
+        {
+          q: 'A non-secure diagnostic app asks a secure service to reopen debug, and passes a flag saying that the technician has already authenticated. What should the service do?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Check the credential itself, inside',
+              ok: true,
+              why: `Reopening debug is a decision that must survive a normal-world compromise, so it is made on the secure side. A flag from the normal world is an input that a compromised stack can set to anything.`,
+            },
+            {
+              t: 'Trust it, as only privileged code can call it',
+              why: `Privileged non-secure code is exactly what the design assumes may be compromised. Privilege in the normal world carries no weight on the secure side.`,
+            },
+            {
+              t: 'Trust it, as the call came through a gateway',
+              why: `A gateway fixes where a call may enter. It says nothing about whether the arguments it carries are true.`,
+            },
+            {
+              t: 'Refuse it always: debug can never be reopened',
+              why: `A lifecycle can allow a returned state with debug reopened once the secrets are gone. The point is where the decision is made, not that it is forbidden.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: updating the secure side',
+      md: `The secure side verifies updates, so a defect in a new secure image can leave a device unable to verify the next one, and then no update can repair it. Before any secure-side change leaves your desk, test on a development unit that the new image installs, and that it then accepts and installs a further signed update. Keep the previous secure image available as a known-good fallback, change one service at a time, and roll the release out to a small group of units before the rest.`,
     },
     `## The secure API is the attack surface
 
@@ -383,6 +474,68 @@ Two repairs are needed. Check the *start* against the window as well. And compar
         },
       ],
     }),
+    {
+      t: 'figure',
+      caption:
+        "The two tests in ns_range_ok, using this lesson's fictional window. A range is accepted only if it starts inside the window and its length fits in the bytes left before the end. Not to scale: what lies outside the window depends on the memory map, and the check treats all of it as off limits.",
+      svg: `<svg viewBox="0 0 680 236" xmlns="http://www.w3.org/2000/svg" fill="currentColor" font-family="inherit" font-size="14" role="img" aria-label="Non-secure window from 0x20040000 to 0x20080000 with one accepted and two rejected ranges"><text x="40" y="28" fill="currentColor">bytes left after addr = NS_RAM_END − addr</text><rect x="40" y="44" width="160" height="40" fill="var(--surface)" stroke="currentColor"/><rect x="200" y="44" width="280" height="40" fill="var(--ok-soft)" stroke="var(--ok)"/><rect x="480" y="44" width="160" height="40" fill="var(--surface)" stroke="currentColor"/><text x="120" y="69" text-anchor="middle" fill="var(--muted)">outside</text><text x="340" y="69" text-anchor="middle" fill="currentColor">non-secure window</text><text x="560" y="69" text-anchor="middle" fill="var(--muted)">outside</text><text x="200" y="106" text-anchor="middle" font-size="13" fill="currentColor">0x20040000</text><text x="480" y="106" text-anchor="middle" font-size="13" fill="currentColor">0x20080000</text><rect x="380" y="128" width="90" height="16" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="40" y="141" fill="currentColor">A accepted</text><text x="490" y="141" font-size="13" fill="var(--muted)">len ≤ bytes left</text><rect x="440" y="164" width="100" height="16" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="40" y="177" fill="currentColor">B rejected</text><text x="550" y="177" font-size="13" fill="var(--muted)">len &gt; bytes left</text><rect x="612" y="200" width="28" height="16" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="40" y="213" fill="currentColor">C rejected</text><text x="600" y="213" text-anchor="end" font-size="13" fill="var(--muted)">starts at 0xFFFFFFF0, outside</text></svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Using the window in the listing (`NS_RAM_BASE` 0x20040000, `NS_RAM_END` 0x20080000), what does `ns_range_ok(0x2007FFF0, 0x20)` return?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'false: only 16 bytes are left in the window',
+              ok: true,
+              why: `The start is inside the window, so the function reaches the last test: 0x20080000 − 0x2007FFF0 = 0x10, which is 16 bytes. The length 0x20 is 32 bytes, so the range would run 16 bytes past the end.`,
+            },
+            {
+              t: 'true: the start address lies inside the window',
+              why: `A valid start is only the first test. A range can begin inside the window and run on into memory beyond it, which is why the length is compared with the bytes left.`,
+            },
+            {
+              t: 'true: addr + len does not wrap in 32 bits here',
+              why: `The function never computes addr + len, and not wrapping isn't the condition it tests. A range that doesn't wrap can still cross the end of the window.`,
+            },
+            {
+              t: 'false: the length 0x20 exceeds SIGN_MAX_MSG',
+              why: `\`ns_range_ok\` knows nothing about \`SIGN_MAX_MSG\`, and 32 is well below 256 anyway. The rejection comes from the window.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Checking an 8-byte output buffer at the edges of the window',
+      problem: `A secure service \`svc_read_counter(out_addr)\` writes an 8-byte counter value into a buffer that the non-secure caller names. It validates the buffer with \`ns_range_ok\` from the listing, with the window from 0x20040000 to 0x20080000. Three calls arrive with \`out_addr\` = 0x2007FFF8, 0x2007FFFC and 0x2003FFFC. Decide which are accepted, and which host tests you write before the service runs on a board.`,
+      steps: [
+        {
+          ask: 'Which length do you pass to the check?',
+          md: `8, the number of bytes the service will actually write. As with \`SIG_LEN\` in the listing, you check what you will write, not a capacity the caller claims.`,
+        },
+        {
+          ask: 'Is 0x2007FFF8 accepted?',
+          md: `It is at or above 0x20040000 and below 0x20080000, so the start test passes. Bytes left: 0x20080000 − 0x2007FFF8 = 0x8 = 8. The length 8 ≤ 8, so the call is **accepted**. It writes the last 8 bytes of the window, 0x2007FFF8 to 0x2007FFFF.`,
+        },
+        {
+          ask: 'And 0x2007FFFC?',
+          md: `The start is inside. Bytes left: 0x20080000 − 0x2007FFFC = 0x4 = 4. The length 8 > 4, so it is **rejected**. Accepting it would write 4 bytes past the end, at 0x20080000 to 0x20080003.`,
+        },
+        {
+          ask: 'And 0x2003FFFC?',
+          md: `It is below 0x20040000, so the start test fails and the call is **rejected**, even though 4 of its 8 bytes (0x20040000 to 0x20040003) would land inside the window. A range that starts outside is refused whole.`,
+        },
+        {
+          ask: 'Which cases go into the host test suite?',
+          md: `These three, plus the other edges: 0x20040000 (first byte of the window, accepted), 0x20080000 (the end itself, rejected), a length of 0 (rejected) and 0xFFFFFFF8 (near the top of the address space, rejected). Build them with the sanitizers, as the lesson suggests. Only when they all pass does the service go onto a development board.`,
+        },
+      ],
+      takeaway: `Check the length you will write, test the start against the window, and compare the length with the bytes left. The edge cases (last valid byte, one past it, a range straddling the start, zero, the top of the address space) are the host tests every entry function gets before it runs on hardware.`,
+    },
     `### On Armv8-M: query the hardware instead of a constant
 
 The host-tested function used a hard-coded window. That has two problems on a real part. A constant like \`NS_RAM_BASE\` goes stale when the memory map changes. It also ignores the non-secure MPU: when an unprivileged non-secure task calls a secure service, the service shouldn't write where that task itself couldn't.
@@ -448,6 +601,38 @@ Suppose you've checked every pointer. Can information still cross the boundary? 
 6. **\`tmp\` is not cleared**, and the function accepts a zero-length salt without anyone having decided whether that's allowed. *Fix:* clear temporaries, and define the minimum.
 
 A corrected function has the shape of the \`sign_entry\` listing. It validates the slot, copies the length by value, checks both ranges with the hardware query, copies the salt in, derives into a secure temporary, copies 32 bytes out, and clears.`,
+    },
+    {
+      t: 'worked',
+      title: 'Planning the board tests for svc_sign',
+      problem: `The \`svc_sign\` service from the listing has passed its host tests and is ready to try on a development board you own, provisioned with a throwaway key. Its limits are a message of 1 to 256 bytes (\`SIGN_MAX_MSG\`), a signature capacity of at least 64 bytes (\`SIG_LEN\`), both buffers inside the non-secure window, and a slot that holds a signing key. Plan the calls you make from the non-secure side, what each must produce, and the order you run them in.`,
+      steps: [
+        {
+          ask: 'What must already be done before anything runs on the board?',
+          md: `The host tests at the window edges and the fuzzing of the argument structure, both from the lesson. They are cheap, and a defect they find doesn't need a board to diagnose.`,
+        },
+        {
+          ask: 'Which call do you make first on the board, and why?',
+          md: `One valid call: a 32-byte message and a 64-byte signature buffer, both in non-secure RAM, and the signing slot. Expect \`SVC_OK\`, and verify the signature on the host with the public key. If this call fails, every rejection that follows would prove nothing, because the harness itself might be broken.`,
+        },
+        {
+          ask: 'Which argument tests follow, and what does each return?',
+          md: `Each changes one argument from the valid call:
+
+- message address in secure RAM: \`SVC_BAD_ARG\`;
+- signature address in secure RAM: \`SVC_BAD_ARG\`;
+- message length 0, and 257: \`SVC_BAD_ARG\`;
+- signature capacity 63: \`SVC_BAD_ARG\`;
+- a slot that is not a signing key: \`SVC_DENIED\`.
+
+None of these may change anything in secure memory, so repeat the valid call afterwards and check it still succeeds.`,
+        },
+        {
+          ask: 'Where do the direct-access tests go, and what do you expect?',
+          md: `Last, because each one stops the non-secure image and needs a reset: a non-secure read of a secure address, and a branch to a secure address that is not a gateway. Each must end in a fault handled by the secure side, never in data. Keep debug open on this board while you test, so that a mistake in the fault handling can still be investigated and the images reflashed.`,
+        },
+      ],
+      takeaway: `Prove the harness with one good call, then change one argument per test, then run the tests that stop the image. Use a development board with a throwaway key, never a unit that holds production keys.`,
     },
     `## How you detect a weak boundary
 

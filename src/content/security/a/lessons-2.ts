@@ -1649,7 +1649,7 @@ Rounding up to \`0x20002000\` puts the guard at \`0x20002000\` to \`0x200020FF\`
         },
         {
           ask: 'How do you test it without risking the board?',
-          md: 'In a test build on an unlocked development board, recurse until the stack reaches the guard. On the M0+ the violation arrives as a HardFault, so check that your fault handler records the address without relying on the stack that just overflowed. Do this before any debug lockdown, so that a wrong region can still be fixed by reflashing through the probe.',
+          md: 'In a test build on an unlocked development board, recurse until the stack reaches the guard. On the M0+ the violation arrives as a HardFault, so check that your fault handler records the address without relying on the stack that has overflowed. Do this before any debug lockdown, so that a wrong region can still be fixed by reflashing through the probe.',
         },
       ],
       takeaway:

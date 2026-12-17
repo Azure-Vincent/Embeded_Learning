@@ -96,6 +96,36 @@ bool pin_matches(const char *input, const uint8_t stored[PIN_LEN])
 }
 `;
 
+const figLimiter = `<svg viewBox="0 0 700 245" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor" role="img" aria-label="auth_try in order: check locked, check delay, charge the attempt and commit it to non-volatile memory, then compare in constant time; a match refunds the attempt, a mismatch returns denied">
+<defs><marker id="secb3-arrow-lim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g stroke="currentColor" stroke-width="1.5">
+<rect x="20" y="40" width="150" height="46" rx="6" fill="var(--surface)"/>
+<rect x="200" y="40" width="170" height="46" rx="6" fill="var(--surface)"/>
+<rect x="400" y="40" width="290" height="46" rx="6" fill="var(--copper-soft)"/>
+<rect x="400" y="160" width="290" height="46" rx="6" fill="var(--surface)"/>
+<rect x="20" y="160" width="320" height="46" rx="6" fill="var(--ok-soft)"/>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#secb3-arrow-lim)">
+<path d="M170 63H197"/><path d="M370 63H397"/><path d="M545 86V157"/><path d="M400 183H343"/>
+</g>
+<g text-anchor="middle">
+<text x="95" y="68">failures ≥ 5?</text>
+<text x="285" y="68">now &lt; not_before?</text>
+<text x="545" y="68">failures++, commit to NVM</text>
+<text x="545" y="188">compare in constant time</text>
+<text x="180" y="188">match: failures = 0, AUTH_OK</text>
+<text x="300" y="24" font-weight="600">auth_try, in the order it runs</text>
+</g>
+<g text-anchor="middle" fill="var(--muted)">
+<text x="95" y="108">yes: AUTH_LOCKED</text>
+<text x="285" y="108">yes: AUTH_WAIT</text>
+<text x="545" y="230">no match: AUTH_DENIED</text>
+<text x="183" y="57" font-size="13">no</text>
+<text x="384" y="57" font-size="13">no</text>
+</g>
+<text x="535" y="132" text-anchor="end" fill="var(--warn)">power lost here: the guess still counts</text>
+</svg>`;
+
 export default {
   id: 'sec-b-authentication',
   title: 'Authentication weaknesses and bypasses',
@@ -163,6 +193,34 @@ What each weakness requires is different, and that difference drives your priori
 - A logic error needs only the right malformed input.
 - Guessing needs time and an interface that keeps answering.
 - A timing leak needs many precise measurements. That makes it harder over a noisy network and easy with physical access to a UART.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A device checks an 8-character hexadecimal token (16 possible values per character) with `memcmp`, and an adversary can time each attempt precisely. In the worst case, how many candidates must be tried to recover the token one character at a time?',
+          kind: 'security',
+          choices: [
+            {
+              t: '128',
+              ok: true,
+              why: 'Each position is found on its own by trying its 16 values and keeping the slowest: 16 × 8 = 128. This is the same arithmetic as the 60 candidates for a six-digit PIN.',
+            },
+            {
+              t: '4294967296',
+              why: 'That is 16⁸, the size of the whole space. It is what a guesser faces when the comparison leaks nothing, and the early exit is what removes that protection.',
+            },
+            {
+              t: '16',
+              why: 'Sixteen tries recover one position. The token has eight positions, each recovered separately.',
+            },
+            {
+              t: '65536',
+              why: 'That would be 16⁴, as if half the token had to be guessed at once. With an early-exit comparison no two positions ever have to be guessed together.',
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'callout',
       kind: 'sim',
@@ -290,16 +348,128 @@ There's one defence for each of the five weaknesses. The first three are habits;
       ],
     }),
     {
+      t: 'figure',
+      caption:
+        'The order inside auth_try. The attempt is charged and committed before the comparison, so losing power at any point after the charge cannot give a free guess.',
+      svg: figLimiter,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'With `auth_try` as written, an owner enters three wrong PINs in a row, starting from `failures = 0`. How long after the third attempt must they wait before the fourth is allowed?',
+          kind: 'code',
+          choices: [
+            {
+              t: '8 seconds',
+              ok: true,
+              why: 'Each attempt sets `not_before = now_s + (1u << failures)` after incrementing `failures`. On the third attempt `failures` becomes 3, and 1 << 3 = 8.',
+            },
+            {
+              t: '3 seconds',
+              why: 'The delay is not the failure count itself. The count is used as a shift, so the delay doubles with each failure.',
+            },
+            {
+              t: '16 seconds',
+              why: 'That is the delay after the fourth failure. The shift uses the count after the current attempt has been charged, which is 3 here.',
+            },
+            {
+              t: '14 seconds',
+              why: 'The delays do not add up: each attempt overwrites `not_before` with a new value measured from that attempt. 2 + 4 + 8 = 14 is not what the code computes.',
+            },
+          ],
+        },
+        {
+          q: 'Power is cut after `nv_commit(a)` has finished but before `ct_equal` runs. What is the state of the limiter after the device restarts?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'The attempt is counted',
+              ok: true,
+              why: 'The increment and the new `not_before` were written to non-volatile memory before the comparison. The guess was never compared, but it was paid for, so cutting power gains the guesser nothing.',
+            },
+            {
+              t: 'The attempt is lost, so the guess was free',
+              why: 'A free guess needs a window in which a comparison runs but its cost is not yet stored. Charging first removes that window.',
+            },
+            {
+              t: 'The device is locked until a factory reset',
+              why: 'One charged attempt raises the count by one. The lock only engages once the count reaches `MAX_FAILURES`.',
+            },
+            {
+              t: 'The count goes back to zero at power-up',
+              why: 'That is what happens to a counter held in RAM. This one is committed to non-volatile memory, so it survives the restart.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Comparing with the length the sender supplied',
       md: `\`strncmp(input, pin, strlen(input)) == 0\` compares only as many characters as were typed. An empty input compares zero characters, so it matches. A single correct first digit matches too.\n\nThe same slip appears with MACs when the tag length is taken from the message. The length of a comparison must come from the *verifier's* side.`,
     },
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'What does this check return when `read_line` fails, for example on a receive timeout?',
+          code: `bool allowed;\nif (read_line(buf, sizeof buf) == 0) {\n    allowed = pin_matches(buf, stored);\n}\nreturn allowed;`,
+          lang: 'c',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Whatever was in that stack slot',
+              ok: true,
+              why: '`allowed` is never set on the failure path, so it holds an uninitialised value, which is often non-zero. Initialise it to "denied" and set it to "allowed" in exactly one place.',
+            },
+            {
+              t: 'Always `false`, as locals start at zero',
+              why: 'Only objects with static storage duration start at zero. A local variable without an initialiser holds whatever was left in its register or stack slot.',
+            },
+            {
+              t: 'Always `true`, since the read did not fail the PIN check',
+              why: 'The code never decides anything on the failure path. The result is not a deliberate `true`; it is undefined.',
+            },
+            {
+              t: 'The compiler refuses to build it',
+              why: 'This is valid C that compilers accept. Some warn with `-Wmaybe-uninitialized`, which is one reason to build with warnings as errors.',
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'decision',
       title: 'Permanent lockout or increasing delay?',
       md: `A hard lockout after N failures gives the strongest bound on guessing: N guesses, ever. It also hands anyone with access to the interface a way to disable the product.\n\nAn exponentially increasing delay bounds guessing to a few attempts per hour and recovers by itself. But it must persist across power cycles, and it needs either a trustworthy notion of time or a counter in non-volatile memory with a wait enforced after reset.\n\nChoose from the threat model. For an HSM-like device holding high-value keys, a hard limit with an authenticated recovery path is defensible. For a door that people must get through, it usually is not.\n\nWhatever you choose, write down how many guesses per day it permits and compare that with the size of the secret.`,
+    },
+    {
+      t: 'worked',
+      title: 'Counting the guesses a limiter allows per day',
+      problem: `A door keypad uses a 6-digit PIN (10⁶ values). Compare three limiter designs: (a) a counter in non-volatile memory that allows 3 attempts, then enforces a 5-minute wait, repeating; (b) the same rule with the counter in RAM, where a reset clears it, and a reset plus three attempts takes about 2 seconds (an assumption for this example); (c) \`auth_try\` above, which locks for good after 5 failures. For each, work out how many guesses per day an adversary gets and what that means for the PIN.`,
+      steps: [
+        {
+          ask: 'How many guesses per day does design (a) allow?',
+          md: `A day has 24 × 60 / 5 = 288 five-minute windows, and each window allows 3 attempts: 288 × 3 = 864 guesses per day.\n\nTrying every PIN takes 10⁶ / 864 ≈ 1157 days (about 3.2 years), and finding a random PIN takes half that on average, about 579 days.`,
+        },
+        {
+          ask: 'What changes when the counter is in RAM, as in design (b)?',
+          md: `The wait never happens, because a reset clears the count. Three guesses every 2 seconds is 1.5 per second, or 1.5 × 86400 = 129600 guesses per day.\n\nThe whole space now falls in 10⁶ / 129600 ≈ 7.7 days, about 3.9 days on average. The same rule gives roughly 150 times fewer days of protection, only because of where the counter lives.`,
+        },
+        {
+          ask: 'And design (c)?',
+          md: `Five guesses in total, ever: a chance of 5 in 10⁶ (0.0005%). Before the lock, the waits of 2, 4, 8 and 16 seconds after the first four failures cost the owner very little.\n\nThe price is the one the decision box names: five wrong entries from anyone at the keypad put the door out of service until the authenticated recovery procedure is run.`,
+        },
+        {
+          ask: 'Which would you choose for a door that people must get through?',
+          md: `Design (a) bounds guessing to years for a 6-digit PIN and recovers by itself, so nobody can disable the door with a few wrong entries. Design (b) is not a limiter at all. Design (c) suits a device whose secret is worth more than its availability. Record the 864-per-day figure in the design, so a later change to the PIN length or the wait can be checked against it.`,
+        },
+      ],
+      takeaway:
+        'Guesses per day is the number to write down for any limiter: attempts per window times windows per day, and it only holds if the counter survives a reset. Divide the size of the secret by it to see how long the limiter really protects.',
     },
     `## Verifying the defences
 
@@ -310,6 +480,42 @@ Each defence gets its own check:
 - **Check logic.** Run the negative tests listed above, and also force each called function to return an error.
 - **Limiter.** Make N wrong attempts, then reset and power-cycle, then confirm the correct PIN is still delayed or refused. Also remove power immediately after sending a wrong PIN and confirm the count still rose.
 - **Timing.** Review that every secret comparison uses the constant-time function, inspect the disassembly for an early exit, and measure (lesson 6).`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: testing a limiter on a real unit',
+      md: `A limiter test ends, by design, with the device refusing its owner. On a product with a permanent lockout, the limiter test on hardware can leave the unit needing factory service. Run it on a development unit, and before the first wrong PIN confirm that the recovery procedure works on that unit.\n\nThe power-cut test removes power while the device may be writing non-volatile memory, which can corrupt the stored state it is meant to protect. Do it on a development unit with a known-good image and a way to reprogram it, and use a bench supply you can switch off cleanly.\n\nEvery charged attempt is a write to non-volatile memory, so do not run long guessing loops against real flash. Long runs belong in the host build with a stub \`nv_commit\`, as in the tested code above.`,
+    },
+    {
+      t: 'worked',
+      title: 'Removing a factory command without stopping the production line',
+      problem: `A release build still answers a factory command, \`mfg_unlock\`, that writes serial numbers without any login. The command is compiled when \`MFG_TEST\` is defined, and release builds define \`RELEASE_BUILD\`. Remove it from release images in a way a build cannot silently undo, and prove that it is gone, without breaking the factory line that still uses it.`,
+      code: C`
+#if defined(MFG_TEST) && defined(RELEASE_BUILD)
+#error "factory test commands must not be in a release build"
+#endif`,
+      lang: 'c',
+      steps: [
+        {
+          ask: 'Where does the command have to be removed from?',
+          md: `From the image, not from the help text. Wrap the handler *and* its entry in the dispatch table in \`#ifdef MFG_TEST\`, so a release build contains neither the code nor the command's name.`,
+        },
+        {
+          ask: 'How do you stop a misconfigured build from putting it back?',
+          md: `Add the guard shown above to a header every build includes. We compiled it with gcc: with both \`-DMFG_TEST\` and \`-DRELEASE_BUILD\` the build stopped at the \`#error\`, and with either one alone it built normally. So the factory build still works, and a release build with the factory flag cannot be produced at all.`,
+        },
+        {
+          ask: 'How do you show the release image no longer contains it?',
+          md: `Two independent checks in continuous integration. First, run \`strings\` on the release binary and fail the job if \`mfg_unlock\` (or any other factory command name) appears. Second, a test that sends every factory command to a release build, on a development unit or in the host build, and expects "unknown command" for each.`,
+        },
+        {
+          ask: 'What do you check before the change reaches the factory?',
+          md: `Ask the manufacturing team which steps use the command, and confirm the line programs its units with the factory build for those steps and loads the release image afterwards. Then run one development unit through the whole line flow with the new images before switching over. A unit that leaves the line without its serial number, or that the line can no longer reprogram, is the failure you are guarding against.`,
+        },
+      ],
+      takeaway:
+        'Compile the feature out, make the forbidden combination a build error, check the shipped binary independently, and walk one development unit through the real production flow before the change goes live.',
+    },
     {
       t: 'exercise',
       prompt: `Review this PIN check from a service console. \`input\` is the NUL-terminated text the user typed. Find two defects that let a wrong input be accepted or help an adversary find the PIN, and write a corrected function.`,

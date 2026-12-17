@@ -103,6 +103,14 @@ The table lists what to look for and how to find each item.
       caption:
         'Inventory commands for an embedded Linux device you own, written against the iproute2 and Nmap documentation. They were not run here. The addresses are documentation examples. A full UDP scan is slow, which is why UDP services are easier to find from the inside.',
     },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Scan gently, and only your own device',
+      md: `A small network stack may not cope well with a full scan: the device can drop connections, reset, or stop answering until it is power-cycled. On a device that drives something physical, that is an outage.
+
+Scan a development unit on an isolated test network, not a unit in service. Start with the ports you expect, then widen. Treat a hang or reset during a scan as a defect to fix, since anyone on the network can send the same packets.`,
+    },
     `### Reading the result
 
 Let's practise reading the inside view. The listing below shows what the first command could print on the example gateway. It's an illustrative listing, not one captured from a device.`,
@@ -147,6 +155,34 @@ Let's practise reading the inside view. The listing below shows what the first c
 Firewall rules written only for IPv4 don't apply to that traffic. So every service bound to a wildcard address is reachable over IPv6 with no filtering at all.
 
 Either disable IPv6 deliberately, or write the rules for both families (the \`inet\` table type in nftables covers both) and scan over both.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'The inside view lists `udp 0.0.0.0:1900 upnpd`. Your outside scan was the full TCP scan from the commands above, and it shows nothing on port 1900. What do you conclude?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'The scan never tested UDP',
+              ok: true,
+              why: 'A TCP scan sends TCP probes only, so it says nothing about a UDP service. Run the UDP scan, and meanwhile trust the inside view, which shows the service bound to every interface.',
+            },
+            {
+              t: 'A filter blocks port 1900',
+              why: 'A filter would explain the gap only if the scan had probed that port over the right protocol. This result carries no information about UDP traffic.',
+            },
+            {
+              t: 'upnpd only answers on loopback',
+              why: 'The binding address in the listing is the wildcard 0.0.0.0, so the socket receives datagrams arriving on any interface.',
+            },
+            {
+              t: 'The inside view is out of date',
+              why: 'The inside view comes from the device itself and is the more direct of the two. Explain a difference before you distrust either view.',
+            },
+          ],
+        },
+      ],
     },
     `## Reducing exposure: remove, restrict, authenticate, keep
 
@@ -196,6 +232,65 @@ The "filter" option under Restrict looks like this on an embedded Linux device.`
         },
       ],
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'With this rule set loaded, a laptop at 10.20.0.57 plugged into `eth0` opens an SSH connection to port 22. What happens?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'It is counted and dropped',
+              ok: true,
+              why: 'The only inbound rule names port 443. A new connection to port 22 matches nothing until the last rule, which counts it and drops it.',
+            },
+            {
+              t: 'It is accepted from that subnet',
+              why: 'The subnet appears in one rule, and that rule is limited to port 443 on `eth0`. A source address alone admits nothing.',
+            },
+            {
+              t: 'It is accepted as related traffic',
+              why: 'Established and related traffic belongs to connections that already exist. A new SSH connection is neither.',
+            },
+            {
+              t: 'It is dropped without a trace',
+              why: 'Packets that reach the end of the chain pass through the counter rule first, which is what makes probing visible.',
+            },
+          ],
+        },
+        {
+          q: 'The gateway opens an outbound TLS connection to its broker on port 8883, and the rule set has no rule for 8883. Do the broker\'s replies get in?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Yes, as established traffic',
+              ok: true,
+              why: 'The device opened the connection, so the replies belong to an established connection and the second rule accepts them. No inbound rule for 8883 is needed.',
+            },
+            {
+              t: 'No, the policy drops them',
+              why: 'The policy applies only to packets that no rule matched. Replies to a connection the device opened are matched earlier in the chain.',
+            },
+            {
+              t: 'Only if they come over eth0',
+              why: 'The interface condition belongs to the HTTPS rule. The rule for established traffic has no interface condition.',
+            },
+            {
+              t: 'Only over IPv4, as written',
+              why: 'The table is of the `inet` family, so the same rules apply to IPv6.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Load a default-deny policy without locking yourself out',
+      md: `This rule set admits only HTTPS from the management subnet. If you are logged in over SSH when you load it, the established rule keeps your current session alive, and your next login is refused.
+
+Work on a bench unit that has a serial console as a second way in. Check the file before loading it (\`nft -c -f\` parses it without applying it). While you test, arrange an automatic way back, such as a timer that restores the previous rule set after a few minutes unless you cancel it. Before shipping, run a firmware update on a unit with the new rules loaded, so you know they don't block the update path.`,
+    },
     `What about a microcontroller? There's usually no packet filter to configure there. The equivalents are:
 
 - don't start the server;
@@ -243,6 +338,33 @@ The usual tool is a **token bucket**. Picture a bucket that holds a fixed number
 What does that mean for a six-digit PIN? It's about 0.18 % of the space per hour, and the whole space in roughly 23 days. So a global bucket alone isn't a sufficient defence for a short secret. It bounds load and slows guessing. It must be combined with the persistent lockout from the Authentication lesson or, better, with a secret too large to guess.
 
 Notice the cost too. While someone else is draining the bucket, the legitimate user is refused as well. Per-source buckets reduce that, within the memory you can afford.`,
+    },
+    {
+      t: 'worked',
+      title: 'Sizing two buckets for the installer web interface',
+      problem: `The gateway's installer web interface loads a page with 12 requests at once, then sees at most one request every 2 seconds while an installer works. Logins go to a separate endpoint. Treat these as figures you measured on your own bench unit with the real interface (they are example numbers here).
+
+Choose \`capacity\` and \`refill_ms\` for a page bucket and a login bucket, and work out what a sender going as fast as possible for one hour gets through each.`,
+      steps: [
+        {
+          ask: 'What capacity does the page bucket need?',
+          md: 'At least 12, so that a page load is never refused partway: `capacity = 12`. A smaller value would make the interface fail for the installer, which is the rate limit breaking the product.',
+        },
+        {
+          ask: 'What refill gives normal use some headroom, and what does a flood get through?',
+          md: 'Normal use needs one request per 2 s, which is `refill_ms = 2000` with no margin. Choose 500 ms, four times the need, so ordinary use never empties the bucket. A flood for one hour gets 12 + 3 600 s ÷ 0.5 s = 12 + 7 200 = 7 212 requests. That bounds the work the device does, which is this bucket\'s job.',
+        },
+        {
+          ask: 'What does a login bucket with `capacity = 3` and `refill_ms = 10000` allow in an hour?',
+          md: '3 + 3 600 ÷ 10 = 3 + 360 = 363 attempts. Against a six-digit PIN (10⁶ values) that is 363 ÷ 10⁶ = 0.0363 % per hour, and the whole space in 10⁶ ÷ 360 ≈ 2 778 hours, about 116 days. Slower than the exercise above, and still not enough alone: keep the persistent lockout or a longer secret.',
+        },
+        {
+          ask: "How do you check that the buckets don't lock out installers?",
+          md: 'On your bench unit, run the real interface through a full installation with the buckets in place and count refusals: there should be none. In the field build, log each refusal with the bucket that caused it, so a value that is too tight shows up during installs, and keep `capacity` and `refill_ms` as settings an update can change.',
+        },
+      ],
+      takeaway:
+        'Size the burst from the largest legitimate burst, give the refill clear headroom over normal use, and compute what a flood gets: 7 212 page requests and 363 logins per hour here. Then test with the real client before release, so the limit protects the device without refusing its users.',
     },
     `## Network segmentation
 

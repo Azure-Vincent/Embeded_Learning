@@ -949,7 +949,7 @@ bool uart0_read_byte(uint8_t *out)
           kind: 'arch',
           choices: [
             {
-              t: 'Code that keeps interrupts masked too long',
+              t: 'Code that masks interrupts for long',
               ok: true,
               why: `An overrun means a byte was lost in the hardware before the ISR ran, while the ring buffer still had room. Something delayed the ISR, and long critical sections are the usual cause.`,
             },
@@ -1075,7 +1075,7 @@ To catch this, build with \`-Wall -Wextra\`, mark status-returning functions \`_
         },
         {
           ask: 'With a counter that ticks once per millisecond, does a test of `>= 2` guarantee 2 ms?',
-          md: `No. If the read starts just before a tick, the counter reaches start + 1 almost at once and start + 2 after little more than 1 ms. A difference of N ticks guarantees only N − 1 ms of real time, so to wait at least 2 ms you compare with **3**: \`I2C_TIMEOUT_MS\` = 3.`,
+          md: `No. If the read starts shortly before a tick, the counter reaches start + 1 almost at once and start + 2 after little more than 1 ms. A difference of N ticks guarantees only N − 1 ms of real time, so to wait at least 2 ms you compare with **3**: \`I2C_TIMEOUT_MS\` = 3.`,
         },
         {
           ask: 'What must the driver do when the timeout fires?',
@@ -1159,6 +1159,42 @@ Then check your design against these questions:
 - What does \`flash_write\` return if the device is still busy? What if the range crosses the end of the chip?
 - Is there a read-back verify?
 - Who is allowed to call it? Could the logging module and the updater interleave commands?`,
+    {
+      t: 'worked',
+      title: 'Range-checking an erase request in a flash driver',
+      problem: `A flash driver manages a part of **0x100000** bytes (1 MiB), erased in 4 KiB sectors (0x1000 bytes). \`flash_erase(addr, len)\` takes 32-bit unsigned arguments. Decide whether each request is accepted:
+
+- (a) addr = 0x0FF800, len = 0x1000;
+- (b) addr = 0x0FF000, len = 0x1000;
+- (c) addr = 0xFFFFF000, len = 0x2000.
+
+Then write a range check that cannot be fooled by wrap-around. (The sizes describe a hypothetical part; take the real ones from your part's datasheet.)`,
+      steps: [
+        {
+          ask: 'Is request (a) aligned to a sector?',
+          md: `0x0FF800 % 0x1000 = **0x800**, so it starts in the middle of a sector. Erasing works on whole sectors, so the driver would also erase 0x800 bytes the caller never asked to lose. Reject it with an argument error.`,
+        },
+        {
+          ask: 'Does request (b) fit inside the part?',
+          md: `It is aligned (0x0FF000 % 0x1000 = 0), and 0x0FF000 + 0x1000 = **0x100000**, exactly the size. The last sector is erased and nothing beyond it, so it is accepted.`,
+        },
+        {
+          ask: 'What does the obvious check `addr + len <= size` say about request (c)?',
+          md: `In 32-bit arithmetic 0xFFFFF000 + 0x2000 = 0x1_0000_1000, which wraps to **0x1000**. That is below 0x100000, so the obvious check accepts an address far outside the part, and the driver would go on to send it to the chip.`,
+        },
+        {
+          ask: 'How do you write the check so that it cannot wrap?',
+          md: `Compare without adding: \`len <= size && addr <= size - len\`. Because \`len\` is checked first, \`size - len\` cannot wrap. For (c): 0x2000 ≤ 0x100000, but 0x100000 − 0x2000 = 0xFE000, and 0xFFFFF000 > 0xFE000, so it is rejected. For (b): 0x0FF000 ≤ 0x100000 − 0x1000 = 0xFF000, so it is accepted.`,
+        },
+      ],
+      takeaway: `Check alignment, then check the range with a subtraction that cannot wrap, before the driver sends any command. In a flash driver a missed check costs erased data, possibly an image you needed in order to boot.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: the first erase on real flash',
+      md: `Erase and program are the driver operations that cannot be undone. The first time you run a new flash driver on hardware, point it at a region you have reserved for testing, well away from any boot image or stored configuration, and read back what you wrote before you trust it. Keep a known-good image and a way to reflash the board that does not depend on the code under test. The power-loss requirement above needs testing too: remove power in the middle of a write on a development unit, never on a device someone relies on.`,
+    },
     {
       t: 'refs',
       items: [
@@ -1367,6 +1403,34 @@ Here's why that one rule is worth enforcing:
 - The upper layer *registers a callback* at init: \`uart_set_rx_handler(my_fn)\`.
 
 In both cases the driver only knows a function-pointer type. It doesn't know who is behind it.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Using the layer diagram above, which `#include` breaks the dependency rule?',
+          kind: 'arch',
+          choices: [
+            {
+              t: '`tsense.c` includes `lock.h`',
+              ok: true,
+              why: `\`tsense.c\` is a device driver and \`lock.h\` belongs to the services layer above it, so a lower layer now depends on a higher one.`,
+            },
+            {
+              t: '`lock.c` includes `ringbuf.h`',
+              why: `Both files are services, and including a header from your own layer is allowed.`,
+            },
+            {
+              t: '`app.c` includes `hal.h`',
+              why: `The application may call down into any layer below it, the HAL included.`,
+            },
+            {
+              t: '`hal_esp32.c` includes an ESP-IDF header',
+              why: `The port implements the HAL on top of the vendor SDK, which is the layer below it. That is the direction calls are meant to go.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `## Avoiding global-variable soup
 
@@ -1457,6 +1521,34 @@ _Static_assert((APP_RX_FIFO_SIZE & (APP_RX_FIFO_SIZE - 1u)) == 0, "FIFO size mus
 \`\`\`
 
 A wrong value then fails the build, which is far better than failing in the product.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Someone sets `APP_RX_FIFO_SIZE` to 96 to save RAM. What happens with the `_Static_assert` above in place?',
+          kind: 'code',
+          choices: [
+            {
+              t: 'The build fails with the power-of-two message',
+              ok: true,
+              why: `96 & 95 = 64, which is not 0, so the assertion is false at compile time and the compiler stops with its message.`,
+            },
+            {
+              t: 'It builds, and the mask 95 wraps the indices wrongly',
+              why: `That is what would happen without the assertion. The check exists so that this build never produces an image.`,
+            },
+            {
+              t: 'It builds with a warning, as 96 is a multiple of 32',
+              why: `Being a multiple of 32 does not make 96 a power of two, and a failed \`_Static_assert\` is an error, not a warning.`,
+            },
+            {
+              t: 'The assertion is checked at boot and resets the device',
+              why: `\`_Static_assert\` is evaluated by the compiler. Nothing of it remains in the image to run at boot.`,
+            },
+          ],
+        },
+      ],
+    },
 
     `## Superloop or RTOS?
 
@@ -1504,6 +1596,33 @@ The modules in this section work in both. \`app_poll()\` is called from a superl
 - Capture in an interrupt into a ring buffer sized for the 25 ms. The first lesson's calculation gives 512 bytes.
 - Split the slow operation into steps that each take well under a byte time times the hardware FIFO depth.
 - Move the slow work to a lower-priority RTOS task.`,
+    },
+    {
+      t: 'worked',
+      title: 'Checking a superloop against its deadline',
+      problem: `A superloop calls four poll functions whose worst-case times you have measured: sensor 0.4 ms, command parser 0.15 ms, display 6 ms and radio 1.2 ms. The tightest main-loop deadline is 10 ms. A new requirement adds a log write to flash that takes up to 25 ms in one go, or can be split into steps of at most 1 ms each. UART bytes at 115200 baud (8N1) are captured by an RX interrupt into a ring buffer. Does the loop still meet its deadline, and how big must the ring buffer be?`,
+      steps: [
+        {
+          ask: 'What is the worst-case pass today?',
+          md: `0.4 + 0.15 + 6 + 1.2 = **7.75 ms**, under the 10 ms deadline with 2.25 ms to spare.`,
+        },
+        {
+          ask: 'What happens if the log write runs in one piece?',
+          md: `7.75 + 25 = **32.75 ms**, more than three times the deadline, every time a log write happens. Tests that run between log writes would never show it.`,
+        },
+        {
+          ask: 'And if it is split into steps of at most 1 ms, one step per pass?',
+          md: `7.75 + 1 = **8.75 ms**, inside the deadline with 1.25 ms left. The log write now takes several passes to finish, so it needs a small state of its own (which step comes next), as in the state-machine lesson.`,
+        },
+        {
+          ask: 'How big must the RX ring buffer be for the new worst pass?',
+          md: `At 115200 baud with 8N1, 11 520 bytes/s arrive. 11 520 × 0.00875 = **100.8 bytes**, so plan for 101. A 64-slot buffer holds 63, which is too few; a **128-slot** buffer holds 127.`,
+        },
+        {
+          md: `Confirm the pass time on the board: toggle a GPIO at the top of the loop and measure the longest gap with a logic analyser while log writes are happening. The numbers above are only as good as the measured worst cases they started from.`,
+        },
+      ],
+      takeaway: `A superloop's worst pass is the sum of every function's worst case. Long work has to be cut into bounded steps, and the same worst pass sets the size of every buffer that fills while the loop is busy.`,
     },
 
     `## An error-handling strategy
@@ -1626,6 +1745,78 @@ and then it exits with status 3 from the assert handler.
 
 Match the output to the code. The bad channel 9 produced a warning and \`rc=-2\`, and the program carried on. The call \`table_get(7)\` was an internal error, so it stopped the program at once. The \`LOG_DEBUG\` line never appears, because the default level is \`LOG_INFO\`.`,
     {
+      t: 'figure',
+      caption:
+        'The error-handling strategy as a decision: expected failures go back to the caller as a status, while programming errors and unrecoverable faults end in the safe state, a recorded reason and a reset or halt.',
+      svg: `<svg viewBox="0 0 680 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="fwarch-err-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <g stroke="currentColor" stroke-width="1.5">
+    <rect x="220" y="10" width="240" height="40" rx="6" fill="var(--surface)"/>
+    <rect x="10" y="90" width="200" height="72" rx="6" fill="var(--ok-soft)"/>
+    <rect x="240" y="90" width="200" height="72" rx="6" fill="var(--warn-soft)"/>
+    <rect x="470" y="90" width="200" height="72" rx="6" fill="var(--bad-soft)"/>
+    <rect x="10" y="200" width="200" height="56" rx="6" fill="var(--surface)"/>
+    <rect x="240" y="200" width="430" height="56" rx="6" fill="var(--surface)"/>
+    <path d="M300,50 L115,87" fill="none" marker-end="url(#fwarch-err-a)"/>
+    <path d="M340,50 V87" fill="none" marker-end="url(#fwarch-err-a)"/>
+    <path d="M380,50 L565,87" fill="none" marker-end="url(#fwarch-err-a)"/>
+    <path d="M110,162 V197" fill="none" marker-end="url(#fwarch-err-a)"/>
+    <path d="M340,162 L400,197" fill="none" marker-end="url(#fwarch-err-a)"/>
+    <path d="M570,162 L520,197" fill="none" marker-end="url(#fwarch-err-a)"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="340" y="35" font-weight="bold">What kind of failure?</text>
+    <text x="110" y="112" font-weight="bold">Expected failure</text>
+    <text x="110" y="132">bad CRC, no ACK</text>
+    <text x="110" y="152">return a status</text>
+    <text x="340" y="112" font-weight="bold">Programming error</text>
+    <text x="340" y="132">index out of range</text>
+    <text x="340" y="152">ASSERT stops at once</text>
+    <text x="570" y="112" font-weight="bold">Unrecoverable</text>
+    <text x="570" y="132">hard fault,</text>
+    <text x="570" y="152">stack overflow hook</text>
+    <text x="110" y="222">caller retries,</text>
+    <text x="110" y="243">reports or falls back</text>
+    <text x="455" y="222">outputs to safe state, record why,</text>
+    <text x="455" y="243">then reset or halt</text>
+  </g>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A heater controller hits a hard fault. In what order should the fault handler act?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Outputs safe, then record the reason, then reset',
+              ok: true,
+              why: `Making the outputs safe comes first because every later step takes time, and the heater must not stay on during it. The reason has to be saved before the reset wipes it.`,
+            },
+            {
+              t: 'Record the reason, then reset; outputs follow the reset',
+              why: `Until the reset completes, the outputs hold whatever the faulty code left, which for a heater may be on. Make them safe before anything else.`,
+            },
+            {
+              t: 'Log the full fault over the UART, then make outputs safe',
+              why: `A long log message keeps the heater in its last state while it prints, and the UART code may be what failed. The outputs come first.`,
+            },
+            {
+              t: 'Reset at once; recording the reason can wait for reboot',
+              why: `After the reset the reason is gone unless it was saved first, so you lose the evidence, and the outputs are uncontrolled until the reset happens.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: testing the safe-state path',
+      md: `The safe-state code runs only when something has already gone wrong, so it is the path least likely to have been tested. Trigger it on purpose on a development unit: force an assertion in a test build, and check with a meter or logic analyser that each output reaches its safe level (latch closed, heater off) before the reset. Then check what happens after the reset. If the same fault fires again at start-up, a device that resets for ever is as stuck as a hung one, so count resets in the record that survives them and stay in a safe mode you can still reach after a few in a row.`,
+    },
+    {
       t: 'callout',
       kind: 'security',
       title: 'Logging and secrets',
@@ -1663,6 +1854,12 @@ The order of the fields matters, because the struct's in-memory layout *is* the 
         'The image header packs into 16 bytes with no padding. Try moving a uint16_t so that it sits between two uint32_t fields, and watch padding appear.',
     },
     { t: 'widget', name: 'c-lab', props: clImageHeader },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: rolling out a new image',
+      md: `Before an update goes to devices in the field, make sure each unit can report exactly which build it runs, so that you can tell which ones took the update. Install the new image on development units first, then on a small group, and widen the rollout only once those keep working. The bootloader should check the image header (magic, length, integrity check) before it hands over control, and keep a known-good image it can fall back to, so that a bad build cannot leave a device that no longer boots.`,
+    },
 
     `## A harder case: breaking a 4000-line main.c into modules
 

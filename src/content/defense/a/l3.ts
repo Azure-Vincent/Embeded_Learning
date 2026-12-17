@@ -53,7 +53,7 @@ const TIDEWATER = String.raw`
 export default {
   id: 'def-a-board-surface',
   title: 'Hardware trust boundaries and the board as attack surface',
-  minutes: 55,
+  minutes: 65,
   summary:
     'You learn to read a circuit board as components and the wires between them. Then you list every place an adversary can observe, modify or interrupt a signal, draw the trust boundary where it really is, and give each item a control.',
   skills: ['def-a-board-enumerate', 'def-a-board-boundary', 'def-a-board-controls'],

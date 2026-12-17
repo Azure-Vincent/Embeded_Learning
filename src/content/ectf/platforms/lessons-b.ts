@@ -7,7 +7,7 @@ import type { Lesson } from '../../../core/types.ts';
 const mspm0: Lesson = {
   id: 'ectf-plat-mspm0',
   title: 'Texas Instruments MSPM0L2228 (eCTF 2026)',
-  minutes: 65,
+  minutes: 75,
   summary:
     'A Cortex-M0+ with one 32 KB RAM that is visible at three addresses. It is built with TI Arm Clang in Docker and loaded through a MITRE bootloader. Read the memory map before you port a single line.',
   skills: ['ectf-plat-mspm0-map'],
@@ -969,7 +969,7 @@ Finally decide, with reasons, which SRAM view the failed-attempt state should li
 const compare: Lesson = {
   id: 'ectf-plat-compare',
   title: 'Cross-platform comparison laboratory: similar architecture is not equivalent hardware',
-  minutes: 50,
+  minutes: 56,
   summary:
     'You put the ESP32, MAX78000 and MSPM0L2228 side by side on ten axes and work out what you have to re-check when the chip changes.',
   skills: ['ectf-plat-compare'],
@@ -1427,7 +1427,7 @@ You'll find that the ESP32 column is the best documented and the least like the 
 const docs: Lesson = {
   id: 'ectf-plat-docs',
   title: 'Reading competition documentation like an engineer',
-  minutes: 45,
+  minutes: 52,
   summary:
     'How to extract the requirements, the hardware definition, the build and flash flow and the host interface from a reference repository and a rules document.',
   skills: ['ectf-plat-read-docs', 'ectf-plat-first-day'],

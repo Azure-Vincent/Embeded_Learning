@@ -55,7 +55,7 @@ git -C third_party/bootloader checkout --detach 4f1c9e0a7b3d5e6f8091a2b3c4d5e6f7
 export default {
   id: 'def-d-dependencies',
   title: 'Third-party components and provenance',
-  minutes: 55,
+  minutes: 65,
   summary:
     "Most of a firmware image is code you didn't write, running on parts you didn't make. This lesson shows you how to find out what's in it, where each piece came from, and whether what arrived is what was sent.",
   skills: ['def-d-component-inventory', 'def-d-pin-verify', 'def-d-hw-provenance'],

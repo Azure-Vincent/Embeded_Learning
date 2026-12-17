@@ -97,7 +97,7 @@ fs.protected_hardlinks = 1
 export default {
   id: 'def-b-linux-hardening',
   title: 'Embedded Linux security: users, confinement and a verified root filesystem',
-  minutes: 60,
+  minutes: 70,
   summary:
     "Linux gives a device processes, users and a kernel boundary, and most embedded images throw them away by running everything as root. You'll learn how to audit an image, confine each service, and carry the chain of trust into the root filesystem with dm-verity.",
   skills: ['def-b-linux-audit', 'def-b-service-sandbox', 'def-b-verity-chain'],

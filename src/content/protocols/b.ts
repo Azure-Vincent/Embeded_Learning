@@ -8,7 +8,7 @@ const lessons: Lesson[] = [
   {
     id: 'proto-spi',
     title: 'SPI: a shift register with a clock',
-    minutes: 45,
+    minutes: 55,
     summary:
       "You'll learn SPI's four wires and four clock modes, how chip select frames a transaction, and how to read the datasheet timing diagram that stands in for a specification.",
     skills: ['proto-spi-mode'],
@@ -548,7 +548,7 @@ Add one device at a time, with the power off while you wire. After each one, rea
   {
     id: 'proto-can',
     title: 'CAN bus: many nodes, no controller',
-    minutes: 45,
+    minutes: 58,
     summary:
       "You'll learn how CAN sends dominant and recessive bits on a differential pair, how identifiers settle who transmits, what the frame fields are for, and how the error handling makes CAN dependable.",
     skills: ['proto-can-arb'],
@@ -1147,7 +1147,7 @@ Running slower hides the fault, but it isn't the fix. The fix is two 120 Ω term
   {
     id: 'proto-usb',
     title: 'USB fundamentals',
-    minutes: 40,
+    minutes: 47,
     summary:
       'This lesson gives you enough USB to understand what happens when you plug a board in, and why it shows up under the device name it does.',
     skills: ['proto-usb-enum'],
@@ -1624,7 +1624,7 @@ The third one deserves a note. Full-speed USB demands a far more accurate clock 
   {
     id: 'proto-roles',
     title: 'Roles on a bus: controller and peripheral',
-    minutes: 25,
+    minutes: 33,
     summary:
       "You'll sort out who drives the clock and who may speak when on each bus, and learn to read documents written with either the old or the new names.",
     skills: ['proto-roles'],

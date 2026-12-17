@@ -6,7 +6,7 @@ import type { SectionPart } from '../part.ts';
 const lesson: Lesson = {
   id: 'def-intro-field',
   title: 'Embedded defense: the field and its seven domains',
-  minutes: 35,
+  minutes: 42,
   summary:
     'What it means to defend an embedded system, how the work divides into seven domains, and how you place any weakness on the map.',
   skills: ['def-intro-classify', 'def-intro-verbs'],

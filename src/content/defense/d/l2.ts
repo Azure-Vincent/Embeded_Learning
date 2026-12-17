@@ -194,7 +194,7 @@ sign_request(artefact_digest, requested_version, requester):
 export default {
   id: 'def-d-release-integrity',
   title: 'Secure coding gates, code signing and release integrity',
-  minutes: 60,
+  minutes: 72,
   summary:
     "A valid signature only tells you that the key holder signed these bytes. That makes the path from commit to signed image an attack surface, and you'll see why each stage of it needs a gate that can refuse.",
   skills: ['def-d-coding-gates', 'def-d-signing-process', 'def-d-pipeline-review'],

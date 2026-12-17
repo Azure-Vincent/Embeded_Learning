@@ -28,7 +28,7 @@ const lessons: Lesson[] = [
   {
     id: 'dbg-multimeter',
     title: 'Measure before you guess: method and the multimeter',
-    minutes: 35,
+    minutes: 45,
     summary: `A debugging method that narrows the fault down with every measurement, and what each multimeter mode tells you about your circuit.`,
     skills: ['dbg-dmm-use'],
     blocks: [
@@ -443,7 +443,7 @@ Notice that the plan follows power, reset, clock in that order. Only after all t
   {
     id: 'dbg-scope',
     title: 'The oscilloscope: seeing voltage against time',
-    minutes: 45,
+    minutes: 56,
     summary: `How bandwidth, sample rate, probes, grounding and triggering shape what you see on a scope, and which faults only a scope can show you.`,
     skills: ['dbg-scope-setup'],
     blocks: [
@@ -911,7 +911,7 @@ After the change, repeat the same capture. The trigger should no longer fire.`,
   {
     id: 'dbg-logic-analyser',
     title: 'Logic analysers and protocol decoding',
-    minutes: 40,
+    minutes: 50,
     summary: `How to choose channels, sample rate, threshold and trigger for a capture, and how to decode it with sigrok and PulseView.`,
     skills: ['dbg-la-capture'],
     blocks: [
@@ -1333,7 +1333,7 @@ If the edges are sharp and the levels are solid, go back to the logic explanatio
   {
     id: 'dbg-uart-recon',
     title: 'The debug UART: finding it and listening',
-    minutes: 45,
+    minutes: 55,
     summary: `How to locate ground, identify TX, measure the voltage, work out the baud rate and read the boot log, all without damaging anything.`,
     skills: ['dbg-uart-find'],
     blocks: [

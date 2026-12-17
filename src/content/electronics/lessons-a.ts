@@ -132,7 +132,7 @@ export default [
   {
     id: 'elec-vir',
     title: 'Voltage, current, resistance and power',
-    minutes: 35,
+    minutes: 45,
     summary: `The four quantities that every other lesson builds on, and the one law that ties them together.`,
     skills: ['elec-ohm-calc'],
     blocks: [
@@ -561,7 +561,7 @@ export default [
   {
     id: 'elec-kirchhoff',
     title: "Kirchhoff's laws, series and parallel circuits",
-    minutes: 45,
+    minutes: 55,
     summary: `Two bookkeeping rules that let you solve any resistor network, and the shortcuts you get from them.`,
     skills: ['elec-kirchhoff', 'elec-series-parallel', 'elec-divider'],
     blocks: [
@@ -1027,7 +1027,7 @@ export default [
   {
     id: 'elec-signals',
     title: 'DC, AC and signals: analog and digital',
-    minutes: 35,
+    minutes: 45,
     summary: `A signal is a voltage that changes with time. Here's what that means for supplies, sensors and logic.`,
     skills: ['elec-signals'],
     blocks: [
@@ -1477,7 +1477,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
   {
     id: 'elec-rc',
     title: 'Resistors and capacitors',
-    minutes: 50,
+    minutes: 60,
     summary: `How to choose a real resistor, what a capacitor stores, and the RC time constant behind delays, filters and debouncing.`,
     skills: ['elec-resistor-select', 'elec-rc-timing'],
     blocks: [
@@ -1970,7 +1970,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
   {
     id: 'elec-diodes',
     title: 'Inductors and diodes',
-    minutes: 50,
+    minutes: 60,
     summary: `Why a coil fights being switched off, how a diode steers current, and how to size the resistor for an LED.`,
     skills: ['elec-led-resistor', 'elec-flyback'],
     blocks: [
@@ -2487,7 +2487,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
   {
     id: 'elec-transistors',
     title: 'Transistors and MOSFETs as switches',
-    minutes: 55,
+    minutes: 65,
     summary: `How to use a small current or voltage from a GPIO to control a load the pin could never drive.`,
     skills: ['elec-transistor-switch', 'elec-flyback'],
     blocks: [

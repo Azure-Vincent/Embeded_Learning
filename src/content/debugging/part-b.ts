@@ -33,7 +33,7 @@ const lessons: Lesson[] = [
   {
     id: 'dbg-jtag-swd',
     title: 'Debug interfaces: JTAG and SWD',
-    minutes: 50,
+    minutes: 60,
     summary:
       "How a handful of pins let a tool outside the chip take control of the processor. You'll meet the TAP and the DAP, and see why two wires are enough.",
     skills: ['dbg-jtag-swd-id'],
@@ -667,7 +667,7 @@ Whichever chip you use, always read the vendor's description of what a locked st
   {
     id: 'dbg-probes',
     title: 'Debug probes: what the box between USB and the chip does',
-    minutes: 30,
+    minutes: 40,
     summary:
       "What CMSIS-DAP, J-Link, ST-Link, XDS110, DAPLink and Espressif's options have in common, and how you choose and wire one.",
     skills: ['dbg-probe-choose'],
@@ -1143,7 +1143,7 @@ Work out which layer failed at each stage, and what to do about it.`,
   {
     id: 'dbg-openocd',
     title: 'OpenOCD: from USB probe to a debug server',
-    minutes: 50,
+    minutes: 62,
     summary:
       'How you tell OpenOCD about your probe and chip with interface, target and board files, what its three servers are for, and the commands that halt the core, read memory and program flash.',
     skills: ['dbg-openocd-run'],
@@ -1899,7 +1899,7 @@ After \`load\` the same two words read \`20010000 08000041\`, and the next reset
   {
     id: 'dbg-gdb',
     title: 'GDB on a remote target',
-    minutes: 60,
+    minutes: 72,
     summary:
       'How to connect GDB to a chip, why breakpoints in flash are a limited resource, and how to use watchpoints, stepping, memory and register commands. We finish with what changes when the code is optimised.',
     skills: ['dbg-gdb-drive'],
@@ -2707,7 +2707,7 @@ Try it in the simulated session below.`,
   {
     id: 'dbg-postmortem',
     title: 'Post-mortem: HardFaults, panics and core dumps',
-    minutes: 50,
+    minutes: 61,
     summary:
       "How to get from a crash to a source line. You'll read the Cortex-M exception frame and CFSR, and the ESP32's Guru Meditation report.",
     skills: ['dbg-fault-decode'],

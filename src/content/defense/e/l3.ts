@@ -17,7 +17,7 @@ Notes:           anything unusual; anything that could not be done, and why`;
 export default {
   id: 'def-e-incident-response',
   title: 'Investigating, containing and restoring a compromised device',
-  minutes: 60,
+  minutes: 70,
   summary: `What to do once you suspect a device has been compromised. We adapt the incident-response cycle to embedded products: preserving evidence before you change anything, comparing a device image with the known-good release, deciding whether the root of trust can still be relied on, containing at device and fleet level, and restoring through a path you can trust.`,
   skills: ['def-e-evidence', 'def-e-image-compare', 'def-e-rot-decision', 'def-e-contain-restore'],
   blocks: [
@@ -99,6 +99,70 @@ If the debug port is locked, as it should be on a production unit, accept that v
 
 Safety of the controlled process outranks evidence. After that, prefer *isolate, then capture, then power off*. Whichever you choose, the choice and the time go in the record.`,
     },
+    {
+      t: 'figure',
+      caption:
+        'One order for preserving evidence on a device whose debug access allows a RAM capture without a reset; where it does not, step 4 is skipped and the record says so. The safety of the controlled process comes first throughout.',
+      svg: `<svg viewBox="0 0 700 270" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="def-e-l3-order-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <rect x="20" y="30" width="200" height="64" rx="4" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="120" y="56" text-anchor="middle">1. make the</text>
+  <text x="120" y="78" text-anchor="middle">process safe</text>
+  <rect x="250" y="30" width="200" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="350" y="56" text-anchor="middle">2. photograph,</text>
+  <text x="350" y="78" text-anchor="middle">record the scene</text>
+  <rect x="480" y="30" width="200" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="580" y="56" text-anchor="middle">3. isolate from</text>
+  <text x="580" y="78" text-anchor="middle">the network</text>
+  <rect x="20" y="150" width="200" height="64" rx="4" fill="var(--surface)" stroke="currentColor" stroke-dasharray="5 3"/>
+  <text x="120" y="176" text-anchor="middle">4. capture RAM</text>
+  <text x="120" y="198" text-anchor="middle">without a reset</text>
+  <rect x="250" y="150" width="200" height="64" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="350" y="176" text-anchor="middle">5. power off</text>
+  <text x="350" y="198" text-anchor="middle">flash stops changing</text>
+  <rect x="480" y="150" width="200" height="64" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="580" y="176" text-anchor="middle">6. image twice,</text>
+  <text x="580" y="198" text-anchor="middle">read-only; hash it</text>
+  <line x1="220" y1="62" x2="248" y2="62" stroke="currentColor" marker-end="url(#def-e-l3-order-arrow)"/>
+  <line x1="450" y1="62" x2="478" y2="62" stroke="currentColor" marker-end="url(#def-e-l3-order-arrow)"/>
+  <path d="M580,94 L580,122 L120,122 L120,148" fill="none" stroke="currentColor" marker-end="url(#def-e-l3-order-arrow)"/>
+  <line x1="220" y1="182" x2="248" y2="182" stroke="currentColor" marker-end="url(#def-e-l3-order-arrow)"/>
+  <line x1="450" y1="182" x2="478" y2="182" stroke="currentColor" marker-end="url(#def-e-l3-order-arrow)"/>
+  <text x="20" y="250">Throughout: request off-device records early, and write every action and its time.</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'The alert arrives five days after the first suspicious event. The site firewall keeps connection records for 7 days, the fleet server keeps telemetry for a year, and the device log ring holds about three weeks at its normal rate. What do you request first?',
+          kind: 'concept',
+          choices: [
+            {
+              t: "The device's own log, since it holds the most detail",
+              why: `It does hold detail, and imaging will preserve it. Reading it now means touching the suspect device, and at its normal rate it isn't about to be overwritten.`,
+            },
+            {
+              t: "The site firewall's records, which expire in two days",
+              ok: true,
+              why: `They are off the device, outside the attacker's control, and the shortest-lived source here. Asking for them disturbs nothing, and in two days they are gone.`,
+            },
+            {
+              t: "The fleet server's telemetry, which covers the longest period",
+              why: `It matters, but a year of retention means it will still be there next week. Order requests by how soon each source disappears.`,
+            },
+            {
+              t: 'Nothing yet, until the device itself has been imaged',
+              why: `Requesting records held elsewhere doesn't touch the device, so there's no conflict with imaging. Waiting only lets the short-lived sources expire.`,
+            },
+          ],
+        },
+      ],
+    },
     `### 4. Image the non-volatile storage, read-only
 
 A [[Forensic image]] is a complete bit-for-bit copy of a storage device, taken by a method that doesn't write to it. For your own device, these are the rules:
@@ -127,6 +191,89 @@ A [[Chain of custody]] record is a running note of what the item is, who has hel
 Each of those commands changes state. It appends log records (possibly pushing old ones out of the ring) and alters timestamps and counters. A reboot erases RAM, and it may trigger an attacker's clean-up or a pending update.
 
 You're also trusting answers given by the software you suspect. Record and image first, then ask your questions of the copy.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Two in-circuit reads of the same external flash chip give different SHA-256 values. What is the right next step?',
+          kind: 'circuit',
+          choices: [
+            {
+              t: 'Keep the read whose regions best match the release manifest',
+              why: `Choosing a read by the answer you expect builds that answer into the evidence. An unstable read can't support any conclusion, whichever copy looks better.`,
+            },
+            {
+              t: 'Analyse both, and report their differences as attacker changes',
+              why: `Two reads of one chip that nobody wrote to in between differ because of the reading. The differences describe the connection, not the device's history.`,
+            },
+            {
+              t: 'Find why the read is unstable, and read until two reads match',
+              ok: true,
+              why: `Other parts on the board can load the bus during an in-circuit read. Check the connection and that the MCU is held in reset or unpowered, then repeat until two consecutive reads hash the same, and record the failed attempts too.`,
+            },
+            {
+              t: 'Mass-erase the chip and re-read it so it starts from a known state',
+              why: `Erasing destroys the evidence you are trying to copy. A known state is what the known-good release gives you; the device's state is the thing you need to capture.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Imaging an external flash chip and splitting it by region',
+      problem: `You own a returned controller and are authorised to examine it. Its **4 MiB** external SPI flash has been read twice with a programmer while the MCU was held in reset, into \`read1.bin\` and \`read2.bin\`. The release manifest gives these regions:
+
+| Region | Offset | Size |
+|---|---|---|
+| bootloader | 0x000000 | 64 KiB |
+| application | 0x010000 | 960 KiB |
+| configuration | 0x100000 | 64 KiB |
+| log | 0x110000 | 64 KiB |
+| unused | 0x120000 | to the end of the chip |
+
+Check the reads, protect the original, and extract the regions for comparison, using the shell commands below (GNU coreutils on a Linux workstation).`,
+      code: `sha256sum read1.bin read2.bin           # must match
+stat -c %s read1.bin                    # expect 4194304
+chmod a-w read1.bin                     # the original stays read-only
+cp read1.bin work.bin                   # analyse a copy
+dd if=work.bin of=boot.bin bs=4096 skip=0  count=16  status=none
+dd if=work.bin of=app.bin  bs=4096 skip=16 count=240 status=none
+sha256sum boot.bin app.bin              # compare with the manifest
+dd if=work.bin bs=4096 skip=288 count=736 status=none | LC_ALL=C tr -d '\\377' | wc -c`,
+      lang: 'sh',
+      steps: [
+        {
+          ask: 'What must be true of the two reads before you analyse either?',
+          md: `Their SHA-256 values must be identical, and the size must be the whole chip: 4 MiB = 4 × 1,048,576 = **4,194,304** bytes. Write the digest into the evidence record now. If the hashes differ, stop and find out why before going further.`,
+        },
+        {
+          ask: 'Why the chmod and the copy?',
+          md: `So that nothing you do afterwards can change the file whose digest is in the record. All analysis runs on \`work.bin\`, and anyone can later recompute the digest of \`read1.bin\` and get the recorded value.`,
+        },
+        {
+          ask: 'How do the manifest offsets become dd arguments with 4 KiB blocks?',
+          md: `Divide by 4,096. Bootloader: offset 0, 64 KiB ÷ 4 KiB = **16** blocks. Application: 0x010000 = 65,536 bytes = block **16**, and 960 KiB ÷ 4 KiB = **240** blocks. Configuration starts at 0x100000 = 1,048,576 bytes = block **256** (16 blocks), the log at 0x110000 = block **272** (16 blocks), and unused space at 0x120000 = block **288**.`,
+        },
+        {
+          ask: 'How large is the unused region, and what should the last command print?',
+          md: `The chip has 4,194,304 ÷ 4,096 = 1,024 blocks, so unused space is 1,024 − 288 = **736** blocks, or 3,014,656 bytes. Erased NOR reads as 0xFF, so deleting every 0xFF byte should leave nothing: the command should print **0**. Any other number means data where nobody normally looks.`,
+        },
+        {
+          ask: 'What goes in the record once the digests are compared?',
+          md: `For each region, its offset, size, digest and which release (if any) it matches, together with the tool and version used and the fact that the second read matched. Configuration and log are then read field by field from \`work.bin\`, never from the device.`,
+        },
+      ],
+      takeaway: `Accept a read only when two reads hash the same and the size is the whole chip; convert manifest offsets to blocks (0x120000 ÷ 4,096 = 288); and do every step on a copy, so the recorded digest of the original stays true.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Reading flash without writing to it',
+      md: `Most programmer software offers erase, program and verify next to read, and some tools erase or write on their own as part of a default sequence. A clip that powers the board through the flash chip's supply pin can also start the MCU, which may then append to its log or run an attacker's clean-up.
+
+Practise the whole procedure first on a spare unit of the same model that you own. Find the chip's supply voltage from its datasheet or by measuring the spare, and check that the programmer's logic level matches it before you connect. Hold the MCU in reset or leave the board unpowered as the method requires, select the read operation only, and save the programmer's settings with the image so the record shows what was done.`,
     },
     `## Analysing the image against the known-good release
 
@@ -161,6 +308,43 @@ Configuration, logs, data and update metadata have no fixed digest. Hashing them
       md: `"The key partition matches its provisioning hash" means nobody *changed* it. It says nothing about whether somebody *read* it.
 
 In the same way, an application slot that matches the release proves the stored code is genuine. It doesn't prove that only that code ran. Keep "unmodified" and "uncompromised" apart in your notes.`,
+    },
+    {
+      t: 'figure',
+      caption:
+        'How each kind of region in the image is examined: immutable regions are compared with release digests, per-device regions with provisioning digests, and mutable regions are read.',
+      svg: `<svg viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="def-e-l3-region-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <rect x="200" y="16" width="300" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="350" y="41" text-anchor="middle">split the image at manifest offsets</text>
+  <line x1="300" y1="56" x2="125" y2="88" stroke="currentColor" marker-end="url(#def-e-l3-region-arrow)"/>
+  <line x1="350" y1="56" x2="350" y2="88" stroke="currentColor" marker-end="url(#def-e-l3-region-arrow)"/>
+  <line x1="400" y1="56" x2="575" y2="88" stroke="currentColor" marker-end="url(#def-e-l3-region-arrow)"/>
+  <rect x="20" y="90" width="210" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="125" y="115" text-anchor="middle">immutable: boot, app</text>
+  <rect x="245" y="90" width="210" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="350" y="115" text-anchor="middle">per-device, written once</text>
+  <rect x="470" y="90" width="210" height="40" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="575" y="115" text-anchor="middle">mutable: config, log</text>
+  <rect x="20" y="150" width="210" height="36" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="125" y="173" text-anchor="middle">matches current release</text>
+  <rect x="20" y="196" width="210" height="36" rx="4" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="125" y="219" text-anchor="middle">matches an older release</text>
+  <rect x="20" y="242" width="210" height="36" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="125" y="265" text-anchor="middle">matches nothing: diff it</text>
+  <rect x="245" y="150" width="210" height="82" rx="4" fill="var(--sunk)" stroke="currentColor"/>
+  <text x="350" y="176" text-anchor="middle">compare with the</text>
+  <text x="350" y="198" text-anchor="middle">digest recorded</text>
+  <text x="350" y="220" text-anchor="middle">at provisioning</text>
+  <rect x="470" y="150" width="210" height="82" rx="4" fill="var(--sunk)" stroke="currentColor"/>
+  <text x="575" y="176" text-anchor="middle">read field by field;</text>
+  <text x="575" y="198" text-anchor="middle">verify the log chain;</text>
+  <text x="575" y="220" text-anchor="middle">unused space all 0xFF</text>
+</svg>`,
     },
     `### Building the timeline
 
@@ -262,6 +446,70 @@ Here's how the reasoning goes, one step at a time:
 - **Containment.** Revoke this unit's credentials. Check whether the service credential is shared across units and, if it is, rotate it fleet-wide. Search fleet logs for the same three-event pattern.
 - **Restoration.** The boot chain is intact, so a verified re-flash is acceptable. Restore the configuration from baseline. Issue new device credentials, because a console session had access to whatever the console exposes.
 - **Lesson.** Why can the service console be enabled in the field at all, and is the credential per-device?`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Indicators turn up on 30 of 600 controllers, spread over three sites. Which containment step limits the harm and keeps the other 570 working?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Push a setting to all 600 that turns off their network interfaces',
+              why: `That takes every unit offline, including the clean ones, and it can't be undone remotely because the units can no longer be reached, not even with the fix.`,
+            },
+            {
+              t: 'Re-flash all 600 through the update service, then investigate',
+              why: `That destroys the evidence on the 30, relies on an update path not yet shown to be trustworthy, and leaves the entry path open.`,
+            },
+            {
+              t: "Revoke the 30 units' credentials and block the abused version",
+              ok: true,
+              why: `Both act on the fleet service, so the clean units carry on as before, and both can be reversed or adjusted as the facts firm up. The 30 are then rejected even if they reconnect.`,
+            },
+            {
+              t: 'Power off all three sites until the forensic report is complete',
+              why: `These controllers run physical processes, so cutting power is a safety decision for the plant's owners, and an outage of unknown length. Containment here belongs on the network and in the fleet service.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Rotating a shared service password without stranding the fleet',
+      problem: `The entry path in an incident was a service password shared by all **600** controllers of one type. Each unit must get its own new password, delivered through the authenticated configuration channel, and recorded in the credential store that technicians use. A unit whose new password is lost or wrong locks technicians out of it. Plan the rotation with a pilot of **1%** of the fleet and later waves of **10%**.`,
+      steps: [
+        {
+          ask: 'What can you do today, before any password changes, to reduce exposure?',
+          md: `Restrict or close the service interface by configuration, as far as the product allows, as the containment list says. That is reversible and makes the old password less useful while the rotation runs. Stage even this: try it on a bench unit, then a few units, before the rest.`,
+        },
+        {
+          ask: 'What do you prove on a bench unit before touching the fleet?',
+          md: `That the configuration push sets the new password, the unit reports the result, the credential store holds the right value, and a technician's login with it works through the normal path. Also prove the failure case: a unit whose push fails must keep working and be listed for a retry.`,
+        },
+        {
+          ask: 'How large are the pilot and the waves?',
+          md: `Pilot: 1% of 600 = **6** units, ideally at one site you can visit. Waves: 10% of 600 = **60** units. After the pilot, 600 − 6 = 594 remain, so 594 ÷ 60 = 9.9, which means **10** waves: nine of 60 and one of 54.`,
+        },
+        {
+          ask: 'When does a unit count as done, and when does a wave stop?',
+          md: `A unit is done when it reported success and its new password is in the store; a sample of units in each wave gets a real login test. Stop the wave if failures exceed a threshold you set in advance, fix the cause, and retry the failed units before the next wave.`,
+        },
+        {
+          ask: 'What happens after the last wave?',
+          md: `Search for any unit still accepting the shared password (a login attempt from a test tool against each unit, or its reported configuration). Only then is the shared password retired everywhere, and the interface restriction can be relaxed to its permanent setting.`,
+        },
+      ],
+      takeaway: `Reduce exposure first with a reversible restriction, prove both success and failure on one bench unit, then rotate in a 6-unit pilot and ten waves of at most 60, with a defined stop rule. The plan replaces the shared secret everywhere without locking anyone out of a working unit.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Containment and restoration are changes to live systems',
+      md: `Every containment and restoration step changes something in service. A fleet-wide setting or a revoked group credential can cut off clean units as well as affected ones, sometimes including their route to the fix. An external re-flash of every stage can leave a board that won't boot if the image is wrong or the write is interrupted.
+
+Put the controlled process in a safe or manual state first. Apply containment to the affected units or segment before anything wider, write down how each step is undone, and confirm that units left in service still reach the server. For a re-flash, verify the image against the manifest, use a stable supply, practise on a spare unit of the same model, and keep the evidence image untouched.`,
+    },
     {
       t: 'predict',
       q: 'An investigator images a returned device. The bootloader and both application slots match the release manifest exactly. The configuration differs: the update-server address points somewhere unfamiliar. The investigator concludes: "Code is unmodified, so the keys on the device are safe to keep." Is that sound?',

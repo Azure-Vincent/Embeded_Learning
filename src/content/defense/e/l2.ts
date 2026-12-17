@@ -25,7 +25,7 @@ void integrity_task(void *arg)
 export default {
   id: 'def-e-integrity-monitoring',
   title: 'Detecting unauthorised firmware changes and anomalous behaviour',
-  minutes: 55,
+  minutes: 66,
   summary: `How you find out that a device has been changed: integrity checks at boot and at run time, how measured boot differs from verified boot, what remote attestation proves and what the verifier must already know, the fleet-level signals that reveal a changed device, and the limits of a checker that lives beside the thing it checks.`,
   skills: ['def-e-measured-boot', 'def-e-attestation-concept', 'def-e-fleet-signals', 'def-e-self-check-limits'],
   blocks: [
@@ -126,6 +126,57 @@ Question answered:                          Question answered:
 
 For a small MCU with neither a TPM nor an isolated execution environment, verified boot plus honest fleet telemetry and good logging may be the proportionate choice. If you go that way, say in the threat model what it leaves undetected.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A gateway last rebooted eleven months ago. Three months ago, its application flash was rewritten while it stayed up. When does the boot-time check report the change?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Within the hour, since secure boot re-verifies the stored image hourly',
+              why: `A boot-time check runs when a stage is about to be started, which happens at boot. Between boots it isn't running at all, and that gap is the time-of-check to time-of-use window.`,
+            },
+            {
+              t: 'At the next reset, whenever that happens',
+              ok: true,
+              why: `The check runs only when the next stage is about to start. Until the gateway resets, the rewritten image sits in flash unexamined, which is why a run-time check or the fleet server has to cover the months in between.`,
+            },
+            {
+              t: 'Immediately, because the write itself triggers a fresh verification',
+              why: `Verification is a step in the boot sequence. It doesn't watch flash writes, so nothing runs it when the image is changed.`,
+            },
+            {
+              t: 'Never, because a boot-time check covers the bootloader and nothing else',
+              why: `In a chain of trust each stage checks the next one, so the application is checked too. The question is when that check runs.`,
+            },
+          ],
+        },
+        {
+          q: 'A device has measured boot only, with no verification step. It is given a modified application. What happens at its next boot?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Boot stops at the application, because its digest does not match',
+              why: `Stopping on a mismatch is what verified boot does. A measuring stage records the digest and runs the next stage regardless.`,
+            },
+            {
+              t: 'It runs, and the register ends at a value no release produces',
+              ok: true,
+              why: `The changed digest is extended into the register like any other, so the final value differs from the one every accepted release gives. A Verifier that receives it can see that.`,
+            },
+            {
+              t: 'The bootloader overwrites the record, so the register stays as before',
+              why: `The register offers no overwrite, only extend. That's exactly what stops a later stage from hiding an earlier measurement.`,
+            },
+            {
+              t: 'The register keeps its old value, as only changed stages get measured',
+              why: `Every stage is measured on every boot. A changed stage gives a different digest, and that moves the register to a different final value.`,
+            },
+          ],
+        },
+      ],
+    },
     widget(
       'secure-boot-chain',
       { platform: 'generic' },
@@ -194,6 +245,34 @@ The diagram below puts the pieces in order.`,
 That doesn't make the string worthless. It's still useful as telemetry, because careless or accidental changes show up in it, and it's where most fleets start. But write it in the threat model as what it is: a claim by the software about itself.
 
 Attestation asks for more. The statement has to come from a component the reporting software can't impersonate, and it has to cover measurements that software can't rewrite.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Evidence from a gateway is signed by an endorsed device key, carries the nonce the Verifier just sent, and lists the digests of release 3.1.4. Last month the appraisal policy retired 3.1.4. What should the Attestation Result say?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Pass, because the signature and the nonce both check out',
+              why: `Those two checks show which device made the statement and that it is fresh. The digests in it still have to meet today's policy.`,
+            },
+            {
+              t: 'Forged, because a retired release cannot produce valid Evidence',
+              why: `An old release is still genuine code, and the root of trust signs whatever was measured. Valid Evidence of an unacceptable state is the expected result here.`,
+            },
+            {
+              t: 'A genuine device running software the policy no longer accepts',
+              ok: true,
+              why: `Genuine and acceptable are separate questions. The Relying Party can then restrict the device and arrange an update, instead of treating it as a fake.`,
+            },
+            {
+              t: 'Undecided until the application reports its own version string',
+              why: `A version string is a claim by the software about itself. It adds nothing to signed measurements that already name the release.`,
+            },
+          ],
+        },
+      ],
     },
     `### What attestation doesn't tell you
 
@@ -266,6 +345,42 @@ The listing shows the shape of the first item, with the watchdog arrangement fro
         },
       ],
     }),
+    {
+      t: 'worked',
+      title: 'Slicing a code hash so it never delays real-time work',
+      problem: `You're adding the integrity task to a controller. Suppose that on your own bench, on the real target, hashing **1 MiB** of flash took **250 ms** with no hardware accelerator. The application region is **768 KiB**. The timing analysis says the integrity task may hold the CPU for at most **2 ms** at a time, and a full pass should finish within the **60 s** check period. Choose a slice size and a slice interval, then decide how to switch the check on safely.`,
+      steps: [
+        {
+          ask: 'How many bytes per millisecond does the hash process?',
+          md: `1 MiB = 1,048,576 bytes. 1,048,576 ÷ 250 ms ≈ **4,194 bytes/ms**.`,
+        },
+        {
+          ask: 'What is the largest convenient slice that fits in 2 ms?',
+          md: `2 ms × 4,194 bytes/ms ≈ 8,389 bytes. Round down to a power of two: **8 KiB** (8,192 bytes), which takes 8,192 ÷ 4,194 ≈ **1.95 ms**. Rounding down leaves a little margin under the 2 ms limit.`,
+        },
+        {
+          ask: 'How many slices make a pass, and what interval meets the 60 s period?',
+          md: `768 KiB ÷ 8 KiB = **96** slices. One slice every 500 ms gives a pass of 96 × 0.5 s = **48 s**, inside the 60 s period with room for jitter. The CPU share is 1.95 ms ÷ 500 ms ≈ **0.39%**.`,
+        },
+        {
+          ask: 'What must you measure before trusting these numbers?',
+          md: `The worst case, not the average: the time of one slice with caches cold and interrupts running, and the deadlines of the real-time tasks while the integrity task is active under peak load. The 250 ms figure came from one bench run; the margin under 2 ms is only about 0.05 ms, so measure it on the target before you rely on it.`,
+        },
+        {
+          ask: 'How do you turn the check on without risking healthy units?',
+          md: `In stages. First ship it in a **report-only** form that records a mismatch in the log but doesn't enter the safe state. Run that on development units and then a few field units for long enough to cover their normal operation. Only when no healthy unit has reported a mismatch do you enable the fail-closed action, again on a few units first, with the previous release kept as the way back.`,
+        },
+      ],
+      takeaway: `Size the slice from the measured hash rate and the CPU budget (8 KiB in 1.95 ms here), check that slices × interval fits the check period (96 × 0.5 s = 48 s), and enable the fail-closed response only after a report-only stage has shown no false mismatches.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'A monitor that resets healthy devices',
+      md: `A fail-closed integrity check is only as good as its reference and its region bounds. If the hashed range includes anything that legitimately changes, or the build forgot to regenerate the reference digest, every unit that receives the release finds a "mismatch", enters its safe state, and may keep doing so after each reset. A supervisor whose health deadline is too tight does the same thing more slowly: it resets units that are healthy but busy at peak load.
+
+Before you enable either on a fleet, check that the reference is produced by the build and covered by the signature, measure task timing at worst-case load on the target, and confirm the recovery path on a development unit by forcing a mismatch on purpose. Start in report-only form, roll out to a few units at a time, and keep the previous release available to roll back to.`,
+    },
     `### The same-domain problem
 
 Every item in that list has one limit in common: **the checker runs in the same protection domain as the thing it checks.** Think about what that allows. An attacker who has achieved arbitrary code execution in the application can:
@@ -284,6 +399,39 @@ To do better, you have to move the checker **out of the domain**. There are thre
 - **A separate machine.** The fleet server, through attestation and the signals above. This is the only checker a device compromise can't reach at all, which is why export and telemetry matter more than any on-device check.
 
 NIST SP 800-193, *Platform Firmware Resiliency Guidelines*, organises the same ideas as three capabilities (protection, detection and recovery), each anchored in a root of trust. It's written for larger platforms, but the structure transfers.`,
+    {
+      t: 'figure',
+      caption:
+        "Where an integrity checker can live, from inside the application outwards. Code that takes over the application can patch, stop or starve a checker in its own domain; each step outwards puts the checker further out of that code's reach.",
+      svg: `<svg viewBox="0 0 700 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="def-e-l2-domain-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <line x1="20" y1="40" x2="680" y2="40" stroke="currentColor" marker-end="url(#def-e-l2-domain-arrow)"/>
+  <text x="350" y="30" text-anchor="middle" fill="var(--muted)">further from the application's protection domain</text>
+  <rect x="10" y="60" width="160" height="100" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="90" y="88" text-anchor="middle">checker task in</text>
+  <text x="90" y="110" text-anchor="middle">the application</text>
+  <text x="90" y="140" text-anchor="middle" fill="var(--muted)">same domain</text>
+  <rect x="183" y="60" width="160" height="100" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="263" y="88" text-anchor="middle">MPU supervisor or</text>
+  <text x="263" y="110" text-anchor="middle" font-size="13">secure-world service</text>
+  <text x="263" y="140" text-anchor="middle" fill="var(--muted)">same chip</text>
+  <rect x="356" y="60" width="160" height="100" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="436" y="88" text-anchor="middle">security MCU or</text>
+  <text x="436" y="110" text-anchor="middle">external watchdog</text>
+  <text x="436" y="140" text-anchor="middle" fill="var(--muted)">separate chip</text>
+  <rect x="529" y="60" width="160" height="100" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="609" y="88" text-anchor="middle">fleet server</text>
+  <text x="609" y="110" text-anchor="middle">attestation, signals</text>
+  <text x="609" y="140" text-anchor="middle" fill="var(--muted)">separate machine</text>
+  <text x="10" y="196">Left: a compromised application can patch, stop or starve the checker.</text>
+  <text x="10" y="220">Middle: the application can no longer modify the checker, or its silence is noticed.</text>
+  <text x="10" y="244">Right: the only checker that a device compromise can't reach at all.</text>
+</svg>`,
+    },
     {
       t: 'predict',
       q: 'A device hashes its application flash every 60 seconds and resets into a recovery image on mismatch. An attacker exploits a parsing defect and gains code execution in the application. Their code lives only in RAM; flash is untouched. What does the periodic hash report?',
@@ -369,6 +517,104 @@ Given that most alerts are false, here's the order to work in when one arrives:
 
 One rule decides what can be automated. Reversible actions (quarantine, reduced privileges) can be automated at lower confidence than irreversible ones (wipe, key revocation).`,
     {
+      t: 'figure',
+      caption:
+        'Responding in proportion to confidence, as in step 4. Each step up needs more corroborating evidence, and the irreversible actions sit outside the ladder until the evidence and a person decide on them.',
+      svg: `<svg viewBox="0 0 700 280" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="def-e-l2-ladder-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <line x1="20" y1="40" x2="460" y2="40" stroke="currentColor" marker-end="url(#def-e-l2-ladder-arrow)"/>
+  <text x="20" y="28" fill="var(--muted)">confidence rises with corroborating signals</text>
+  <rect x="20" y="160" width="140" height="70" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="90" y="186" text-anchor="middle">low</text>
+  <text x="90" y="210" text-anchor="middle">watch closely</text>
+  <rect x="170" y="110" width="140" height="120" rx="4" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="240" y="136" text-anchor="middle">medium</text>
+  <text x="240" y="160" text-anchor="middle">restrict: data</text>
+  <text x="240" y="182" text-anchor="middle">in, but no</text>
+  <text x="240" y="204" text-anchor="middle">commands out</text>
+  <rect x="320" y="60" width="140" height="170" rx="4" fill="var(--bad-soft)" stroke="currentColor"/>
+  <text x="390" y="86" text-anchor="middle">high</text>
+  <text x="390" y="110" text-anchor="middle">isolate, start</text>
+  <text x="390" y="132" text-anchor="middle">the incident</text>
+  <text x="390" y="154" text-anchor="middle">procedure</text>
+  <text x="240" y="256" text-anchor="middle">reversible: can be automated</text>
+  <rect x="490" y="60" width="190" height="170" rx="4" fill="var(--sunk)" stroke="currentColor" stroke-dasharray="5 3"/>
+  <text x="585" y="86" text-anchor="middle">irreversible</text>
+  <text x="585" y="114" text-anchor="middle">wipe, revoke keys</text>
+  <text x="585" y="150" text-anchor="middle">only after</text>
+  <text x="585" y="172" text-anchor="middle">corroboration and</text>
+  <text x="585" y="194" text-anchor="middle">a person's decision</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'On the same morning, twelve gateways at one site raise reset-rate alerts. No other signal agrees, and the rest of the fleet is quiet. Which response fits the evidence?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Quarantine all twelve at once and revoke every one of their device keys',
+              why: `Key revocation is irreversible, and one weak signal shared by a whole site is the pattern a local cause produces. You'd be paying for new keys and an outage on little evidence.`,
+            },
+            {
+              t: 'Check site power and maintenance records, and watch more closely',
+              ok: true,
+              why: `A batch changing together points first at something they share: the site's supply, a maintenance visit, a release. Closer watching is reversible and keeps the evidence while you look for a second signal.`,
+            },
+            {
+              t: 'Wipe and re-provision the unit with the most resets, as a precaution',
+              why: `Wiping destroys the evidence on the unit most likely to explain the pattern, and a single uncorroborated signal doesn't justify an irreversible step.`,
+            },
+            {
+              t: 'Close the alerts, since a reset-rate signal alone is always benign',
+              why: `Resets can also come from crashing injected code or fault-injection attempts. A lone signal calls for a cheap look, not for being dismissed.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Combining two detectors before automating a response',
+      problem: `The fleet from the exercise has **20,000** gateways. The reset-rate detector flags a healthy device with probability **0.5%** per day. A second detector, an unlisted destination seen at the site firewall, flagged healthy devices on **0.1%** of device-days when it was replayed over a month of healthy fleet history. Assume for now that the two are independent on healthy devices. Design which response each alert pattern triggers automatically, and how you switch the automation on.`,
+      steps: [
+        {
+          ask: 'How many false alerts per day does each detector produce on its own?',
+          md: `With 5 devices compromised there are 19,995 healthy ones. Reset rate: 0.005 × 19,995 ≈ **100** a day. Unlisted destination: 0.001 × 19,995 ≈ **20** a day. Neither is rare enough to justify an automatic restriction by itself.`,
+        },
+        {
+          ask: 'How often do both fire on the same healthy device?',
+          md: `If they are independent, 0.005 × 0.001 = 0.000005 per device-day, and 0.000005 × 19,995 ≈ **0.1** a day: about one false joint alert every **10 days**.`,
+        },
+        {
+          ask: 'Which actions can each pattern trigger without a person?',
+          md: `One signal alone: closer watching and more reporting, both reversible. Both together: automatic **restriction** (accept the device's data, stop sending it commands and credentials) and a page to a person. Wipe and key revocation are never automatic; a person decides them after corroboration.`,
+        },
+        {
+          ask: 'When could the independence assumption fail, and what limits the damage?',
+          md: `When one cause drives both signals on many devices at once, such as a bad release that crashes and also contacts a new host, or a CDN change. Then the joint alert fires fleet-wide. So cap the automatic rule: if more than a handful of devices trip it within an hour, stop restricting and page a person, because a batch changing together usually points at your own release or infrastructure.`,
+        },
+        {
+          ask: 'How do you switch the rule on?',
+          md: `Replay it in report-only form over a month of healthy history and count the joint alerts against the estimate of about 3 a month. Then enable automatic restriction for one site, test that lifting a restriction works, and widen it site by site.`,
+        },
+      ],
+      takeaway: `Two independent signals multiply their false-positive rates (100 and 20 a day become about 0.1 a day here), which is what makes a reversible automatic step affordable. Cap the automation, because a shared cause breaks the independence on many devices at once.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Automated responses that take the fleet offline',
+      md: `An automatic response is a change pushed to devices in service, and a shared cause can trigger it on all of them at once: your own release, a DNS or CDN change, a site power problem. If the action cuts devices off from the server, it may also cut them off from the fix.
+
+Keep automatic actions reversible, cap how many devices one rule may act on in a given period, and test the undo before you rely on it. Make sure a restricted device can still be reached for the update or recovery that will repair it. Introduce each new rule in report-only form, then on one site, then more widely.`,
+    },
+    {
       t: 'callout',
       kind: 'security',
       md:
@@ -398,6 +644,14 @@ Propose a detection design within these limits. Your design should state:
 - which class of attack remains undetected.
 
 Then estimate the energy cost of your on-device checks as a fraction of the hourly wake budget, and say how you would measure it.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Seeding detector tests without confusing the real fleet',
+      md: `The seeded conditions in "Verifying that detection works" look exactly like an attack to the server. Restore an old flash image on a test device that shares an identity with a unit in service, and the server records a backwards counter against that real unit; the operators may then contain a healthy device.
+
+Give test devices identities of their own that the server knows are test units, or run the tests against a staging server. Tell whoever handles alerts before you start. Before a test that changes versions, check whether it would raise your product's anti-rollback floor and whether that floor can ever be lowered again on the unit, and keep a known-good image and a working recovery path for every unit you seed.`,
+    },
     {
       t: 'refs',
       items: [

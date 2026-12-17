@@ -50,7 +50,7 @@ bool lc_device_keys_usable(lc_state_t s)
 export default {
   id: 'def-a-roots-of-trust',
   title: 'Hardware roots of trust',
-  minutes: 55,
+  minutes: 66,
   summary:
     'The things a device has to trust without being able to check them: boot ROM, fuses, device-unique keys, random number generators, secure elements and TPMs. You learn what each one protects, what it leaves exposed, and how to choose between them.',
   skills: ['def-a-rot-inventory', 'def-a-rot-select', 'def-a-lifecycle'],

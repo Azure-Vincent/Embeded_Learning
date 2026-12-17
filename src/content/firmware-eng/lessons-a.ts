@@ -18,7 +18,7 @@ const C = String.raw;
 const buffers: Lesson = {
   id: 'fw-buffers',
   title: 'Buffer management: FIFOs, framing and bounds',
-  minutes: 55,
+  minutes: 66,
   summary:
     "Why bytes arriving from a UART need a ring buffer, how you build one that an interrupt can share with the main loop, and how you turn a byte stream into messages without trusting what's in it.",
   skills: ['fw-ringbuf', 'fw-framing'],
@@ -707,7 +707,7 @@ void on_frame(const uint8_t *in, uint8_t n)   /* n bytes received */
 const stack: Lesson = {
   id: 'fw-stack',
   title: 'Stack usage: budgeting the memory you cannot see',
-  minutes: 50,
+  minutes: 61,
   summary:
     'What uses up stack, how you measure and bound it with -fstack-usage and stack painting, and what an overflow looks like on a chip with no memory protection.',
   skills: ['fw-stack-budget'],
@@ -1359,7 +1359,7 @@ Notice what this says about a 256-byte stack. This design doesn't fit, and no am
 const fsm: Lesson = {
   id: 'fw-fsm',
   title: 'State machines: firmware that never waits',
-  minutes: 70,
+  minutes: 77,
   summary:
     'Why firmware is event-driven, how you write states, events, transitions and actions as a switch or a table, and how that replaces every delay() in a design.',
   skills: ['fw-fsm-design', 'fw-nonblocking'],

@@ -7,7 +7,7 @@ import type { Lesson } from '../../core/types.ts';
 const registers: Lesson = {
   id: 'ec-registers',
   title: 'Bit masking and register manipulation',
-  minutes: 80,
+  minutes: 90,
   summary:
     "You'll set, clear, toggle and test single bits, update multi-bit fields without disturbing their neighbours, and learn to spot the registers where the usual idioms are wrong.",
   skills: ['ec-reg-bits', 'ec-reg-fields', 'ec-reg-w1c'],
@@ -1122,7 +1122,7 @@ change state when they're read.`,
 const structs: Lesson = {
   id: 'ec-structs-unions-enums',
   title: 'Structs, unions and enums',
-  minutes: 85,
+  minutes: 95,
   summary:
     "You'll see how aggregate types are laid out in memory, how a struct is placed over a peripheral, how a table of structs can hold functions to call, and where reinterpreting bytes through a union stops being portable.",
   skills: ['ec-struct-layout', 'ec-struct-overlay', 'ec-byte-order'],
@@ -2131,7 +2131,7 @@ holds data written by the old firmware, and check that the unit still starts wit
 const volatileConst: Lesson = {
   id: 'ec-volatile-const',
   title: 'volatile and const',
-  minutes: 55,
+  minutes: 62,
   summary:
     "We'll look at what the optimiser is entitled to do with memory it thinks it understands, how volatile stops it, where const data lives, and why volatile is not a lock.",
   skills: ['ec-volatile', 'ec-const-placement'],
@@ -2890,7 +2890,7 @@ previous known-good image ready to flash back while you do.`,
 const allocation: Lesson = {
   id: 'ec-static-vs-dynamic',
   title: 'Static allocation versus dynamic allocation',
-  minutes: 55,
+  minutes: 65,
   summary:
     "You'll learn where each kind of variable lives and for how long, the several meanings of static, and why firmware prefers fixed buffers and pools to malloc.",
   skills: ['ec-storage-duration', 'ec-pool-allocator'],

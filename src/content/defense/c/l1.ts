@@ -17,7 +17,7 @@ echo 1 > /sys/bus/usb/devices/1-1/authorized`;
 export default {
   id: 'def-c-wired-buses',
   title: 'Security of wired buses: UART, SPI, I2C, CAN and USB',
-  minutes: 55,
+  minutes: 62,
   summary:
     'You met these buses in the Protocols section. Here we go back over them as attack surface: what can someone on the wire observe, inject and impersonate, and which links need authentication?',
   skills: ['def-c-bus-threats', 'def-c-can-auth', 'def-c-usb-restrict'],

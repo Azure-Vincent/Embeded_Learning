@@ -9,7 +9,7 @@ const lessons: Lesson[] = [
   {
     id: 'rtos-context-switch',
     title: 'Context switching: what the kernel saves and what it costs',
-    minutes: 45,
+    minutes: 55,
     summary:
       'How does a processor stop one task in the middle of its instruction stream and resume another? We go through the Cortex-M mechanism in detail and RISC-V in outline.',
     skills: ['rtos-sk-context'],
@@ -521,7 +521,7 @@ When you shrink stacks, work on a development unit with the stack overflow check
   {
     id: 'rtos-interrupts',
     title: 'Interrupt priorities and deferred interrupt handling',
-    minutes: 50,
+    minutes: 57,
     summary:
       "Hardware priority isn't task priority. We cover which kernel calls an ISR may make, how you wake a task from an ISR, and why you should.",
     skills: ['rtos-sk-isr-defer'],
@@ -1203,7 +1203,7 @@ static void IRAM_ATTR dma_done_isr(void *arg)
   {
     id: 'rtos-queues-sems',
     title: 'Queues, semaphores, notifications and event groups',
-    minutes: 50,
+    minutes: 57,
     summary:
       'We go through the kernel objects tasks use to wait for each other, what each one costs, and how you choose between them.',
     skills: ['rtos-sk-ipc-choose'],
@@ -1708,7 +1708,7 @@ static void logger_task(void *arg)     /* lower priority than sampler */
   {
     id: 'rtos-races',
     title: 'Race conditions and critical sections',
-    minutes: 55,
+    minutes: 65,
     summary:
       'We look at how shared state goes wrong (lost updates, torn reads, check-then-act) and at the three tools for making a sequence indivisible, with what each one costs.',
     skills: ['rtos-sk-race-find', 'rtos-sk-critical'],

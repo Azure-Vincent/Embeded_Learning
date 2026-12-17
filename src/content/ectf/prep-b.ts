@@ -5,7 +5,7 @@ import type { Lesson } from '../../core/types.ts';
 const builds: Lesson = {
   id: 'ectf-prep-builds',
   title: 'Reproducible builds, testing and security documentation',
-  minutes: 50,
+  minutes: 59,
   summary: `You'll set up a build anyone can repeat, plan tests for both kinds of requirement, and write an argument for each security requirement.`,
   skills: ['ectf-prep-repro-build', 'ectf-prep-security-argument', 'ectf-prep-negative-tests'],
   blocks: [
@@ -530,7 +530,7 @@ So trace it. Write down the path a secret takes from the secrets step to the fla
 const review: Lesson = {
   id: 'ectf-prep-review',
   title: 'Reviewing a design for weaknesses',
-  minutes: 90,
+  minutes: 101,
   summary: `You'll learn a structured method: list the interfaces, check each one against a catalogue of weakness classes, and record each finding with a defence and a test.`,
   skills: ['ectf-prep-design-review', 'ectf-prep-negative-tests'],
   blocks: [
@@ -1158,7 +1158,7 @@ This is why build and provisioning is a row in the interface list. It's also why
 const readiness: Lesson = {
   id: 'ectf-prep-readiness',
   title: 'Readiness: a checklist and a plan for the design phase',
-  minutes: 35,
+  minutes: 41,
   summary: `You'll check yourself against the skills this course tracks, then lay out the weeks of a design phase so that the security work isn't left to the end.`,
   skills: ['ectf-prep-plan'],
   blocks: [

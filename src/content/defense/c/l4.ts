@@ -39,7 +39,7 @@ const NFT = String.raw`table inet filter {
 export default {
   id: 'def-c-exposure-segmentation',
   title: 'Exposed services, segmentation and device isolation',
-  minutes: 55,
+  minutes: 66,
   summary:
     "Every listening service and enabled interface is attack surface. You'll learn how to inventory what your device exposes, cut it down, and place the device in a network that limits what a compromise can reach.",
   skills: ['def-c-exposure-inventory', 'def-c-surface-reduction', 'def-c-segmentation'],

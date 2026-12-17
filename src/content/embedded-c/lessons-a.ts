@@ -7,7 +7,7 @@ import type { Lesson } from '../../core/types.ts';
 const cModel: Lesson = {
   id: 'ec-c-model',
   title: 'C for people who already program',
-  minutes: 60,
+  minutes: 70,
   summary: `You already program, so this lesson covers what's different in C: what the compiler does with your source, how wide each type really is, and the conversion rules that change your numbers without telling you.`,
   skills: ['ec-fixed-width', 'ec-predict-conversions', 'ec-split-header-source'],
   blocks: [
@@ -896,7 +896,7 @@ printf("%d\n", x);`,
 const pointers: Lesson = {
   id: 'ec-pointers',
   title: 'Pointers and memory addresses',
-  minutes: 55,
+  minutes: 62,
   summary: `A pointer is an address with a type attached. You'll see how to read and write through one, and why everything a driver does to hardware goes through a pointer.`,
   skills: ['ec-pointers-read-write', 'ec-out-params'],
   blocks: [
@@ -1703,7 +1703,7 @@ void task(void)
 const ptrArith: Lesson = {
   id: 'ec-pointer-arithmetic',
   title: 'Pointer arithmetic and arrays',
-  minutes: 65,
+  minutes: 75,
   summary: `Adding to a pointer moves it by whole elements. An array is contiguous memory with no length attached, so keeping every access inside the bounds is your job.`,
   skills: ['ec-pointer-arith', 'ec-bounds'],
   blocks: [
@@ -2573,7 +2573,7 @@ void show(uint16_t table[8])
 const bitwise: Lesson = {
   id: 'ec-bitwise',
   title: 'Bitwise operations',
-  minutes: 50,
+  minutes: 60,
   summary: `How to use AND, OR, XOR, NOT and shifts on fixed-width values, the traps that come with signed operands, and how to read hexadecimal without a calculator.`,
   skills: ['ec-bitwise-ops', 'ec-hex-fluency'],
   blocks: [

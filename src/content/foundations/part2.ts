@@ -131,7 +131,7 @@ if __name__ == "__main__":
 const toolchains: Lesson = {
   id: 'fnd-toolchains',
   title: 'Toolchains and build systems',
-  minutes: 60,
+  minutes: 70,
   summary:
     "What a cross-compiler is, how to read a Makefile and a CMakeLists.txt, how to install ESP-IDF on Ubuntu, and when you'd choose PlatformIO instead.",
   skills: ['fnd-toolchain', 'fnd-idf-install'],
@@ -1081,7 +1081,7 @@ build.`,
 const tools: Lesson = {
   id: 'fnd-tools',
   title: 'Supporting tools: Git, Docker, Python and serial terminals',
-  minutes: 55,
+  minutes: 65,
   summary:
     "How to know exactly what's on the board, build it the same way on every machine, talk to it from a script, and see where the debugging and analysis tools fit.",
   skills: ['fnd-git', 'fnd-repro', 'fnd-serial-tools'],
@@ -1806,7 +1806,7 @@ A good answer covers these points:
 const measuring: Lesson = {
   id: 'fnd-measure',
   title: 'Measuring before guessing',
-  minutes: 45,
+  minutes: 56,
   summary:
     'How to use a multimeter correctly, what a logic analyser and an oscilloscope add, and how to debug with a method instead of changing things until it works.',
   skills: ['fnd-multimeter', 'fnd-debug-method'],

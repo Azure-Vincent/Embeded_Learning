@@ -160,7 +160,7 @@ const figWindow = `<svg viewBox="0 0 700 170" xmlns="http://www.w3.org/2000/svg"
 export default {
   id: 'sec-b-replay',
   title: 'Replay and protocol manipulation',
-  minutes: 50,
+  minutes: 61,
   summary:
     "A valid MAC proves who wrote a message. It doesn't prove when. This lesson covers freshness, what the MAC has to cover, and why old protocol versions must be refused.",
   skills: ['sec-b-freshness', 'sec-b-protocol-review'],

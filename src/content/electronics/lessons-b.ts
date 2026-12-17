@@ -18,7 +18,7 @@ export default [
   {
     id: 'elec-pullups',
     title: 'Pull-up and pull-down resistors',
-    minutes: 40,
+    minutes: 50,
     summary:
       'Why an input with nothing connected to it reads garbage, and how one resistor gives every wire a defined level.',
     skills: ['elec-pullup'],
@@ -558,7 +558,7 @@ export default [
   {
     id: 'elec-logic-levels',
     title: 'Logic levels and voltage compatibility',
-    minutes: 45,
+    minutes: 55,
     summary:
       'The four datasheet numbers that tell you whether two chips can talk to each other, and how to check that one will not damage the other.',
     skills: ['elec-level-compat', 'elec-divider'],
@@ -1079,7 +1079,7 @@ export default [
   {
     id: 'elec-adc-dac',
     title: 'ADC and DAC fundamentals',
-    minutes: 50,
+    minutes: 60,
     summary:
       'How a voltage becomes a number and a number becomes a voltage again: resolution, reference, sampling, and why readings are never perfect.',
     skills: ['elec-adc', 'elec-divider'],
@@ -1624,7 +1624,7 @@ export default [
   {
     id: 'elec-pwm',
     title: 'PWM and signal modulation',
-    minutes: 40,
+    minutes: 50,
     summary:
       'How a pin with only two levels can control power and carry information, using nothing but the timing of its pulses.',
     skills: ['elec-pwm', 'elec-rc-timing'],
@@ -2139,7 +2139,7 @@ export default [
   {
     id: 'elec-breadboard',
     title: 'Reading circuit diagrams and building on a breadboard',
-    minutes: 45,
+    minutes: 55,
     summary:
       'A schematic tells you what is connected to what, and a breadboard is one way to make those connections. Here you learn to translate between the two.',
     skills: ['elec-schematic', 'elec-led-resistor'],
@@ -2614,7 +2614,7 @@ export default [
   {
     id: 'elec-power',
     title: 'Power regulation and decoupling',
-    minutes: 55,
+    minutes: 65,
     summary: 'How to get a clean, stable supply to every chip, and how to work out the current and heat involved.',
     skills: ['elec-power-budget', 'elec-cap-select'],
     blocks: [
@@ -3189,7 +3189,7 @@ export default [
   {
     id: 'elec-faults',
     title: 'Grounding and common electrical faults',
-    minutes: 45,
+    minutes: 55,
     summary:
       'Why every circuit needs a shared reference, and how to recognise the short list of faults behind most dead prototypes.',
     skills: ['elec-fault-find', 'elec-multimeter'],

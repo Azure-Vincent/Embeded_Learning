@@ -97,6 +97,7 @@ export const DOMAINS: Domain[] = [
       'sec-a-secure-boot',
       'sec-a-secure-update',
       'sec-b-boot-update-debug',
+      'def-d-safe-hardening',
       'dbg-lab-firmware-analysis',
       'cap-4',
     ],
@@ -177,7 +178,7 @@ export const DOMAINS: Domain[] = [
     ],
     base: ['sec-a-threat-model'],
     apply: ['ectf-prep-architecture', 'ectf-prep-review', 'def-a-board-surface'],
-    defend: ['def-d-attack-to-control', 'cap-6'],
+    defend: ['def-d-attack-to-control', 'def-d-safe-hardening', 'cap-6'],
   },
   {
     id: 'response',

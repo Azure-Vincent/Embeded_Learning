@@ -45,7 +45,7 @@ const lessons: Lesson[] = [
   {
     id: 'proto-basics',
     title: 'Signals on a wire: serial communication basics',
-    minutes: 35,
+    minutes: 42,
     summary:
       'The four things every link has to settle: parallel or serial, clocked or not, who may drive the line, and what the line does when nobody is talking.',
     skills: ['proto-line-states'],
@@ -534,7 +534,7 @@ The engineering answer is the UART, with two wires spare.`,
   {
     id: 'proto-uart',
     title: 'UART in depth',
-    minutes: 50,
+    minutes: 60,
     summary:
       'We go through the UART frame on the wire bit by bit, see how the receiver finds the middle of each bit, and compare the three electrical standards that carry it.',
     skills: ['proto-uart-decode', 'proto-uart-wire'],
@@ -1153,7 +1153,7 @@ The result is text you can recognise, sprinkled with odd symbols. When output is
   {
     id: 'proto-baud',
     title: 'Baud rates and clock synchronisation',
-    minutes: 40,
+    minutes: 50,
     summary:
       'We work out the bit time, the error a clock divider introduces, and how far apart two clocks may drift before a UART frame breaks, doing the arithmetic at each step.',
     skills: ['proto-baud-budget'],
@@ -1624,7 +1624,7 @@ The same part is fine in one system and marginal in another, because tolerance i
   {
     id: 'proto-i2c',
     title: 'I2C: two wires, many devices',
-    minutes: 55,
+    minutes: 65,
     summary:
       'I2C from the wires up: open-drain lines, start and stop conditions, addresses and ACKs, the register-pointer convention, and how to size the pull-ups.',
     skills: ['proto-i2c-read', 'proto-i2c-pullup'],

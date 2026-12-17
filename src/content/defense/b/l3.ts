@@ -30,7 +30,7 @@ KERNEL=="acme_sensor", OWNER="root", GROUP="sensor", MODE="0660"
 export default {
   id: 'def-b-kernel-privesc',
   title: 'Kernel, drivers and privilege escalation prevention',
-  minutes: 60,
+  minutes: 70,
   summary:
     "Every isolation mechanism is enforced by kernel code, so a flaw in the kernel or a driver defeats all of them at once. You'll see where driver vulnerabilities come from, the general shape of privilege escalation and the control that answers each form, and how to keep a kernel patched for the life of a product.",
   skills: ['def-b-driver-review', 'def-b-privesc-map', 'def-b-kernel-maintenance'],

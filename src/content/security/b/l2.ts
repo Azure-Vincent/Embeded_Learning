@@ -97,7 +97,7 @@ const figWrap = `<svg viewBox="0 0 680 240" xmlns="http://www.w3.org/2000/svg" f
 export default {
   id: 'sec-b-integer-overflow',
   title: 'Integer overflows and length handling',
-  minutes: 45,
+  minutes: 55,
   summary:
     "Fixed-width arithmetic wraps round. When a wrapped value feeds a bounds check or an allocation, the check passes and the copy that follows doesn't fit.",
   skills: ['sec-b-safe-length', 'sec-b-sanitizer-tests'],

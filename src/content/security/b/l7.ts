@@ -90,7 +90,7 @@ void boot_decide(void)
 export default {
   id: 'sec-b-fault-injection',
   title: 'Fault injection and glitching',
-  minutes: 50,
+  minutes: 61,
   summary:
     'A disturbance lasting nanoseconds can make a processor skip one instruction. We look at why that matters, which code is fragile, and how you write checks that fail closed.',
   skills: ['sec-b-fault-hardening'],

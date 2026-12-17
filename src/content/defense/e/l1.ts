@@ -5,7 +5,7 @@ import type { Lesson } from '../../../core/types.ts';
 export default {
   id: 'def-e-logging-telemetry',
   title: 'Security logging and telemetry on constrained devices',
-  minutes: 55,
+  minutes: 66,
   summary: `What you'll need to know about a device after something has gone wrong, which events are worth a few bytes of flash, how to design a record that survives resets and power loss, and how to stop an attacker from erasing or forging the history.`,
   skills: ['def-e-event-selection', 'def-e-log-design', 'def-e-log-protect'],
   blocks: [
@@ -133,6 +133,93 @@ Record 1042 has no calendar time of its own, but it is in the same boot as 1043:
   95 s - 12 s = 83 s before 08:14:10  ->  about 08:12:47`,
       caption: `Ordering by sequence number, and dating a record that had no clock from a later anchor in the same boot. The date is only as trustworthy as the phone app that supplied it.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `A team proposes four new records for the door controller's security log. Which one passes the test "which question in an investigation could no longer be answered without it"?`,
+          kind: 'arch',
+          choices: [
+            {
+              t: 'The free-heap figure in bytes, written to the log every ten seconds',
+              why: `That's sampled state, which belongs in telemetry. Written here it wears the flash on a schedule and buries the few records an investigator needs.`,
+            },
+            {
+              t: 'Each received BLE frame and its length, to show what the link carried',
+              why: `A per-packet record is a protocol trace. Anyone who can send frames controls how fast it fills the ring, and the rare records get pushed out.`,
+            },
+            {
+              t: 'A change to the unlock schedule, and which interface made it',
+              ok: true,
+              why: `Settings like this are how a genuine image is made to misbehave. Without the record you can't say when the schedule changed or through which interface, and those answers point to the cause.`,
+            },
+            {
+              t: `An hourly "still alive" line, so you can see the logger kept running`,
+              why: `A periodic line records no event. Whether the device was running shows up in telemetry and in export silence, without spending flash in the log.`,
+            },
+          ],
+        },
+        {
+          q: 'Record 880 is in boot 40 at uptime 300 s. The only record with calendar time is 902, in boot 41 at uptime 50 s, stamped 09:20:00 from a trusted source. What can you say about when 880 happened?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'At 09:15:50, by counting the 250 s uptime difference back from 902',
+              why: `Those two uptimes belong to different boots. Uptime restarted at zero when boot 41 began, so their difference doesn't measure anything.`,
+            },
+            {
+              t: 'Before about 09:19:10, when boot 41 began, but not how long before',
+              ok: true,
+              why: `Counting 50 s back from the anchor dates the start of boot 41. Record 880 belongs to the boot before, and nothing in the log says how long boot 40 ran or how long the device was off afterwards.`,
+            },
+            {
+              t: 'At 09:19:10 exactly, the moment at which boot 41 started running',
+              why: `That's when boot 41 began. Record 880 was written during boot 40, which ended some unknown time before that.`,
+            },
+            {
+              t: 'Nothing at all, since record 880 carries no wall-clock time of its own',
+              why: `Order and the boot counter still place it. The anchor dates the start of boot 41, and every record from an earlier boot came before that moment.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Dating records from the server receive time',
+      problem: `A device exports its log immediately after writing record 5120, an update-result record. The server stores its own receive time, **14:30:20**, next to sequence number 5120. The export reaches the server within a few seconds. Three records matter to an investigation:
+
+| seq | boot | uptime_s | event |
+|---|---|---|---|
+| 5098 | 87 | 61,200 | CONFIG |
+| 5101 | 88 | 2,745 | AUTH_FAIL iface=service-port |
+| 5120 | 88 | 3,600 | UPDATE_RESULT |
+
+Date record 5101, and say as much as the evidence allows about record 5098.`,
+      steps: [
+        {
+          ask: 'Which records can be dated by counting uptime from the anchor?',
+          md: `Only records in the **same boot** as the anchor. Records 5101 and 5120 are both in boot 88, so their uptimes come from the same counter. Record 5098 is in boot 87, and uptime restarted at zero between the two.`,
+        },
+        {
+          ask: 'How long before record 5120 was record 5101 written?',
+          md: `3,600 s − 2,745 s = **855 s**, which is 14 min 15 s. That interval is as accurate as the device's oscillator, which over a quarter of an hour is close enough for a timeline.`,
+        },
+        {
+          ask: 'What calendar time does that give, and how exact is it?',
+          md: `14:30:20 − 14 min 15 s = **14:16:05**. The anchor is the time the export *arrived*, and record 5120 was written up to a few seconds earlier, so 5101 happened at about 14:16:05, possibly a few seconds before.`,
+        },
+        {
+          ask: 'What can you say about record 5098?',
+          md: `Boot 88 began 3,600 s before 5120 was written, so at about **13:30:20**. Record 5098 belongs to boot 87, so it happened before 13:30:20. Its uptime of 61,200 s says boot 87 had been running for 17 hours when it was written, but without a start time for boot 87 that gives no date.`,
+        },
+        {
+          ask: 'How do these go into the timeline?',
+          md: `As *derived* entries, each with its calculation: "5101: about 14:16:05, from the server receive time of 5120 minus 855 s of uptime" and "5098: before 13:30:20, from the start of boot 88". Mark neither as observed, and don't add a precision the evidence doesn't have.`,
+        },
+      ],
+      takeaway: `Uptime arithmetic dates a record only within the anchor's own boot (5101 at about 14:16:05 here). For earlier boots it gives a bound, not a time, and the timeline should say which is which.`,
+    },
     `## Storage: wear, ring buffers and power loss
 
 ### Working out the wear budget
@@ -181,6 +268,45 @@ The same goes for session tokens, Wi-Fi passphrases received during provisioning
 
 Record *that* authentication failed, on which interface and for which account id. Nothing an attacker could replay belongs in an argument field.`,
     },
+    `Before you protect the records, it helps to picture where they sit. The figure shows the ring from the storage section at one moment, with the sector that is erased ahead of the head.`,
+    {
+      t: 'figure',
+      caption:
+        'A flash ring log of eight sectors at one moment (illustrative; a real region has as many sectors as its size allows). Records go into the head sector, the next sector is already erased, and the oldest sector is the next one to be erased.',
+      svg: `<svg viewBox="0 0 680 230" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="def-e-l1-ring-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <text x="336" y="34" text-anchor="end">head: newest records</text>
+  <line x1="300" y1="40" x2="300" y2="58" stroke="currentColor"/>
+  <text x="420" y="34">oldest records, erased next</text>
+  <line x1="460" y1="40" x2="460" y2="58" stroke="currentColor"/>
+  <rect x="20" y="60" width="76" height="60" rx="3" fill="var(--surface)" stroke="currentColor"/>
+  <text x="58" y="95" text-anchor="middle">S0</text>
+  <rect x="100" y="60" width="76" height="60" rx="3" fill="var(--surface)" stroke="currentColor"/>
+  <text x="138" y="95" text-anchor="middle">S1</text>
+  <rect x="180" y="60" width="76" height="60" rx="3" fill="var(--surface)" stroke="currentColor"/>
+  <text x="218" y="95" text-anchor="middle">S2</text>
+  <rect x="260" y="60" width="76" height="60" rx="3" fill="var(--surface)" stroke="currentColor"/>
+  <rect x="260" y="60" width="44" height="60" rx="3" fill="var(--copper-soft)"/>
+  <text x="298" y="95" text-anchor="middle">S3</text>
+  <rect x="340" y="60" width="76" height="60" rx="3" fill="var(--sunk)" stroke="currentColor" stroke-dasharray="5 3"/>
+  <text x="378" y="95" text-anchor="middle">S4</text>
+  <rect x="420" y="60" width="76" height="60" rx="3" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="458" y="95" text-anchor="middle">S5</text>
+  <rect x="500" y="60" width="76" height="60" rx="3" fill="var(--surface)" stroke="currentColor"/>
+  <text x="538" y="95" text-anchor="middle">S6</text>
+  <rect x="580" y="60" width="76" height="60" rx="3" fill="var(--surface)" stroke="currentColor"/>
+  <text x="618" y="95" text-anchor="middle">S7</text>
+  <line x1="378" y1="124" x2="378" y2="138" stroke="currentColor"/>
+  <text x="378" y="156" text-anchor="middle">erased ahead of time</text>
+  <line x1="20" y1="180" x2="656" y2="180" stroke="currentColor" marker-end="url(#def-e-l1-ring-arrow)"/>
+  <text x="338" y="174" text-anchor="middle" fill="var(--muted)">write order: S5, S6, S7, S0, S1, S2, S3, then S4</text>
+  <text x="338" y="212" text-anchor="middle">When S3 fills, writing moves to S4, and S5 is erased next.</text>
+</svg>`,
+    },
     `### Make truncation and tampering detectable
 
 An attacker who gains code execution or physical access to the flash wants to remove the records of how they got in. You can't always prevent that. What you can do is make it **visible**.
@@ -213,6 +339,44 @@ Export still leaves the stretch between two exports resting on the device alone.
 
 There's also a more specialised technique. It evolves the key forward after every record and erases the old key, so that code which takes over the device later can't forge records written earlier. If your threat model needs that, use a published, reviewed construction instead of inventing one.`,
     {
+      t: 'figure',
+      caption:
+        "A chained log with one export. Each chain value is computed from the previous one and the record's fields. The server's copy of seq 1043 and its chain value protects everything up to 1043; record 1044 rests on the device alone until the next export. Sequence numbers are illustrative.",
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="def-e-l1-chain-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <rect x="20" y="30" width="140" height="96" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="90" y="56" text-anchor="middle">seq 1041</text>
+  <text x="90" y="82" text-anchor="middle" fill="var(--muted)">event, args</text>
+  <text x="90" y="108" text-anchor="middle">chain c1041</text>
+  <rect x="190" y="30" width="140" height="96" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="260" y="56" text-anchor="middle">seq 1042</text>
+  <text x="260" y="82" text-anchor="middle" fill="var(--muted)">event, args</text>
+  <text x="260" y="108" text-anchor="middle">chain c1042</text>
+  <rect x="360" y="30" width="140" height="96" rx="4" fill="var(--ok-soft)" stroke="currentColor"/>
+  <text x="430" y="56" text-anchor="middle">seq 1043</text>
+  <text x="430" y="82" text-anchor="middle" fill="var(--muted)">event, args</text>
+  <text x="430" y="108" text-anchor="middle">chain c1043</text>
+  <rect x="530" y="30" width="140" height="96" rx="4" fill="var(--warn-soft)" stroke="currentColor"/>
+  <text x="600" y="56" text-anchor="middle">seq 1044</text>
+  <text x="600" y="82" text-anchor="middle" fill="var(--muted)">event, args</text>
+  <text x="600" y="108" text-anchor="middle">chain c1044</text>
+  <line x1="160" y1="104" x2="188" y2="104" stroke="currentColor" marker-end="url(#def-e-l1-chain-arrow)"/>
+  <line x1="330" y1="104" x2="358" y2="104" stroke="currentColor" marker-end="url(#def-e-l1-chain-arrow)"/>
+  <line x1="500" y1="104" x2="528" y2="104" stroke="currentColor" marker-end="url(#def-e-l1-chain-arrow)"/>
+  <line x1="430" y1="126" x2="430" y2="168" stroke="currentColor" stroke-dasharray="5 3" marker-end="url(#def-e-l1-chain-arrow)"/>
+  <text x="440" y="152" fill="var(--muted)">export</text>
+  <rect x="20" y="170" width="480" height="44" rx="4" fill="var(--surface)" stroke="currentColor"/>
+  <text x="260" y="197" text-anchor="middle">server holds: seq 1043, chain c1043, receive time</text>
+  <text x="600" y="160" text-anchor="middle">after the last</text>
+  <text x="600" y="180" text-anchor="middle">export: the device</text>
+  <text x="600" y="200" text-anchor="middle">is the only copy</text>
+</svg>`,
+    },
+    {
       t: 'callout',
       kind: 'decision',
       title: 'Where does the integrity value come from?',
@@ -225,6 +389,34 @@ There's also a more specialised technique. It evolves the key forward after ever
 **MAC key or chain head held in an isolated environment, plus regular export:** the device can't rewrite what the server has already seen, and normal-world code can't forge new links. Choose this when the log is meant to be evidence after a compromise of the application.
 
 Choose from the threat model, and write down which adversary the log is expected to survive and which it isn't. Whichever you pick, export is what turns "tamper-evident on the device" into "tamper-evident to you".`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Code running on the device has the MAC key. It edits record 1042 and recomputes the chain values from 1042 up to 1050, the newest record. At the last export the server stored seq 1046 and its chain value. What reveals the rewrite?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'On-device verification, as the MAC on 1043 no longer matches its input',
+              why: `The rewriting code used the real key for every value after the edit, so each link checks out on the device. That's the limit of a key the attacker's code can use.`,
+            },
+            {
+              t: "The device's chain value at 1046 no longer equals the server's",
+              ok: true,
+              why: `The new chain passes through a different value at 1046, and the server's copy was out of the attacker's reach. Comparing the two exposes the rewrite of everything up to that point.`,
+            },
+            {
+              t: 'The sequence numbers, because an edited record leaves a gap behind',
+              why: `An edit in place keeps every record and every number, so there is no gap to find.`,
+            },
+            {
+              t: 'Nothing can, since a valid MAC chain proves the history is genuine',
+              why: `A valid chain proves only that something holding the key produced it. Here that includes the attacker's code, so you need an independent copy to compare with.`,
+            },
+          ],
+        },
+      ],
     },
     `## Rate limiting event classes an attacker can trigger
 
@@ -299,6 +491,36 @@ Production code must replace \`evlog_link()\` with a vetted MAC (HMAC-SHA-256 or
       ],
     }),
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A colleague replaces the byte-by-byte serialisation with a hash over the struct itself, as below. The device still verifies its own log. What goes wrong?',
+          code: `c = F(prev, (const uint8_t *)&rec, sizeof rec);`,
+          lang: 'c',
+          kind: 'code',
+          choices: [
+            {
+              t: 'Nothing, because the struct holds the same fields in the same order',
+              why: `The bytes of a struct in memory follow the compiler's layout and the processor's byte order, which a documented field order doesn't fix. Other code can't be sure of producing the same bytes.`,
+            },
+            {
+              t: 'The server may not reproduce the values, so it flags intact logs',
+              ok: true,
+              why: `A server parsing the documented format builds its own bytes, which need not match this compiler's layout or byte order. Its chain values then differ, and an untouched log looks tampered with.`,
+            },
+            {
+              t: 'The stored record grows past 20 bytes, so the ring holds fewer',
+              why: `The change affects only which bytes are fed to the hash. What is stored in each slot stays the same.`,
+            },
+            {
+              t: 'The chain becomes keyed, so an attacker can no longer recompute it',
+              why: `Feeding different bytes to the same function adds no key. Anyone who could recompute the chain before still can.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'predict',
       q: 'An attacker with an external flash programmer deletes the three newest records from a copy of this log and writes the image back. The log uses a MAC chain under a key they do not have. They cannot forge new records. Does on-device verification detect the deletion?',
       choices: [
@@ -350,6 +572,44 @@ This is where the other two measures come in. If the device exports its log at l
         OWN +
         ` When you test your own log's flood behaviour, do it against your own device on an isolated bench network.`,
     },
+    {
+      t: 'worked',
+      title: 'Checking a log design against a ten-year flood',
+      problem: `You're adding the event log to a product that must last **10 years**. The log region is **128 KiB** of SPI NOR: thirty-two **4 KiB** sectors. Records are **32 bytes**, because the record now carries a longer MAC tag. The datasheet in this example rates each sector for **10,000** erase cycles (use your own part's figure).
+
+Three event classes can be triggered from outside the device: BLE authentication failure, web authentication failure and malformed update request. Each can be driven at up to **50 events per second**. Does the log region survive a flood that lasts the product's whole life, without rate limiting and then with the token bucket from the listing?`,
+      steps: [
+        {
+          ask: 'How many records does one pass around the ring hold?',
+          md: `4,096 bytes ÷ 32 bytes = **128** records per sector, and 32 sectors × 128 = **4,096** records per pass. Each pass erases every sector once.`,
+        },
+        {
+          ask: 'How many records can be written before a sector reaches its rated cycles?',
+          md: `10,000 passes × 4,096 records = **40,960,000** records.`,
+        },
+        {
+          ask: 'How long does that last if all three classes flood with no rate limiting?',
+          md: `3 classes × 50 records/s = 150 records/s. 40,960,000 ÷ 150 = 273,067 s, which is about **3.2 days**. A determined flood would wear the region out in less than a week and evict the history every 4,096 ÷ 150 ≈ 27 s along the way.`,
+        },
+        {
+          ask: 'And with the token bucket, which lets a flooded class write about two records per minute (one event, one summary)?',
+          md: `3 classes × 2 records/min = 6 records/min. 40,960,000 ÷ 6 = 6,826,667 min. Divide by 60 × 24 × 365.25 and you get about **13.0 years**, more than the 10-year life even if the flood never stops.`,
+        },
+        {
+          ask: 'What do you do before this ships?',
+          md: `Confirm the rates instead of trusting the arithmetic. Count erase cycles in the host build with simulated flash, so the wear test costs no real part. Then flood each class at its maximum rate against a bench unit you own and count the records written per minute. Ship the limiter in a staged update to a few units first, and keep the high-value events in their own ring so a flood can't reach them at all.`,
+        },
+      ],
+      takeaway: `Divide total record endurance (sector records × sectors × rated cycles) by the worst rate an outsider can cause. Here rate limiting moved the answer from about 3 days to about 13 years, and a bench flood test is what shows the limiter really holds that rate.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Logging that wears out or fills the device',
+      md: `A logging change can break a working product in two quiet ways. An event class that writes faster than you planned wears out its flash sectors years early. A log kept as files in a shared file system or key-value store can fill it, and then the application's own writes (settings, calibration, update state) start to fail.
+
+So work out the wear budget for the worst rate an outsider can cause, give the log a fixed region or a hard size limit of its own, and check how many physical writes one log record costs in the storage layer underneath. Try the change on a development unit first, flood it at full rate, and roll it out in stages with the previous release kept as the way back.`,
+    },
     `## Verifying the logging design
 
 A log that has never been read back under test will fail the first time you need it. Put these checks in the test plan:
@@ -374,6 +634,14 @@ Design its security logging. You have four decisions to make:
 - what the server should conclude when a node's reported sequence number goes *down*.
 
 Then state one attack your design doesn't detect, and what it would cost to close that gap.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Causing each event on the bench without harming the unit',
+      md: `Several of the event tests above deliberately stress a device: lowering its supply through the brown-out threshold, starving the watchdog, offering a bad update. Do them on a development unit you own, never on one that controls a door, a valve or anything else live.
+
+Use a current-limited bench supply, check the datasheet's ratings first, and lower the voltage gradually, only as far as you need to cross the brown-out threshold. Then bring it back up the same way. Keep a known-good image and a working way to reflash the unit (a debug or recovery path) before you test the update and verification records. Read the log out afterwards with your decoding script, and remember that a fill or flood test uses up some of that unit's flash endurance, so keep that unit for testing.`,
+    },
     {
       t: 'refs',
       items: [

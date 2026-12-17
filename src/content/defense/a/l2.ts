@@ -115,7 +115,7 @@ derive_entry(uint32_t slot, const uint8_t *salt, uint32_t *salt_len, uint8_t *ou
 export default {
   id: 'def-a-tee',
   title: 'Trusted execution environments and hardware isolation',
-  minutes: 55,
+  minutes: 66,
   summary:
     'Two worlds on one processor. You learn how TrustZone for Armv8-M, TrustZone with a trusted OS on Cortex-A, and RISC-V PMP each separate a small trusted side from everything else, and why the interface between the worlds becomes the place attacks go.',
   skills: ['def-a-tee-partition', 'def-a-secure-api-review', 'def-a-ns-pointer-check'],

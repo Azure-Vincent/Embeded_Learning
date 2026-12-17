@@ -38,7 +38,7 @@ const lessons: Lesson[] = [
   {
     id: 'dbg-formats-elf',
     title: 'Firmware files: ELF, bin, hex and what is inside them',
-    minutes: 60,
+    minutes: 70,
     summary:
       'What your build really leaves behind, and the binutils commands you use to take it apart. We try each one on an ELF you build yourself.',
     skills: ['dbg-elf-inspect'],
@@ -925,7 +925,7 @@ Checking your own release is the same exercise from the other side. Run \`string
   {
     id: 'dbg-extraction',
     title: 'Identifying a chip and reading its firmware back',
-    minutes: 50,
+    minutes: 60,
     summary:
       'You start from the markings on a chip and get to its datasheet, then read the flash from a board you own. Then we look at the locks that stop other people doing the same to your product.',
     skills: ['dbg-fw-extract'],
@@ -1542,7 +1542,7 @@ Don't skip this step. A defence you have not tried to defeat with the attacker's
   {
     id: 'dbg-static-analysis',
     title: 'Reading a firmware image: triage, disassembly and Ghidra',
-    minutes: 70,
+    minutes: 80,
     summary:
       'You work out the load address from the vector table, use strings and constants as landmarks, read short pieces of disassembly, and set up Ghidra for a raw image.',
     skills: ['dbg-fw-triage', 'dbg-disasm-read'],
@@ -2228,7 +2228,7 @@ Finding a **public** key in the image is not a problem. A public key isn't a sec
   {
     id: 'dbg-boot-analysis',
     title: 'Analysing a boot chain: what does each stage check?',
-    minutes: 45,
+    minutes: 55,
     summary:
       'A structured way to examine the ROM, bootloader and application stages of a boot chain. You apply it to your own designs and to the course platforms.',
     skills: ['dbg-boot-analyse'],

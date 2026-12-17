@@ -192,6 +192,11 @@ for (const id of ids) {
     checkBlocks(w, l.blocks || []);
     const types = (l.blocks || []).map((b) => (typeof b === 'string' ? 'md' : b.t));
     if (!types.includes('predict')) E(w, 'lesson needs a predict block');
+    // reinforcement through the lesson (docs/CONTENT_GUIDE.md, Teaching sequence)
+    const count = (t: string): number => types.filter((x) => x === t).length;
+    if (count('check') < 2) E(w, `lesson needs at least 2 quick checks spread through it, has ${count('check')}`);
+    if (count('worked') < 1) E(w, 'lesson needs at least one worked example (t: worked)');
+    if (count('figure') < 1) E(w, 'lesson needs at least one figure');
     if (!types.includes('exercise') && !types.includes('widget')) E(w, 'lesson needs an exercise or widget');
     checkQs(w, l.quiz, 5);
   }

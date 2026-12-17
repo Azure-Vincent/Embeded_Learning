@@ -8,7 +8,7 @@ export default [
   {
     id: 'mcu-stack-heap-endian',
     title: 'Stack, heap, static memory and byte order',
-    minutes: 55,
+    minutes: 65,
     summary:
       'The three ways your firmware uses RAM, how each one fails on a chip with no memory protection, and the order in which the bytes of a multi-byte value are laid out in memory.',
     skills: ['mcu-sk-stack', 'mcu-sk-endian'],
@@ -664,7 +664,7 @@ Here's the answer, step by step:
   {
     id: 'mcu-cortex-m',
     title: 'Arm Cortex-M architecture',
-    minutes: 60,
+    minutes: 72,
     summary:
       'A tour of the Cortex-M core: its registers, modes and stacks, how it takes exceptions, faults and the MPU, and what differs between the Cortex-M4F in the MAX78000 and the Cortex-M0+ in the MSPM0L2228.',
     skills: ['mcu-sk-cortexm', 'mcu-sk-irq'],
@@ -1422,7 +1422,7 @@ useful. Four questions will shape your design. Each comes with the direction the
   {
     id: 'mcu-riscv',
     title: 'RISC-V architecture',
-    minutes: 50,
+    minutes: 60,
     summary:
       "An open instruction set built from a small base and optional extensions. You'll learn the registers and their ABI names, the control and status registers that run the trap mechanism, and where RISC-V appears on the course platforms.",
     skills: ['mcu-sk-riscv', 'mcu-sk-irq'],

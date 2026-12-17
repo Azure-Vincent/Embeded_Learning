@@ -23,7 +23,7 @@ if (ret != 0) { goto fail; }                 /* never "log and continue" */
 export default {
   id: 'def-c-secure-channels',
   title: 'Secure channels for constrained devices',
-  minutes: 55,
+  minutes: 66,
   summary:
     "We look at what TLS and DTLS guarantee, how a device checks who it's talking to, and the handful of configuration failures that turn an encrypted link into an open one.",
   skills: ['def-c-channel-requirements', 'def-c-tls-review', 'def-c-device-identity'],

@@ -8,7 +8,7 @@ export default [
   {
     id: 'mcu-gpio-arch',
     title: 'GPIO architecture',
-    minutes: 40,
+    minutes: 47,
     summary:
       'We look at what sits between a register bit and a package pin: direction, output latch, input synchroniser, the pin multiplexer, pulls and drive strength.',
     skills: ['mcu-sk-gpio', 'mcu-sk-bitops'],
@@ -712,7 +712,7 @@ The general lesson is that a pin has a life before \`main()\`, and external part
   {
     id: 'mcu-clocks',
     title: 'Clock systems and oscillators',
-    minutes: 40,
+    minutes: 50,
     summary:
       'Every flip-flop in the chip waits for a clock edge. We look at where those edges come from, how accurate they are, and what happens to a peripheral whose clock is off.',
     skills: ['mcu-sk-clock'],
@@ -1231,7 +1231,7 @@ the energy spent listening, small.`,
   {
     id: 'mcu-interrupts',
     title: 'Interrupts and interrupt service routines',
-    minutes: 50,
+    minutes: 61,
     summary:
       "How hardware forces the CPU to stop what it's doing, what it saves for you, what it doesn't, and the rules that keep handlers from breaking the rest of the program.",
     skills: ['mcu-sk-irq'],
@@ -1838,7 +1838,7 @@ This is the "shared data hazard" in its smallest form. The RTOS section generali
   {
     id: 'mcu-timers-watchdog',
     title: 'Timers, counters and watchdogs',
-    minutes: 50,
+    minutes: 61,
     summary:
       'A timer is a counter with a clock. From that one idea we get delays, PWM, input measurement, the system tick, and the supervisor that resets a hung system.',
     skills: ['mcu-sk-timer', 'mcu-sk-wdt'],

@@ -6,7 +6,7 @@ import type { Lesson } from '../../../core/types.ts';
 const history: Lesson = {
   id: 'ectf-plat-history',
   title: 'What MITRE eCTF is and how its hardware has changed',
-  minutes: 35,
+  minutes: 42,
   summary:
     'Ten years of reference designs used six processor families. Treat the platform as a variable, and treat the year’s rules as the authority.',
   skills: ['ectf-plat-year-map'],
@@ -498,7 +498,7 @@ Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
 const esp32: Lesson = {
   id: 'ectf-plat-esp32',
   title: 'ESP32 as the introductory platform',
-  minutes: 40,
+  minutes: 50,
   summary:
     'A cheap board with real secure boot, flash encryption and eFuses that you can learn on. It is also a different machine from any eCTF kit.',
   skills: ['ectf-plat-esp32-security'],
@@ -1195,7 +1195,7 @@ Lessons 3 and 4 answer the same questions for the two eCTF parts, and lesson 5 p
 const max78000: Lesson = {
   id: 'ectf-plat-max78000',
   title: 'Analog Devices MAX78000FTHR (eCTF 2024 and 2025)',
-  minutes: 50,
+  minutes: 57,
   summary:
     'A Cortex-M4F with a RISC-V coprocessor, flash at 0x10000000 and an on-board DAPLink, with two years of quite different build tooling around it.',
   skills: ['ectf-plat-max78000-map'],

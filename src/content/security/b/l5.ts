@@ -81,7 +81,7 @@ void boot(const img_hdr_t *hdr)     /* hdr points at the start of the applicatio
 export default {
   id: 'sec-b-boot-update-debug',
   title: 'Insecure bootloaders, update paths and exposed debug interfaces',
-  minutes: 55,
+  minutes: 65,
   summary:
     'Every product has routes that carry code in and routes that can carry data out. We look at what goes wrong when one is left open, and how you close and test each of them.',
   skills: ['sec-b-update-review', 'sec-b-debug-lockdown'],

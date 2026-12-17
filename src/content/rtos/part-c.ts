@@ -121,7 +121,7 @@ const lessons: Lesson[] = [
   {
     id: 'rtos-mutex-inversion',
     title: 'Mutexes and priority inversion',
-    minutes: 55,
+    minutes: 63,
     summary: `What a mutex gives you (ownership, hold time, recursion), how a low-priority task can stall a high-priority one indefinitely, and how priority inheritance bounds that. We also cover where inheritance stops helping, and the Mars Pathfinder resets.`,
     skills: ['rtos-sk-mutex', 'rtos-sk-inversion'],
     blocks: [
@@ -718,7 +718,7 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
   {
     id: 'rtos-deadlock',
     title: 'Deadlocks',
-    minutes: 40,
+    minutes: 50,
     summary: `A deadlock needs four conditions to hold at the same time. We look at each one, then at how you break one of them by design: lock ordering, timeouts with back-off, and not nesting locks at all.`,
     skills: ['rtos-sk-deadlock'],
     blocks: [
@@ -1246,7 +1246,7 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
   {
     id: 'rtos-realtime',
     title: 'Timing constraints and real-time scheduling',
-    minutes: 60,
+    minutes: 71,
     summary: `What deadlines, latency and jitter mean, and how to describe tasks with the periodic task model. From there: rate-monotonic priorities and the Liu-Layland bound, response-time analysis, measuring with a GPIO and a logic analyser, and sizing stacks.`,
     skills: ['rtos-sk-rma', 'rtos-sk-measure', 'rtos-sk-periodic'],
     blocks: [
@@ -1859,7 +1859,7 @@ If you need the last 20 % of the CPU, make the periods harmonic or buy a faster 
   {
     id: 'rtos-design',
     title: 'Designing inter-task communication',
-    minutes: 50,
+    minutes: 60,
     summary: `How to decide who owns each piece of data, and when to pass messages or share memory. We also cover pipelines and back-pressure, drawing a task diagram, giving each peripheral one owner, and supervising tasks with a watchdog.`,
     skills: ['rtos-sk-design', 'rtos-sk-ipc-choose'],
     blocks: [

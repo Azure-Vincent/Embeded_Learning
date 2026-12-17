@@ -16,7 +16,7 @@ For the real rules, requirements and schedule of any year, read that year's offi
 const workflow: Lesson = {
   id: 'ectf-prep-workflow',
   title: 'How the work is organised: specification, design, review',
-  minutes: 40,
+  minutes: 50,
   summary: `You'll turn a specification into numbered requirements you can test, and see what a team has to hand over at the end.`,
   skills: ['ectf-prep-requirements'],
   blocks: [
@@ -493,7 +493,7 @@ Whichever it turns out to be, the resolution becomes text in your requirements l
 const architecture: Lesson = {
   id: 'ectf-prep-architecture',
   title: 'Designing a secure embedded architecture',
-  minutes: 55,
+  minutes: 62,
   summary: `We start with the threat model, then work through trust boundaries, attack surface, where secrets live and what the device does when something fails.`,
   skills: ['ectf-prep-architecture'],
   blocks: [
@@ -982,7 +982,7 @@ You can take a general rule from this: **the component that enforces a property 
 const blocks3: Lesson = {
   id: 'ectf-prep-building-blocks',
   title: 'Defensive building blocks and how to verify them',
-  minutes: 75,
+  minutes: 85,
   summary: `Six building blocks: authentication, protected data, freshness, signed updates, access control and provisioning. For each one you'll see the design choice, the usual mistake, and the test that catches it.`,
   skills: ['ectf-prep-building-blocks', 'ectf-prep-negative-tests'],
   blocks: [

@@ -124,7 +124,7 @@ int sys_adc_read(uint32_t channel, uint16_t *out, uint32_t n)
 export default {
   id: 'def-b-rtos-isolation',
   title: 'RTOS security: privilege, isolation and the system-call boundary',
-  minutes: 55,
+  minutes: 65,
   summary:
     "A classic RTOS runs every task in one address space with full privilege, so if one task is compromised, the whole device is. You'll see how MPU-backed task isolation, a validated system-call boundary, guarded stacks and a trimmed configuration limit the damage.",
   skills: ['def-b-partition-domains', 'def-b-syscall-validate', 'def-b-stack-protect'],

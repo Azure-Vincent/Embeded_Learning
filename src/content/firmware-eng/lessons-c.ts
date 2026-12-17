@@ -9,7 +9,7 @@ const C = String.raw;
 const build: Lesson = {
   id: 'fw-build',
   title: 'Compilation, linking and the tools that inspect the result',
-  minutes: 75,
+  minutes: 85,
   summary:
     'You will see what each build stage produces and learn to read object files, symbols, sections and the map file. We then look at why code behaves differently when it is optimised, and how warnings, static analysis and sanitizers find bugs before the hardware does.',
   skills: ['fw-toolchain-inspect', 'fw-link-errors', 'fw-sanitizers'],
@@ -981,7 +981,7 @@ Here's how to check your prediction for task 2. The storage array grows from 64 
 const cross: Lesson = {
   id: 'fw-cross',
   title: 'Cross-compilation, toolchains and reproducible builds',
-  minutes: 60,
+  minutes: 70,
   summary:
     'We take a cross toolchain apart to see what it consists of and what the C library, startup file and linker script each contribute. Then you will see how ESP-IDF, the MSDK and the TI SDK wrap it, and why a build must be reproducible.',
   skills: ['fw-cross-build', 'fw-repro-build'],
@@ -1728,7 +1728,7 @@ Then test the idea against this section's host example. Clone the repository int
 const testing: Lesson = {
   id: 'fw-testing',
   title: 'Testing firmware',
-  minutes: 55,
+  minutes: 65,
   summary:
     'You will write unit tests that run on the host, see what a fake HAL makes testable, and find out where hardware-in-the-loop fits. We also cover how to derive test cases from requirements, and why every bug gets a regression test.',
   skills: ['fw-host-test', 'fw-sanitizers'],

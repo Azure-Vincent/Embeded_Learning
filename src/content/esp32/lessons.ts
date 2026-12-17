@@ -80,7 +80,7 @@ const lessons: Lesson[] = [];
 lessons.push({
   id: 'esp-l-arch',
   title: 'ESP32 architecture, variants and pins',
-  minutes: 40,
+  minutes: 47,
   summary: `We'll look at what's inside the metal can, how the family members differ, and which pins will cause you trouble.`,
   skills: ['esp-choose-chip', 'esp-pin-plan'],
   blocks: [
@@ -535,7 +535,7 @@ Now the cost. You give up the second core and the higher clock of the ESP32 and 
 lessons.push({
   id: 'esp-l-idf',
   title: 'The ESP-IDF environment: build, flash, monitor',
-  minutes: 50,
+  minutes: 59,
   summary: `You'll learn how a project is laid out and configured, which three images end up in flash, and what idf.py and esptool actually do.`,
   skills: ['esp-idf-project', 'esp-flash-layout', 'esp-build-flash', 'esp-size'],
   blocks: [
@@ -1072,7 +1072,7 @@ This is worth practising because telling which stage printed the last line is th
 lessons.push({
   id: 'esp-l-frameworks',
   title: 'Arduino versus ESP-IDF, and writing C and C++ for it',
-  minutes: 45,
+  minutes: 52,
   summary: `We'll see what Arduino hides, what app_main really is, and how ESP-IDF code reports errors and writes logs.`,
   skills: ['esp-arduino-map', 'esp-error-handling', 'esp-logging'],
   blocks: [
@@ -1661,7 +1661,7 @@ void app_main(void)
 lessons.push({
   id: 'esp-l-gpio',
   title: 'GPIO: digital outputs and inputs',
-  minutes: 45,
+  minutes: 55,
   summary: `We'll go through gpio_config_t field by field, see what the registers underneath do, and find out why a floating input gives you readings you can't trust.`,
   skills: ['esp-gpio-config', 'esp-pin-plan'],
   blocks: [
@@ -2166,7 +2166,7 @@ This arrangement is called wired-AND, and it's exactly how I2C's SDA and SCL wor
 lessons.push({
   id: 'esp-l-interrupts',
   title: 'Interrupt handling',
-  minutes: 50,
+  minutes: 57,
   summary: `You'll set up GPIO interrupts, learn what an ISR may not do and what IRAM_ATTR is for, and hand the real work to a task.`,
   skills: ['esp-gpio-isr'],
   blocks: [
@@ -2694,7 +2694,7 @@ If you drive the pin from a signal generator or another board, set and measure i
 lessons.push({
   id: 'esp-l-adc',
   title: 'Analog input and the ADC',
-  minutes: 45,
+  minutes: 55,
   summary: `We'll cover the oneshot driver, attenuation and calibration, and how to end up with a number you can trust.`,
   skills: ['esp-adc-read'],
   blocks: [
@@ -3222,7 +3222,7 @@ Third, decide whether one calibration handle can serve both this channel and a b
 lessons.push({
   id: 'esp-l-ledc',
   title: 'PWM with LEDC',
-  minutes: 40,
+  minutes: 49,
   summary: `You'll build PWM from a timer plus a channel, see why frequency trades against resolution, and use hardware fades.`,
   skills: ['esp-ledc-pwm'],
   blocks: [
@@ -3680,7 +3680,7 @@ Then say what would happen to the step count if you had chosen 8 bits without th
 lessons.push({
   id: 'esp-l-timers',
   title: 'Hardware timers: gptimer and esp_timer',
-  minutes: 40,
+  minutes: 50,
   summary: `You'll count a known clock to measure time and schedule work, and learn what a timer callback is allowed to do.`,
   skills: ['esp-timer'],
   blocks: [
@@ -4188,7 +4188,7 @@ Then look up the capture feature of the MCPWM peripheral or the RMT peripheral i
 lessons.push({
   id: 'esp-l-uart',
   title: 'UART communication',
-  minutes: 40,
+  minutes: 50,
   summary: `You'll install the driver on a second port, choose its pins, and leave the console alone.`,
   skills: ['esp-uart'],
   blocks: [
@@ -4705,7 +4705,7 @@ Then list what goes wrong if the receiving board's task is busy for 300 ms while
 lessons.push({
   id: 'esp-l-i2c',
   title: 'I2C with the master driver',
-  minutes: 45,
+  minutes: 55,
   summary: `You'll work with bus and device handles, probe for a device, read a register with a repeated start, and size the pull-ups.`,
   skills: ['esp-i2c'],
   blocks: [
@@ -5236,7 +5236,7 @@ Propose two changes and say which you'd choose. Consider the bus speed, splittin
 lessons.push({
   id: 'esp-l-spi',
   title: 'SPI: bus, device, transaction',
-  minutes: 45,
+  minutes: 54,
   summary: `We'll cover clock modes, the three ESP-IDF structures, chip select, and where DMA comes in.`,
   skills: ['esp-spi'],
   blocks: [
@@ -5750,7 +5750,7 @@ Finally, decide whether the display pins must be the controller's IO MUX pins, a
 lessons.push({
   id: 'esp-l-freertos',
   title: 'FreeRTOS fundamentals on ESP-IDF',
-  minutes: 55,
+  minutes: 65,
   summary: `We'll cover tasks, stacks and priorities, blocking, queues and mutexes, and what having two cores changes.`,
   skills: ['esp-freertos-tasks', 'esp-freertos-sync'],
   blocks: [
@@ -6295,7 +6295,7 @@ Explain three things: why the rate differs so sharply, why "it passed testing on
 lessons.push({
   id: 'esp-l-wdt',
   title: 'Watchdog configuration',
-  minutes: 35,
+  minutes: 44,
   summary: `We'll look at the interrupt and task watchdogs, what their logs look like, and how to feed one honestly.`,
   skills: ['esp-wdt'],
   blocks: [
@@ -6761,7 +6761,7 @@ Consider what each design does when the communications task is legitimately bloc
 lessons.push({
   id: 'esp-l-nvs',
   title: 'Flash storage and NVS',
-  minutes: 40,
+  minutes: 50,
   summary: `You'll see how flash behaves and what a partition is, then store settings as keys and values.`,
   skills: ['esp-nvs', 'esp-flash-layout'],
   blocks: [
@@ -7253,7 +7253,7 @@ Redesign the storage so that the pair is always consistent. Consider storing bot
 lessons.push({
   id: 'esp-l-wireless',
   title: 'Wi-Fi and Bluetooth',
-  minutes: 55,
+  minutes: 65,
   summary: `We'll treat station mode as a set of events, then cover reconnection, power, the BLE GATT concepts and the security basics.`,
   skills: ['esp-wifi-sta', 'esp-ble-gatt'],
   blocks: [
@@ -7842,7 +7842,7 @@ There's no universal answer here. The point of the exercise is to see that the c
 lessons.push({
   id: 'esp-l-debug',
   title: 'Serial debugging, panics and crash analysis',
-  minutes: 45,
+  minutes: 55,
   summary: `You'll read the boot log, decode a Guru Meditation backtrace, and find out why the chip last reset.`,
   skills: ['esp-panic-decode', 'esp-logging'],
   blocks: [

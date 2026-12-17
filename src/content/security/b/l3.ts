@@ -129,7 +129,7 @@ const figLimiter = `<svg viewBox="0 0 700 245" xmlns="http://www.w3.org/2000/svg
 export default {
   id: 'sec-b-authentication',
   title: 'Authentication weaknesses and bypasses',
-  minutes: 55,
+  minutes: 66,
   summary:
     "A login can stop meaning anything in five ways: shared secrets, leftover factory features, logic slips, unlimited guessing and leaky comparisons. You'll learn to spot and fix each one.",
   skills: ['sec-b-auth-review', 'sec-b-constant-time'],

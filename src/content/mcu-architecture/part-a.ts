@@ -8,7 +8,7 @@ export default [
   {
     id: 'mcu-what-is-mcu',
     title: 'Microcontrollers, microprocessors, SoCs and modules',
-    minutes: 30,
+    minutes: 37,
     summary:
       "What's inside the black rectangle, and why the answer decides how much board you have to design around it.",
     skills: ['mcu-sk-classify'],
@@ -460,7 +460,7 @@ section.`,
   {
     id: 'mcu-cpu-execution',
     title: 'How a CPU executes instructions',
-    minutes: 40,
+    minutes: 47,
     summary:
       'We follow the fetch, decode, execute loop that runs underneath every line of C, and see why a load/store machine makes register access look the way it does.',
     skills: ['mcu-sk-trace-exec'],
@@ -933,7 +933,7 @@ both under one protected section, and that is the subject of the RTOS section.`,
   {
     id: 'mcu-mmio',
     title: 'Registers and memory-mapped I/O',
-    minutes: 50,
+    minutes: 61,
     summary:
       "A peripheral register is an address. You'll learn to find it in a datasheet and write to it safely, and you'll see why the compiler has to be told it is special.",
     skills: ['mcu-sk-register', 'mcu-sk-bitops'],
@@ -1625,7 +1625,7 @@ in separate registers.`,
   {
     id: 'mcu-memory-types',
     title: 'Flash, SRAM, ROM, EEPROM and eFuses',
-    minutes: 40,
+    minutes: 51,
     summary:
       'We sort out which memory forgets at reset, which forgets at power-off, which wears out, and which can never be changed again.',
     skills: ['mcu-sk-memtype'],

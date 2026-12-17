@@ -88,7 +88,7 @@ const figRedZones = `<svg viewBox="0 0 640 230" xmlns="http://www.w3.org/2000/sv
 export default {
   id: 'sec-b-memory-safety',
   title: 'Memory-safety defects: buffer overflows',
-  minutes: 50,
+  minutes: 60,
   summary:
     "You'll see why one missing length check lets input rewrite a flag or a return address, and learn how to prevent that, detect it and test for it.",
   skills: ['sec-b-find-overflow', 'sec-b-bounded-copy', 'sec-b-sanitizer-tests'],

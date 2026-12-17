@@ -14,7 +14,7 @@ import type { Lesson } from '../../../core/types.ts';
 const dataAtRest: Lesson = {
   id: 'sec-a-data-at-rest',
   title: 'Flash encryption and protecting data at rest',
-  minutes: 45,
+  minutes: 53,
   summary: `What encrypting flash gets you and what it doesn't, how ESP32 chips do it, and why confidentiality without integrity is only half a mechanism.`,
   skills: ['sec-a-data-rest'],
   blocks: [
@@ -560,7 +560,7 @@ Both of these chips have an AES engine you can use through the vendor SDK. On th
 const secureUpdate: Lesson = {
   id: 'sec-a-secure-update',
   title: 'Secure firmware updates and anti-rollback',
-  minutes: 60,
+  minutes: 70,
   summary:
     'How to build an update mechanism that accepts only authentic, current firmware and survives losing power at any instant.',
   skills: ['sec-a-update', 'sec-a-secure-c'],
@@ -1234,7 +1234,7 @@ Work through each one against your design, and write down which test in your lis
 const debugAndMemory: Lesson = {
   id: 'sec-a-debug-memory-protection',
   title: 'Debug port protection and memory protection',
-  minutes: 60,
+  minutes: 70,
   summary:
     'How to close the doors that bypass every other mechanism, and how to limit what a bug in running firmware can reach.',
   skills: ['sec-a-debug-lock', 'sec-a-secure-c'],
@@ -1889,7 +1889,7 @@ This is a course exercise, not official competition guidance.`,
 const lifecycle: Lesson = {
   id: 'sec-a-security-lifecycle',
   title: 'A security lifecycle for a product',
-  minutes: 55,
+  minutes: 65,
   summary:
     'Where the security work happens between the first requirement and the last supported device. We go through requirements, review, coding rules, analysis, release hardening and response.',
   skills: ['sec-a-lifecycle', 'sec-a-secure-c'],

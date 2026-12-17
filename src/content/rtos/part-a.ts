@@ -9,7 +9,7 @@ const lessons: Lesson[] = [
   {
     id: 'rtos-baremetal',
     title: 'Bare-metal structures: superloop, flags and time-triggered loops',
-    minutes: 45,
+    minutes: 55,
     summary:
       'We look at what you can build with no operating system at all, how you reason about its timing, and the point where it stops being the right answer.',
     skills: ['rtos-sk-superloop'],
@@ -715,7 +715,7 @@ int main(void) {
   {
     id: 'rtos-sched-models',
     title: 'Cooperative versus preemptive scheduling',
-    minutes: 35,
+    minutes: 45,
     summary:
       'Who decides when a task stops running, the task itself or the kernel? We look at both answers and what each one costs.',
     skills: ['rtos-sk-sched-predict'],
@@ -1202,7 +1202,7 @@ After the change, field units occasionally report a corrupted configuration reco
   {
     id: 'rtos-freertos-arch',
     title: 'FreeRTOS architecture: what the kernel is made of',
-    minutes: 50,
+    minutes: 60,
     summary:
       "We open up the kernel: task control blocks, per-task stacks, ready lists, the tick, the idle task, the port layer, heap schemes and configuration. Then we look at how ESP-IDF's FreeRTOS differs.",
     skills: ['rtos-sk-config'],
@@ -1855,7 +1855,7 @@ The firmware has been running on an ESP32-C3 for months. It's now being moved to
   {
     id: 'rtos-task-sched',
     title: 'Task states, priorities and periodic work',
-    minutes: 50,
+    minutes: 60,
     summary:
       "We cover the four task states (Running, Ready, Blocked, Suspended), time slicing and starvation, and why vTaskDelay drifts where vTaskDelayUntil doesn't.",
     skills: ['rtos-sk-sched-predict', 'rtos-sk-periodic'],

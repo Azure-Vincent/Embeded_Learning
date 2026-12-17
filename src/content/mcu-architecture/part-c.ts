@@ -8,7 +8,7 @@ export default [
   {
     id: 'mcu-dma-adc',
     title: 'DMA, ADC and DAC peripherals',
-    minutes: 45,
+    minutes: 56,
     summary:
       'How data gets moved without the CPU doing the work, and the digital side of analogue conversion: how a SAR converter spends its clock cycles and who tells it when to start.',
     skills: ['mcu-sk-dma-adc'],
@@ -575,7 +575,7 @@ Here is one design that works:
   {
     id: 'mcu-boot',
     title: 'Reset, bootloaders and the first instruction',
-    minutes: 50,
+    minutes: 60,
     summary:
       'What happens between the reset pin being released and main(): reset causes, ROM code, vector tables, second-stage bootloaders, and what each stage trusts.',
     skills: ['mcu-sk-boot'],
@@ -1197,7 +1197,7 @@ The idea is to follow the boot chain in order and see how far it gets:
   {
     id: 'mcu-memory-map-linker',
     title: 'Memory maps and linker scripts',
-    minutes: 55,
+    minutes: 65,
     summary:
       'How the build decides which address every function and variable gets, why initialised variables exist twice, and how to read the map file that records all of it.',
     skills: ['mcu-sk-linker'],

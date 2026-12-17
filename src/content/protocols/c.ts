@@ -211,7 +211,7 @@ const lessons: Lesson[] = [
   {
     id: 'proto-framing',
     title: 'Data framing and packet structures',
-    minutes: 50,
+    minutes: 62,
     summary:
       'How you turn a stream of bytes into messages: delimiters, byte stuffing, length fields and headers, and how to write a parser that recovers after it receives garbage.',
     skills: ['proto-frame-design'],
@@ -910,7 +910,7 @@ Each rule costs a few lines of code.`,
   {
     id: 'proto-crc',
     title: 'Checksums and CRC',
-    minutes: 50,
+    minutes: 60,
     summary:
       'What a sum, an XOR and a CRC each catch, how you compute a CRC by hand, why the name "CRC-16" doesn\'t tell you enough to implement one, and what none of these checks protect against.',
     skills: ['proto-crc'],
@@ -1538,7 +1538,7 @@ Security engineering depends on being exact about which property a mechanism pro
   {
     id: 'proto-arbitration',
     title: 'Bus arbitration: who talks when',
-    minutes: 35,
+    minutes: 41,
     summary:
       "What happens when two devices start sending at once: how I2C and CAN settle it on the wire, why SPI, UART and USB never have to, and what you do on RS-485, where the wire can't help.",
     skills: ['proto-arbitration'],
@@ -1904,7 +1904,7 @@ These are the elements CAN is built from, and here we've derived them from the p
   {
     id: 'proto-debug',
     title: 'Communication errors and troubleshooting',
-    minutes: 50,
+    minutes: 60,
     summary:
       "How to find a communication fault: a fixed order of checks from power up to protocol, a catalogue of symptoms and what they mean, and how to use a logic analyser so that it doesn't mislead you.",
     skills: ['proto-debug', 'proto-logic-analyzer'],

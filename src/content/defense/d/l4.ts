@@ -51,7 +51,7 @@ Owner / review  Firmware lead; reviewed at each release
 export default {
   id: 'def-d-attack-to-control',
   title: 'Mapping attacks to controls and prioritising by risk',
-  minutes: 60,
+  minutes: 70,
   summary:
     'A threat list tells you what could happen. In this lesson you add three things to it. An attack tree shows how each threat would be carried out. A control map shows what stops, notices and answers each step. And a risk estimate under real constraints tells you what to fix first and what to write down as accepted.',
   skills: ['def-d-attack-tree', 'def-d-control-map', 'def-d-risk-rank'],

@@ -145,7 +145,7 @@ const figRevokeSlots = `<svg viewBox="0 0 680 200" xmlns="http://www.w3.org/2000
 const threatModel: Lesson = {
   id: 'sec-a-threat-model',
   title: 'Embedded threat modelling',
-  minutes: 45,
+  minutes: 52,
   summary: `Before you choose a single mechanism, you decide what you're protecting, who you're protecting it from, and which doors they could come through.`,
   skills: ['sec-a-threat-model'],
   blocks: [
@@ -610,7 +610,7 @@ Read the exact wording at [rules.ectf.mitre.org/2026/specs/security_reqs.html](h
 const cryptoBlocks: Lesson = {
   id: 'sec-a-crypto-blocks',
   title: 'Cryptographic building blocks for firmware engineers',
-  minutes: 60,
+  minutes: 70,
   summary: `Hashes, MACs, signatures and authenticated encryption: what each one guarantees, what it doesn't, and the conditions that have to hold for the guarantee to be real.`,
   skills: ['sec-a-crypto-choose', 'sec-a-secure-c'],
   blocks: [
@@ -1298,7 +1298,7 @@ How would you repair it? You might reach for a CRC inside the plaintext, but tha
 const secureBoot: Lesson = {
   id: 'sec-a-secure-boot',
   title: 'Secure boot and the chain of trust',
-  minutes: 55,
+  minutes: 66,
   summary: `How a device starts from code that can't be changed and decides, one stage at a time, that the next thing it's about to run is authentic.`,
   skills: ['sec-a-secure-boot'],
   blocks: [
@@ -1941,7 +1941,7 @@ For the MAX78000, this course's fact sheet does not cover its ROM bootloader or 
 const keyManagement: Lesson = {
   id: 'sec-a-key-management',
   title: 'Key management and secure key storage',
-  minutes: 50,
+  minutes: 60,
   summary: `Which keys exist in a product, where each one lives, how devices get them, and what you do when one leaks.`,
   skills: ['sec-a-keys'],
   blocks: [

@@ -51,7 +51,7 @@ void valve_security_config(void)
 export default {
   id: 'def-c-wireless',
   title: 'Wi-Fi and Bluetooth Low Energy security',
-  minutes: 55,
+  minutes: 65,
   summary:
     'Radio links reach people who never touch the device. We look at what Wi-Fi and BLE link security give you, where provisioning and pairing go wrong, and when you need to authenticate above the link.',
   skills: ['def-c-wifi-provisioning', 'def-c-ble-pairing', 'def-c-gatt-permissions'],

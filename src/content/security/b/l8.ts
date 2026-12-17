@@ -52,7 +52,7 @@ void derive_session_key(const uint8_t nonce[16], uint8_t session[32])
 export default {
   id: 'sec-b-physical',
   title: 'Physical tampering and the limits of software',
-  minutes: 45,
+  minutes: 56,
   summary:
     'What changes when the adversary holds the board and can read memories, probe buses and replace parts. We cover tamper evidence, tamper response and secure elements, and how all of it feeds back into your threat model.',
   skills: ['sec-b-physical-threats'],

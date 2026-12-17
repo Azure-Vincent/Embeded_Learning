@@ -61,7 +61,7 @@ bool msg_verify(const uint8_t *msg, size_t msg_len, const uint8_t *tag, size_t t
 export default {
   id: 'sec-b-side-channels',
   title: 'Side-channel leakage',
-  minutes: 50,
+  minutes: 61,
   summary:
     "A function can return the right answer and still leak a secret through how long it takes, how much current it draws and what it radiates. We look at what leaks, why it leaks, and how you write and test code that doesn't.",
   skills: ['sec-b-side-channel', 'sec-b-constant-time'],

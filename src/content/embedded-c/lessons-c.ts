@@ -7,7 +7,7 @@ import type { Lesson } from '../../core/types.ts';
 const isrSafe: Lesson = {
   id: 'ec-interrupt-safe',
   title: 'Interrupt-safe programming',
-  minutes: 65,
+  minutes: 75,
   summary:
     'What goes wrong when an interrupt handler and your main program touch the same data, and the handful of patterns that make sharing it safe.',
   skills: ['ec-isr-shared-data', 'ec-ring-buffer'],
@@ -1133,7 +1133,7 @@ The RTOS section extends this to tasks, where waiting *is* possible and brings i
 const alignment: Lesson = {
   id: 'ec-alignment',
   title: 'Memory alignment',
-  minutes: 70,
+  minutes: 80,
   summary:
     'Why types have alignment requirements, where struct padding comes from, what packed structs cost you, and how to move data to and from a wire format without relying on any of it.',
   skills: ['ec-alignment-padding', 'ec-serialize'],
@@ -2088,7 +2088,7 @@ attribute, so that the requirement is in the code and enforced by the toolchain.
 const defensive: Lesson = {
   id: 'ec-defensive-c',
   title: 'Defensive C',
-  minutes: 70,
+  minutes: 80,
   summary:
     'Four habits for data you do not control: give every copy a bound, check every length that comes from outside, look at every return value, and do size arithmetic so that it cannot wrap.',
   skills: ['ec-bounded-copy', 'ec-validate-lengths'],

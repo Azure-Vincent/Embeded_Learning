@@ -9,7 +9,7 @@ const C = String.raw;
 const hal: Lesson = {
   id: 'fw-hal',
   title: 'Hardware abstraction layers',
-  minutes: 50,
+  minutes: 57,
   summary:
     'Where you draw the line between logic and hardware, two ways to implement that boundary in C, and how the same application runs on a PC, a fake and a microcontroller.',
   skills: ['fw-hal-design', 'fw-host-test'],
@@ -643,7 +643,7 @@ Check your answer against these questions:
 const drivers: Lesson = {
   id: 'fw-drivers',
   title: 'Device drivers',
-  minutes: 65,
+  minutes: 76,
   summary:
     'The parts every driver has, how blocking, interrupt-driven and DMA designs differ, and the habits that make a driver trustworthy: status codes, a timeout on every wait, and a stated reentrancy rule.',
   skills: ['fw-driver-write'],
@@ -1347,7 +1347,7 @@ Then write a range check that cannot be fooled by wrap-around. (The sizes descri
 const arch: Lesson = {
   id: 'fw-arch',
   title: 'Modular firmware architecture',
-  minutes: 60,
+  minutes: 67,
   summary:
     "Layers and the direction dependencies may point, how you keep state out of global-variable soup, when a superloop is enough and when it isn't, and firmware-wide policies for errors, assertions, logging and versions.",
   skills: ['fw-architecture'],

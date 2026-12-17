@@ -6,7 +6,7 @@ import type { Lesson } from '../../core/types.ts';
 const learning: Lesson = {
   id: 'fnd-how-to-learn',
   title: 'How this course works and how engineers learn',
-  minutes: 35,
+  minutes: 45,
   summary:
     'Predict, attempt, explain. Why reading something is different from being able to do it, and how to read the two datasheet tables that keep your parts alive.',
   skills: ['fnd-learn-loop', 'fnd-datasheet'],
@@ -593,7 +593,7 @@ number copied from a course is one more thing that could be out of date.`,
 const bench: Lesson = {
   id: 'fnd-bench',
   title: 'Your hardware bench in three tiers',
-  minutes: 45,
+  minutes: 52,
   summary:
     'What to buy first, what to add later, what each instrument is for, which boards are for learning and which are competition hardware, and how to keep yourself and your parts safe.',
   skills: ['fnd-bench-plan', 'fnd-safety'],
@@ -1074,7 +1074,7 @@ tool.`,
 const linux: Lesson = {
   id: 'fnd-linux',
   title: 'Linux command line and Ubuntu setup for embedded work',
-  minutes: 50,
+  minutes: 60,
   summary:
     "The shell commands you'll use most, how a USB board becomes /dev/ttyUSB0, why you need the dialout group, and which services take over a serial port without telling you.",
   skills: ['fnd-linux-serial'],

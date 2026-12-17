@@ -38,7 +38,7 @@ Customer text:  "Skylark FC releases 3.0.0 to 3.2.0 are not affected, because th
 export default {
   id: 'def-d-vuln-management',
   title: 'Vulnerability management and patching for fielded devices',
-  minutes: 55,
+  minutes: 65,
   summary:
     'Vulnerability reports reach you from four directions. You use triage to decide whether each one matters for this product. The embedded constraints decide how fast a fix can reach a device, and the patch gap measures how well you did.',
   skills: ['def-d-vuln-triage', 'def-d-disclosure-policy', 'def-d-patch-gap'],

@@ -973,6 +973,31 @@ To pull the lesson together, these are the limits you have to design around:
 - eFuse changes are permanent, and published fault-injection attacks exist for every revision of the original ESP32.`,
 
     {
+      t: 'worked',
+      title: 'Ordering a first secure-boot rehearsal so the board stays usable',
+      problem: `You have a spare original ESP32 development board and want to rehearse turning on Secure Boot V2 and flash encryption. Some of the steps burn eFuses, so they can't be undone. Put the work in an order that leaves you with a board you can still flash and learn from, using only what this lesson states.`,
+      steps: [
+        {
+          ask: `What has to be true of the chip before V2 is even possible, and how do you find out without changing anything?`,
+          md: `On the original ESP32, Secure Boot V2 needs chip revision v3.0 or later. Find the revision, and read the current eFuse state with the read-only summary command in Espressif's esptool suite (confirm its exact name in the esptool repository). Both steps only read. If the revision is older, the only scheme is V1, which is enabled permanently, so stop and rethink the rehearsal.`,
+        },
+        {
+          ask: `Which debugging access does the first secure boot take away?`,
+          md: `By default, enabling Secure Boot or flash encryption makes the bootloader disable JTAG permanently by eFuse on the first boot. So do any JTAG-based debugging you still need before that boot, and plan to work from the serial log afterwards.`,
+        },
+        {
+          ask: `What must exist somewhere safe before the first signed boot?`,
+          md: `The signing key. A board with secure boot enabled against a key you have lost is finished. Keep a copy of the key outside the project's build directory before you enable anything, and check that you can sign an image with it.`,
+        },
+        {
+          ask: `After the irreversible step, how do you confirm it did what you meant?`,
+          md: `Two tests: an unsigned image must be refused at boot, and the eFuse summary must now show the enable bits set. If the summary shows something you didn't expect, record it and stop before you burn anything else.`,
+        },
+      ],
+      takeaway: `Read-only checks first, then the steps that remove access, then the key backup, and only then the burn, followed by a test that proves it worked. The same order applies to any one-time setting on any chip: confirm the part supports it, know what it takes away, secure what you'll need afterwards, and practise on a board you are prepared to lose.`,
+    },
+
+    {
       t: 'exercise',
       prompt: `A sensor board powered from 1.8 V drives a logic output straight into an ESP32 GPIO. The ESP32's VDD is 3.3 V. Using the datasheet thresholds in this lesson: (a) what is the lowest input voltage the ESP32 is guaranteed to read as a 1? Enter it in volts. (b) Will the sensor's "high" of at most 1.8 V be read reliably? (c) Is the ESP32's own output high safe for the sensor's 1.8 V input?`,
       hints: [

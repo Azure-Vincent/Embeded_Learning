@@ -1205,6 +1205,33 @@ Now try removing each check in turn. Remove step 2 and the recording works for e
 
 Would encrypting the message help? It changes neither outcome, because the observer never needed to read the message in order to resend it.`,
     {
+      t: 'figure',
+      caption:
+        'The walk-through as a sequence: the genuine message passes both checks, and the recorded copy passes the MAC check again but fails the counter check, because 41 is not greater than the stored 41.',
+      svg: `<svg viewBox="0 0 700 260" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor" role="img" aria-label="A genuine message with counter 41 is accepted; the same bytes sent again later pass the MAC check but are refused by the counter check">
+<defs><marker id="ectf-b3-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 5">
+<path d="M90 40V215M280 40V215M470 40V215"/>
+</g>
+<text x="90" y="28" text-anchor="middle" font-weight="600" fill="currentColor">Controller</text>
+<text x="280" y="28" text-anchor="middle" font-weight="600" fill="currentColor">Observer</text>
+<text x="470" y="28" text-anchor="middle" font-weight="600" fill="currentColor">Actuator</text>
+<path d="M90 82H466" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#ectf-b3-arrow)"/>
+<text x="185" y="72" text-anchor="middle" fill="currentColor">open, counter = 41</text>
+<rect x="215" y="94" width="130" height="28" rx="5" fill="var(--surface)" stroke="currentColor" stroke-width="1"/>
+<text x="280" y="113" text-anchor="middle" fill="currentColor">records bytes</text>
+<rect x="480" y="60" width="210" height="50" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5"/>
+<text x="490" y="80" fill="currentColor">MAC ok; 41 &gt; stored 40</text>
+<text x="490" y="100" fill="currentColor">stores 41, opens</text>
+<path d="M280 182H466" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="7 4" marker-end="url(#ectf-b3-arrow)"/>
+<text x="375" y="172" text-anchor="middle" fill="currentColor">same bytes, later</text>
+<rect x="480" y="160" width="210" height="50" rx="6" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="1.5"/>
+<text x="490" y="180" fill="currentColor">MAC still ok</text>
+<text x="490" y="200" fill="currentColor">41 not &gt; 41: refused</text>
+<text x="20" y="248" fill="var(--muted)">Authenticity answers the same both times; only freshness changes.</text>
+</svg>`,
+    },
+    {
       t: 'predict',
       q: `A receiver keeps \`last_seen\` and accepts a message when \`counter >= last_seen\`, then sets \`last_seen = counter\`. An observer records the most recent genuine message. Can the recording be used?`,
       choices: [

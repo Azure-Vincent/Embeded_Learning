@@ -1421,6 +1421,35 @@ What the secure build checks, and how images for it are protected, is not publis
         'Step through the boot sequence. Mark each stage as "verified from a source" or "check the user guide". The widget shows which is which.',
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `On a design-phase 2025 board with the insecure bootloader installed, the flash tool gets no answer over the serial port. Which step is safe to try first?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: `Reset while holding SW1 and look for a blinking blue LED`,
+              ok: true,
+              why: `The bootloader only accepts images in update mode, and without the button it starts the installed image instead. This step changes nothing in flash, and the LED tells you whether it worked.`,
+            },
+            {
+              t: `Drop erase.act on the DAPLINK drive, then try the tool again`,
+              why: `A mass erase removes the bootloader the tool is trying to reach, so the tool still gets no answer and you now have a reinstall to do. Start with steps that change nothing.`,
+            },
+            {
+              t: `Plug in with SW5 held so the board enters MAINTENANCE mode`,
+              why: `That mode updates the debug adapter's own firmware. It has no part in the serial path to the MITRE bootloader.`,
+            },
+            {
+              t: `Rebuild the image against the newest MSDK release and resend it`,
+              why: `The tool didn't get an answer at all, so the image hasn't been looked at yet. And the reference build pins MSDK v2024_02 for a reason.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## The 2024 system and its tooling
 
 The same board carried two quite different systems in its two years. We'll take 2024 first.
@@ -1533,6 +1562,35 @@ The reference flow uses the bootloader for team images, because that's the path 
 The debug adapter remains the tool for *understanding* your firmware, and the MSDK toolchain includes an OpenOCD build and GDB for this${src('MSDK README', S.msdkReadme)}. But if you write the whole flash through it, or mass-erase with \`erase.act\`, you clear the flash that holds the bootloader at \`0x10000000\`, so expect to reinstall it.
 
 Whether you may attach a debugger at all in a given phase is a rules question. Check that year's rules.`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You load a full-flash image with OpenOCD to test a startup change, and it works. Later \`flash.py\` can't reach the board in update mode. What explains this, and what restores the normal flow?`,
+          kind: 'arch',
+          choices: [
+            {
+              t: `The write replaced the bootloader at 0x10000000; reinstall it`,
+              ok: true,
+              why: `An image written through the debug adapter from the flash base overwrites whatever was there, here the MITRE bootloader. Reinstalling the bootloader as the README describes puts the update path back.`,
+            },
+            {
+              t: `OpenOCD left the debug port locked; wait for it to time out`,
+              why: `Nothing in the sources says an OpenOCD session locks anything on this board. Look at which addresses the full-flash write covered.`,
+            },
+            {
+              t: `The adapter switched into MAINTENANCE mode; hold SW5 to leave`,
+              why: `That mode is entered only by holding SW5 while plugging in, and it concerns the adapter's firmware, not the target's flash.`,
+            },
+            {
+              t: `The team region filled up; shrink the image below 28 pages`,
+              why: `Image size decides whether a transfer fits. It doesn't explain why the bootloader stopped answering at all.`,
+            },
+          ],
+        },
+      ],
     },
 
     `## Debugging workflow

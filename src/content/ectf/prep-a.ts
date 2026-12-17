@@ -28,6 +28,34 @@ Picture the start of a design phase. You're handed two things: a specification, 
 What usually goes wrong? You might expect the answer to be "the team couldn't write the firmware", but that's the less common cause. More often the team loses **traceability**, which means being able to follow a line from each sentence of the specification to the code and the test that cover it. Late in the phase, nobody can say which sentence of the specification a given line of code satisfies, or which requirement has no test.
 
 The remedy is something you do on day one: convert the specification into a numbered list of requirements. From then on, every later artefact (a design decision, a piece of code, a test, a paragraph of documentation) points back at a number.`,
+    {
+      t: 'figure',
+      caption:
+        'Traceability as a picture: the specification sentence becomes a numbered requirement on day one, and every later artefact points back at that number. A requirement with no arrow from a test is one you cannot show is met.',
+      svg: `<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor" role="img" aria-label="A specification sentence turns into requirement S2; a design decision, code and a test each point back at S2">
+<defs><marker id="ectf-w1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="16" y="80" width="150" height="56" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+<rect x="250" y="72" width="150" height="72" rx="6" fill="var(--copper-soft)" stroke="var(--copper)" stroke-width="2"/>
+<rect x="500" y="20" width="164" height="40" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+<rect x="500" y="88" width="164" height="40" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+<rect x="500" y="156" width="164" height="40" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<path d="M166 108H246" marker-end="url(#ectf-w1-arrow)"/>
+<path d="M500 40L404 92" marker-end="url(#ectf-w1-arrow)"/>
+<path d="M500 108H404" marker-end="url(#ectf-w1-arrow)"/>
+<path d="M500 176L404 124" marker-end="url(#ectf-w1-arrow)"/>
+</g>
+<text x="91" y="104" text-anchor="middle" fill="currentColor">Specification</text>
+<text x="91" y="124" text-anchor="middle" fill="currentColor">sentence</text>
+<text x="206" y="96" text-anchor="middle" fill="var(--muted)">day one</text>
+<text x="325" y="102" text-anchor="middle" font-weight="600" fill="currentColor">S2</text>
+<text x="325" y="126" text-anchor="middle" fill="currentColor">ID never changes</text>
+<text x="582" y="45" text-anchor="middle" fill="currentColor">Design decision</text>
+<text x="582" y="113" text-anchor="middle" fill="currentColor">Code</text>
+<text x="582" y="181" text-anchor="middle" fill="currentColor">Test</text>
+<text x="16" y="196" fill="var(--muted)">Each arrow is a citation of the ID</text>
+</svg>`,
+    },
     `## The two phases of the competition
 
 MITRE's eCTF is publicly organised around two kinds of work. In the first, each team **designs and builds** a system that meets a published functional specification and a set of security requirements, starting from an insecure example. In the second, the submitted designs are **examined for weaknesses** (MITRE calls this the attack phase).
@@ -82,6 +110,34 @@ Give every requirement four things:
 4. **A verification method**: a test, an inspection of the code, or an analysis. A security requirement needs at least one **negative test**, which is a test whose input must be refused.
 
 Security requirements need one more thing written down: their **assumptions**. Take "an attacker cannot learn the stored secret". That means one thing if the attacker can only send messages, and something quite different if the attacker can read the flash chip. If the specification says what the adversary can do, copy it next to the requirement. If it doesn't, ask, and record the answer.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Your list has "S1: an attacker cannot learn the stored PIN." Two teammates disagree about whether S1 is met: one is thinking of an attacker on the serial port, the other of one who can read the flash chip. Which entry in the list settles the disagreement?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'The assumptions recorded beside S1.',
+              ok: true,
+              why: `The two teammates are testing against different adversaries. Writing down what the adversary can do (from the specification, or from asking) decides which of them is reviewing the right claim.`,
+            },
+            {
+              t: 'A longer PIN, so that both kinds of attacker need more guesses.',
+              why: `This changes the design before anyone has agreed what S1 means. The disagreement is about the attacker's capabilities, and a design change can't settle that.`,
+            },
+            {
+              t: 'A comment in the PIN-checking code explaining what was meant.',
+              why: `A comment in one function is invisible to the person writing tests and to a reviewer reading the list. The meaning of a requirement belongs with the requirement.`,
+            },
+            {
+              t: 'A second positive test showing the correct PIN still unlocks.',
+              why: `A positive test shows the feature works for a legitimate user. It says nothing about what an attacker can learn, so it can't resolve which attacker S1 is about.`,
+            },
+          ],
+        },
+      ],
+    },
     `## How this appears in a real repository
 
 In code, functional limits end up as constants. The 2025 reference decoder, for example, defines a maximum channel count of 8 and a 64-byte frame size. The 2026 reference HSM defines a maximum of 8 files, 32-byte names and 8192-byte contents.
@@ -89,6 +145,30 @@ In code, functional limits end up as constants. The 2025 reference decoder, for 
 Each of those constants is a functional requirement in disguise, and each is also a buffer size. That second role is why one number gives you two tests. Take "names are at most 32 bytes": a 32-byte name has to work, and a 33-byte name has to be refused without writing past anything.
 
 Some functional requirements constrain your design from outside. In the 2026 reference design, the location of the file allocation table in flash is fixed because, in the words of the source, the location "must be known by the secure bootloader". A requirement like that isn't yours to redesign. It still belongs in your list, with a note saying so.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'While hardening a design built on the 2026 reference, a teammate proposes moving the file allocation table to another flash address so it sits further from the code. What should happen to that proposal?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Adopt it, since a less predictable location makes the table harder for an attacker to find.',
+              why: `The location isn't a free choice: the source says it must be known by the secure bootloader. Moving it would break something outside your code, and an address in a firmware image is easy to find anyway.`,
+            },
+            {
+              t: 'Turn it down: the address is an external constraint, listed with a note.',
+              ok: true,
+              why: `The secure bootloader depends on that location, so changing it breaks the system however good the reason. Recording it as a fixed requirement stops the same proposal coming back.`,
+            },
+            {
+              t: 'Adopt it, provided the team also updates the reference design to match the new address.',
+              why: `The part that relies on the address is the secure bootloader, which the team doesn't write. Changing your own code to match doesn't change what the bootloader expects.`,
+            },
+          ],
+        },
+      ],
+    },
     `## Worked example: a small specification
 
 Let's try this on a course-written specification, three sentences long:

@@ -190,7 +190,7 @@ The code below is the receiver's side of such a scheme. Read it with one questio
     <rect x="184" y="152" width="248" height="40" fill="var(--copper-soft)"/>
     <rect x="432" y="152" width="186" height="40" fill="var(--surface)"/>
   </g>
-  <g stroke="currentColor" stroke-width="1" stroke-dasharray="3 3">
+  <g stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" fill="none">
     <line x1="130" y1="32" x2="130" y2="72"/>
     <line x1="200" y1="32" x2="200" y2="72"/>
     <line x1="410" y1="32" x2="410" y2="72"/>

@@ -221,6 +221,86 @@ The test in the question covers one row of that list. In lesson 5 we turn this l
 
 For each S requirement, write down the input that an insecure implementation would wrongly accept, and make that the test.`,
     },
+    {
+      t: 'worked',
+      title: 'Auditing a test suite before a hardening change',
+      problem: `Take the lock's list from the worked example above (F1 to F3, S1, S2). The team's suite has five tests:
+
+- **T1** Enter the correct code: the lock opens.
+- **T2** Enter a 5-digit code: refused.
+- **T3** Enter one wrong 6-digit code: refused.
+- **T4** Build with code 123456 and again with 654321: each build opens for its own code.
+- **T5** Enter three wrong codes, then the correct one: refused.
+
+A teammate wants to merge a hardening change to the code check. Before that happens, find what the suite does not cover.`,
+      steps: [
+        {
+          ask: 'Which requirement does each test point back at?',
+          md: `T1 is the positive test for F1. T2 is half of F1's verification (the 5-digit case). T3 is one of S1's negative tests. T4 is F2. T5 is S2.
+
+Writing the IDs next to the tests is the whole trick: it turns "we have five tests" into a table you can read gaps from.`,
+        },
+        {
+          ask: "Compare the table with each requirement's verification column. What is missing?",
+          md: `- **F1** says 5 *and* 7 digit inputs are refused. There is no 7-digit test.
+- **F3** (respond within 1 second, including the longest allowed input) has no test at all.
+- **S1** lists wrong codes, empty input, over-long input and non-digits. Only wrong codes are tested (T3).
+
+So three of the five requirements are partly or wholly unverified, although every test passes.`,
+        },
+        {
+          ask: 'Imagine a broken implementation that opens for any 6-digit input. Which of T1 to T5 would it pass?',
+          md: `T1 (the correct code is a 6-digit input), T2 (5 digits is still refused) and T4 (each build opens for its own code, and for everything else). It fails only T3 and T5.
+
+That tells you how thin the security coverage is: two tests stand between the suite and a lock that opens for anyone.`,
+        },
+        {
+          ask: 'What do you add, and in what order relative to the hardening change?',
+          md: `Add a 7-digit refusal test (F1), a timed test that includes the longest allowed input (F3), and empty, over-long and non-digit refusal tests (S1). Run the enlarged suite on the **current** build first and record the results.
+
+Only then merge the hardening change, and run the whole suite again. Every F test that passed before must still pass. If one fails, the change goes back for rework, however good it is for security.`,
+        },
+      ],
+      takeaway: `Map tests to IDs, read the gaps off the verification column, and ask which tests a broken implementation would still pass. Fill the gaps before the change, so that the suite can tell you whether the change broke anything.`,
+    },
+    {
+      t: 'worked',
+      title: 'Designing for an open question without breaking the lock',
+      problem: `S2a in the lock's list asks whether a reset clears the wrong-code count. The question has been sent and no answer has come back. Work out what to build in the meantime, and what to check so that the functional requirements still hold.`,
+      steps: [
+        {
+          ask: 'What are the two readings, and which is stricter?',
+          md: `Reading A: a reset clears the count. Reading B: the count survives a reset.
+
+B is stricter. Under A, anyone who can reset the lock gets three more codes per reset, so the number of guesses has no limit at all.`,
+        },
+        {
+          ask: 'What does reading B demand of the design?',
+          md: `The count has to live in flash, which is the "flash counter" option the table already named. It also has to be stored before the code is compared, so that cutting power after the comparison doesn't give the attempt back. (Lesson 4 writes the full argument for this ordering.)`,
+        },
+        {
+          ask: 'Which functional requirement is most at risk from that change?',
+          md: `F3, the 1-second response. Every attempt now includes a flash write. Run the timed test on the wrong-code path as well as the right one, on the delivered build.
+
+F1 still holds while the count is below 3. T5, though, now leaves the unit locked *after a reset too*, so any test that runs after it in the same session fails for a reason unrelated to the code under test.`,
+        },
+        {
+          ask: 'How does the suite get a locked unit back to its starting state?',
+          md: `It needs a documented step, such as flashing a fresh build. Confirm on your own setup that this really clears the stored count before the suite relies on it, because whether reprogramming touches that flash area depends on how the image and storage are laid out.`,
+        },
+        {
+          md: `Record the outcome. S2a stays in the list as an open question with the date it was sent. Beside it: "designed to reading B until answered". Add the test "a reset between wrong codes does not restore attempts", and accept the change only when the whole suite, F tests included, passes on the delivered build.`,
+        },
+      ],
+      takeaway: `Design to the stricter reading, then check what the stricter design costs the functional requirements (here, time and test-suite state) before you call it done.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Hardening must leave the board working and the reference functions intact.** A lockout test such as T5 leaves a unit refusing codes on purpose. Run tests like that on a development board, and know before you start how you will bring that board back (for example, by flashing a known-good build), having tried that recovery once.
+
+Keep the last image that passed every functional test, with its hash, so you can back out a change in minutes. Merge one security change at a time, so that when a functional test fails you know which change caused it. And before you change anything beyond your own firmware (a debug or boot setting, a bootloader), read the platform lessons and the year's rules, and find out whether the setting can be reversed and how.`,
+    },
     `## What a team hands over
 
 Whatever the year, a finished design has four parts, and a reviewer looks at all four:
@@ -229,6 +309,30 @@ Whatever the year, a finished design has four parts, and a reviewer looks at all
 - **A reproducible build**: one documented command sequence that turns the repository into firmware, the same way on every machine. In 2025 and 2026 the example build runs in Docker. In 2024 it used Nix and Poetry.
 - **Documentation**: how to build, provision and use the system, and the security argument.
 - **Tests**: automated checks for the functional and security requirements, with their results.`,
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A team hands over source, documentation and tests, and its build works only on one laptop. A reviewer rebuilds on a clean machine and gets a different binary from the one the tests ran on. What has the team failed to show?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'That the secrets were generated from a cryptographic source.',
+              why: `Key generation is a separate question. The problem here is that nobody can connect the tested binary to the delivered source.`,
+            },
+            {
+              t: 'That the tested firmware is the delivered firmware.',
+              ok: true,
+              why: `If the build can't be repeated, the test results describe a binary nobody else can produce. That is why a reproducible build is one of the four parts.`,
+            },
+            {
+              t: 'That the design meets its functional requirements on the reference hardware.',
+              why: `The tests may well show that, for the binary they ran on. What's missing is any link between that binary and the one built from the delivered repository.`,
+            },
+          ],
+        },
+      ],
+    },
     {
       t: 'callout',
       kind: 'decision',
@@ -412,6 +516,30 @@ The drawing is the start of a **threat model**: a written account of what you're
 
 You aren't writing this document for its own sake. It's the justification for every mechanism you're about to build, and it's the list of interfaces you'll walk through in your review in lesson 5.`,
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A design keeps its failed-attempt counter in a RAM variable and protects it with a checksum. Which property from the asset list does that leave unprotected?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Confidentiality, because anyone on the serial port can read the counter from RAM.',
+              why: `Nobody gains much from knowing how many wrong attempts have been made. The asset list asks a different property of a counter.`,
+            },
+            {
+              t: 'Integrity, because a checksum cannot detect a change made on purpose.',
+              why: `A checksum is weak against deliberate changes, that's true. But even a perfect integrity check leaves the bigger gap: what happens to the value when power goes.`,
+            },
+            {
+              t: 'Persistence: a reset sets it back to zero.',
+              ok: true,
+              why: `RAM loses its contents at reset, so the count starts again and so do the attempts. That is why the asset list names persistence for a counter alongside integrity.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'widget',
       name: 'threat-model',
       props: { template: 'hsm' },
@@ -447,6 +575,34 @@ It helps to change how you think about an incoming message. Until you've checked
      debug port ─ ─ ─ ─ ─ ─ ─▶║ checks                    ║
      (disabled or locked)      ╚═══════════════════════════╝`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'A message from the host carries a 2-byte length field, and the command handler copies that many bytes into a 64-byte buffer. Where should the check that the length fits go?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'In the host tool, before it sends the message.',
+              why: `The host side is outside the boundary. An adversary can send bytes without your tool, so a check there protects nothing on the device.`,
+            },
+            {
+              t: 'In the parser at the boundary, before any use.',
+              ok: true,
+              why: `Validating once, completely, at the boundary means every later piece of code sees only checked values, and no handler can forget the check.`,
+            },
+            {
+              t: 'In every handler that later uses the length, as a second line.',
+              why: `Scattered checks are the ones that go missing in one handler. Extra checks can't hurt, but they don't replace one complete check where the data enters.`,
+            },
+            {
+              t: 'After the copy, by testing whether the buffer was overrun.',
+              why: `By then the write past the buffer has already happened, and whatever sat next to it is damaged. A check has to come before the use.`,
+            },
+          ],
+        },
+      ],
+    },
     `## Keeping the attack surface small
 
 Once the boundaries are drawn, count what crosses them. The **attack surface** is the sum of everything an adversary can reach: commands, message types, optional fields, debug features, physical ports. Every item on it has a cost, because each one is code that must be right. So the cheapest defence is to remove things.
@@ -455,6 +611,42 @@ Once the boundaries are drawn, count what crosses them. The **attack surface** i
 - If nobody uses a message field, remove it from the format, so there's nothing to parse.
 - Compile debug output out of the delivered build, and make sure the build you test is the build you deliver.
 - Configure the hardware debug port according to what the platform allows and the rules permit. The options differ by chip. The MSPM0L2228's boot configuration, for example, exposes debug access as enabled, enabled with password, or disabled (see the platform lessons). Check the device documentation; don't assume.`,
+    {
+      t: 'worked',
+      title: 'Trimming a console without breaking the host tool',
+      problem: `A course-written specification requires three console commands: \`LIST\`, \`READ\` and \`WRITE\`. The reference firmware you start from also answers \`PING\`, \`DUMP\` (prints a region of flash, added for development) and \`LOG\` (turns verbose output on and off). The host tool your system must work with is given to you. Decide which commands to remove, and how to show that nothing legitimate broke.`,
+      steps: [
+        {
+          ask: 'Which commands does the specification require, and which are candidates for removal?',
+          md: `Required: \`LIST\`, \`READ\`, \`WRITE\`. Candidates: \`PING\`, \`DUMP\`, \`LOG\`. Each candidate is attack surface until you show it's needed.`,
+        },
+        {
+          ask: 'Before deleting anything, how do you find out what depends on each candidate?',
+          md: `Search the host tool and the test scripts for each command name. Suppose the search shows that \`DUMP\` appears only in a teammate's debugging script, \`LOG\` appears nowhere, and the host tool sends \`PING\` at the start of every session to find the device.`,
+        },
+        {
+          ask: 'What happens to PING?',
+          md: `It stays. Remove it and the given host tool can no longer find the device, so \`LIST\`, \`READ\` and \`WRITE\` all fail in practice even though their code is untouched. A command that a tool you must work with relies on is a functional requirement in disguise.
+
+Record it in the requirements list with its source (the host tool), make it return a fixed reply that reads nothing from storage, and keep it on the interface list for review. \`DUMP\` and \`LOG\` are removed from the source, not hidden behind a flag.`,
+        },
+        {
+          ask: 'What shows the change is safe and complete?',
+          md: `Two kinds of evidence, both on the delivered image:
+
+- The functional suite, driven through the given host tool, still passes for \`LIST\`, \`READ\` and \`WRITE\`.
+- Negative tests: \`DUMP\` and \`LOG\` are refused like any unknown command, and a string search of the image finds no trace of either.`,
+        },
+      ],
+      takeaway: `Remove what the specification doesn't require, but first search for everything that calls it. The functional suite run through the real host tool is what tells you the trim was safe.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      md: `**Changing the debug configuration of a board.** Disabling or password-protecting debug access is a security control, and it's also how teams lock themselves out. Once the port is disabled, the port can't be used to undo it, and a board you can't reprogram is a board you can't test.
+
+Before you set a debug or boot option, read in the device documentation how that option is reversed, and try it on a spare development board, never your only one. Make sure the rules for the year allow the change at all: in the competition part of the boot chain is MITRE's, and some protections are applied by the supplied bootloader rather than by you. Keep a known-good image you can load once access is restored.`,
+    },
     `## Where secrets live
 
 Now for the assets themselves. For each secret, answer five questions in the design document:
@@ -556,6 +748,40 @@ The fail-closed form tests for the one good value: \`if (verify(sig, img) != 0) 
 As a reviewer, you find this class of weakness by reading every comparison against a return value and asking "what are all the values this can return?".`,
     },
     {
+      t: 'check',
+      questions: [
+        {
+          q: 'A device receives a message whose type byte matches none of the cases below. What does the handler return?',
+          kind: 'code',
+          code: `int dispatch(const struct msg *m) {
+    int result = ERR_REFUSED;
+    switch (m->type) {
+    case MSG_LIST:  result = do_list(m);  break;
+    case MSG_READ:  result = do_read(m);  break;
+    default:        result = OK;          break;
+    }
+    return result;
+}`,
+          lang: 'c',
+          choices: [
+            {
+              t: 'ERR_REFUSED, because the result was set to a refusal on the first line.',
+              why: `It starts as a refusal, but the default branch overwrites it before the function returns. Trace the unknown type through the switch.`,
+            },
+            {
+              t: 'OK: the default branch reports success.',
+              ok: true,
+              why: `An unexpected type takes the default branch, which reports success. Any caller that acts on OK has now been told an unknown message succeeded. The default branch should be a refusal.`,
+            },
+            {
+              t: 'Nothing defined: a switch without a matching case is undefined behaviour in C.',
+              why: `C defines this case: control goes to the default branch, or past the switch if there is none. The problem is what this default branch does.`,
+            },
+          ],
+        },
+      ],
+    },
+    {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: trusting the host tool',
@@ -574,6 +800,40 @@ The same applies to another device on the bus. A genuine peer, running your own 
 The alternative is per-device keys, derived from a master secret that never leaves the build system. What does that cost you? One key-derivation call in the provisioning tool, and a lookup or derivation on whichever device talks to many peers. In exchange, the loss of one device exposes one device.
 
 For signatures the question disappears. Devices hold a public key, and only the build system holds the signing key.`,
+    },
+    {
+      t: 'figure',
+      caption:
+        'The same three devices with one shared key (left) and with per-device keys derived from a master secret that stays in the build system (right). The shaded device is the one an attacker has opened.',
+      svg: `<svg viewBox="0 0 700 245" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor" role="img" aria-label="With one shared key, opening device A exposes all devices; with per-device keys, opening A exposes only key A">
+<path d="M350 16V232" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+<text x="170" y="30" text-anchor="middle" font-weight="600" fill="currentColor">One shared key</text>
+<text x="530" y="30" text-anchor="middle" font-weight="600" fill="currentColor">Per-device keys</text>
+<text x="170" y="74" text-anchor="middle" fill="var(--muted)">same K compiled into each</text>
+<rect x="430" y="46" width="200" height="36" rx="6" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>
+<text x="530" y="69" text-anchor="middle" fill="currentColor">Build system: master</text>
+<g fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 4">
+<path d="M480 82L430 110M530 82V110M580 82L630 110"/>
+</g>
+<rect x="30" y="110" width="80" height="60" rx="6" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="2"/>
+<rect x="130" y="110" width="80" height="60" rx="6" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="230" y="110" width="80" height="60" rx="6" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="390" y="110" width="80" height="60" rx="6" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="2"/>
+<rect x="490" y="110" width="80" height="60" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5"/>
+<rect x="590" y="110" width="80" height="60" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5"/>
+<g text-anchor="middle" fill="currentColor">
+<text x="70" y="134">Device A</text><text x="70" y="156">K</text>
+<text x="170" y="134">Device B</text><text x="170" y="156">K</text>
+<text x="270" y="134">Device C</text><text x="270" y="156">K</text>
+<text x="430" y="134">Device A</text><text x="430" y="156">K_A</text>
+<text x="530" y="134">Device B</text><text x="530" y="156">K_B</text>
+<text x="630" y="134">Device C</text><text x="630" y="156">K_C</text>
+<text x="170" y="204">Opening A exposes K,</text>
+<text x="170" y="224">so B and C are exposed too</text>
+<text x="530" y="204">Opening A exposes K_A only;</text>
+<text x="530" y="224">B and C keep their keys</text>
+</g>
+</svg>`,
     },
     {
       t: 'exercise',

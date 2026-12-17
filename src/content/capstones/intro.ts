@@ -88,6 +88,76 @@ There are five steps. The first three produce paper, and they come before you wr
 Don't read the steps as a one-way sequence. They form a loop. A measurement in step 4 will change a number in step 1, and when it does, change the requirement on paper first, with the reason, and then change the code.`,
 
     {
+      t: 'figure',
+      caption:
+        'The five steps and the two loops between them. Steps 1 to 3 are done on paper before any firmware; a measurement during the build sends you back to the requirements, and a fix during verification sends you back to the build and then through every test row again.',
+      svg: `<svg viewBox="0 0 720 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="capi-loop-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+  <text x="216" y="30" text-anchor="middle" fill="var(--muted)">on paper, before any firmware</text>
+  <path d="M10 50 L10 42 L422 42 L422 50" fill="none" stroke="var(--muted)"/>
+  <text x="576" y="30" text-anchor="middle" fill="var(--muted)">on the board</text>
+  <path d="M442 50 L442 42 L710 42 L710 50" fill="none" stroke="var(--muted)"/>
+  <rect x="10" y="65" width="124" height="90" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="72" y="90" text-anchor="middle" font-weight="bold">Step 1</text>
+  <text x="72" y="110" text-anchor="middle">Requirements</text>
+  <text x="72" y="140" text-anchor="middle" font-size="13" fill="var(--muted)">testable list</text>
+  <rect x="154" y="65" width="124" height="90" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="216" y="90" text-anchor="middle" font-weight="bold">Step 2</text>
+  <text x="216" y="110" text-anchor="middle">Design</text>
+  <text x="216" y="140" text-anchor="middle" font-size="13" fill="var(--muted)">diagram, budgets</text>
+  <rect x="298" y="65" width="124" height="90" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="360" y="90" text-anchor="middle" font-weight="bold">Step 3</text>
+  <text x="360" y="110" text-anchor="middle">Test plan</text>
+  <text x="360" y="140" text-anchor="middle" font-size="13" fill="var(--muted)">pass/fail rows</text>
+  <rect x="442" y="65" width="124" height="90" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="504" y="90" text-anchor="middle" font-weight="bold">Step 4</text>
+  <text x="504" y="110" text-anchor="middle">Build</text>
+  <text x="504" y="140" text-anchor="middle" font-size="13" fill="var(--muted)">milestones</text>
+  <rect x="586" y="65" width="124" height="90" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="648" y="90" text-anchor="middle" font-weight="bold">Step 5</text>
+  <text x="648" y="110" text-anchor="middle">Verify</text>
+  <text x="648" y="140" text-anchor="middle" font-size="13" fill="var(--muted)">results table</text>
+  <path d="M134 110 L152 110" fill="none" stroke="currentColor" marker-end="url(#capi-loop-arrow)"/>
+  <path d="M278 110 L296 110" fill="none" stroke="currentColor" marker-end="url(#capi-loop-arrow)"/>
+  <path d="M422 110 L440 110" fill="none" stroke="currentColor" marker-end="url(#capi-loop-arrow)"/>
+  <path d="M566 110 L584 110" fill="none" stroke="currentColor" marker-end="url(#capi-loop-arrow)"/>
+  <path d="M504 155 L504 215 L72 215 L72 158" fill="none" stroke="var(--link)" stroke-width="1.5" marker-end="url(#capi-loop-arrow)"/>
+  <text x="288" y="238" text-anchor="middle">a measurement changes a number: edit the requirement first</text>
+  <path d="M660 155 L660 185 L524 185 L524 158" fill="none" stroke="var(--link)" stroke-width="1.5" marker-end="url(#capi-loop-arrow)"/>
+  <text x="530" y="206">fix, then re-run every row</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You are writing the capstone 1 test plan and reach "FR-5: a failed sensor read produces a defined, visible fault state". You cannot fill in the "Pass if" column, because nothing on the device shows a fault from outside. What does the method tell you to do?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'Add a way to observe the fault to the design, such as a log line, then write the row.',
+              ok: true,
+              why: 'The requirement is testable in principle (unplug the sensor and look), but the design gives a tester nothing to look at. Adding the observation point on paper now is cheap, and it is exactly the kind of gap a test plan written before the build is meant to find.',
+            },
+            {
+              t: 'Leave the row for step 5, and decide how to check FR-5 once the whole device has been built.',
+              why: 'By step 5 the firmware and wiring exist, so adding an observation point means reworking them. The point of writing the test plan before the build is to find this gap while it is still on paper.',
+            },
+            {
+              t: 'Delete FR-5 from the list, because a requirement you cannot test today is not a real requirement.',
+              why: 'The behaviour FR-5 describes is still something the device must do. The gap is in what the design lets you observe, and removing the requirement would only hide it.',
+            },
+            {
+              t: 'Keep the row blank and show the fault state during the demo instead, where graders can see it.',
+              why: 'A demo shows the sequence you rehearsed, and a blank row gives a tester no procedure and no pass condition. Two people watching the same demo could disagree about whether FR-5 passed.',
+            },
+          ],
+        },
+      ],
+    },
+
+    {
       t: 'callout',
       kind: 'note',
       md: `Here's how this shows up in the skills matrix. Every capstone exercises the **competition** skill "turn an open brief into requirements, milestones and a test plan". Each one also adds skills of its own, drawn from the hardware, programming and security work you've already done. The rubric of each capstone lists the evidence it expects for each skill.`,
@@ -165,6 +235,90 @@ Then we run **all four** tests again, because the fix touched the loop that ever
 
 The whole project fits on two pages: four requirements, one diagram with budgets, four test rows, three milestones, one results table. A capstone is the same five artefacts, larger.`,
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Suppose T2 had failed instead. With the paper held still, the log shows the LED changing state six times in 60 s. Which design decision does the method send you back to first?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'The two thresholds: the gap between LOW and HIGH is too narrow.',
+              ok: true,
+              why: 'FR-2 is the requirement the decision rule exists for. With the sensor held at one level, repeated changes mean the reading is wandering across both thresholds, so the gap chosen in milestone 1 is smaller than the noise.',
+            },
+            {
+              t: 'The button polling: contact bounce is toggling the LED on its own.',
+              why: 'Nobody touched the button during T2, so there were no presses to bounce. Bounce shows up as extra counts in T3, where the button is actually pressed.',
+            },
+            {
+              t: 'The sample period: 100 ms is too slow to follow the light level.',
+              why: 'Sampling less often gives the LED fewer chances to change, not more. T1 also passed with a slowest change of 0.3 s, so the device follows real changes in time.',
+            },
+            {
+              t: 'FR-2 itself: one change in 10 s is too strict, so relax the limit.',
+              why: 'FR-2 came from what would make the device annoying to use, and the build failed it. Loosening the number to match the build hides the fault instead of fixing it.',
+            },
+          ],
+        },
+        {
+          q: 'In milestone 1 of the night light you log raw ADC readings of 300 to 340 with the sensor covered, and 2900 to 3100 under room lighting. The rule turns the LED on below LOW and off above HIGH. Which pair should you write into the design?',
+          kind: 'concept',
+          choices: [
+            {
+              t: 'LOW 1200, HIGH 1800',
+              ok: true,
+              why: 'Both thresholds sit well clear of both measured ranges, so a covered or uncovered sensor always crosses them, and the 600-count gap between them means noise at one light level cannot switch the LED back and forth.',
+            },
+            {
+              t: 'LOW 1500, HIGH 1500',
+              why: 'With one shared value there is no band where the LED holds its state. A reading that hovers near 1500 can switch it on and off on alternate samples, which is what FR-2 forbids.',
+            },
+            {
+              t: 'LOW 330, HIGH 2950',
+              why: "These values fall inside the measured ranges, so some covered readings stay above LOW and some room-light readings stay below HIGH. The LED may then miss FR-1's 1 s limit, because there is no margin for the spread you measured.",
+            },
+            {
+              t: 'LOW 1800, HIGH 1200',
+              why: 'Here LOW is above HIGH. A reading between 1200 and 1800 is both below LOW and above HIGH, so the rule asks for on and off at once and the gap no longer holds the state.',
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Budgeting a 50 ms button response before you build',
+      problem: `A capstone requirement reads "responds to a button within 50 ms", the example from step 1. Your draft design polls the button every **10 ms** and counts a press only when **two consecutive polls** read pressed, the same fix the night light used for bounce. A control task picks up counted presses once per **25 ms** cycle and sets an output pin. The 25 ms cycle is an illustrative figure.
+
+Does the design meet 50 ms in the worst case, and what row goes in the test plan?`,
+      steps: [
+        {
+          ask: 'In the worst case, how long after the press starts does the first poll see it?',
+          md: 'Up to **10 ms**. If the press starts just after a poll, the next poll is a full period away.',
+        },
+        {
+          ask: 'When is the press counted?',
+          md: 'On the second consecutive pressed poll, 10 ms after the first: 10 + 10 = **20 ms** worst case. This assumes the contact has stopped bouncing by the first pressed poll. Each extra poll that bounce costs adds another 10 ms.',
+        },
+        {
+          ask: 'Now add the control cycle. How much margin is left?',
+          md: 'A counted press can wait up to one whole 25 ms cycle: 20 + 25 = **45 ms**. That leaves 50 - 45 = **5 ms**, which is 10% of the budget. One bounced poll makes it 55 ms, and the requirement fails.',
+        },
+        {
+          ask: 'How could you buy margin on paper, before writing code?',
+          md: 'Run the control task every 10 ms: 10 + 10 + 10 = **30 ms**, a 20 ms margin. Even with one bounced poll it is 40 ms. Change the timing budget first, with the reason written next to it, and then change the code.',
+        },
+        {
+          ask: 'What test row goes in the plan?',
+          md: '*Procedure:* put a logic analyser on the button pin and the output pin, press the button 20 times, and measure each delay from the button edge to the output edge. *Pass if:* every one of the 20 delays is 50 ms or less. The pass condition bounds the slowest press, because the requirement does.',
+        },
+      ],
+      takeaway:
+        'The first design predicts 45 ms, with a 5 ms margin that one bounced poll uses up; with a 10 ms control cycle it predicts 30 ms. Adding worst cases on paper shows you which design choice eats the budget, and the test row then checks that prediction against the real device.',
+    },
+
     `## What a testable requirement looks like
 
 A requirement is only useful if a test can fail it. To see the difference, compare two ways of writing the same intent:
@@ -216,6 +370,15 @@ That one sentence also tells you what to build: a freshness mechanism such as a 
     },
 
     {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: protecting your own boards while you build',
+      md: `The pin budget protects your hardware as well as your schedule. Check each pin against the board's restrictions (strapping pins, input-only pins) before you wire it, give every LED a series resistor, and never wire an output pin straight to a supply rail. Make each wiring change with the board unpowered, then power it and confirm it still boots before you run a test row.
+
+Before you connect a second board or an instrument such as a logic analyser, connect the grounds and check that the logic levels match. Capstone 2 asks you to check both datasheets and use a level shifter where the levels differ. Building one part per milestone helps here too: if the board stops booting or a part gets hot, you know which change to undo.`,
+    },
+
+    {
       t: 'exercise',
       prompt: `Take this brief: *"A battery sensor node that samples a temperature probe and sends readings to a base station; it should last a long time on one battery and not lose data if the link drops."* Write **four** numbered, testable requirements. At least one must be a reliability/availability requirement, and name the test for each.`,
       hints: [
@@ -240,6 +403,171 @@ Now try the first step on something closer to a competition. A compressed compet
 Apply step 1 only. Don't design anything yet. Separate the functional requirements (boot, enumerate peripherals, run the application) from the security requirements, and write each security requirement as "an attacker who can *X* cannot *Y*".
 
 To find the X in each one, look for the adversaries. The paragraph contains three or four: someone who can supply firmware, someone who can impersonate a peripheral, someone who can physically take a peripheral away. Capstone 6 uses this brief and starts with this list.`,
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: hardening a board you still need',
+      md: `Some security settings cannot be undone. On ESP32 parts, Secure Boot V2 and flash encryption burn eFuses and are irreversible. Capstone 4 tells you not to enable them unless you have read the ESP-IDF security guides and accept that the board may become unusable for other work, and capstone 6 asks you to explain what they would add and why you did or did not enable them.
+
+Build your defences at application level first, where a mistake costs a reflash. Before any step that changes what the device will accept (a key, a minimum version, a configuration format), save a known-good image and check that you can still flash it. Keep your testing inside the boundary the capstones set: boards you own, capstone 5's simulated targets, and a partner's design only by agreement.`,
+    },
+
+    {
+      t: 'worked',
+      title: "Staging capstone 4's defences so the device keeps working",
+      problem: `You are about to start capstone 4 on your capstone 1 device. Today it passes its four functional rows, **F1 to F4**. You will add three defences, each with a negative test:
+
+- **S1:** a tampered image is refused;
+- **S2:** an older, validly signed image is refused;
+- **S3:** a modified configuration blob is detected.
+
+The board is yours, and you are prepared to reflash it many times. Plan the order of work so that after every step the functional rows still pass and you can always get the board back to a working state. The row names and counts are illustrative.`,
+      steps: [
+        {
+          ask: 'What do you record before you change anything?',
+          md: 'Build the current firmware, run F1 to F4, and save both the log and the image as your **known-good** build. Then write crude versions of S1 to S3 and run them against it. All three should **fail**, giving a baseline of F 4/4 and S 0/3. Capstone 6 starts the same way, with an insecure reference: a security test that passes against a build with no defences is testing nothing.',
+        },
+        {
+          ask: 'Where do you write and test the signature check first?',
+          md: 'On the host. Capstone 4 lets you compile the verification logic for a PC and feed it good and tampered images there. A mistake at this stage cannot affect the board, and you can repeat each case as often as you like.',
+        },
+        {
+          ask: 'When the update path reaches the board, what keeps a bad image or a power cut from leaving it unbootable?',
+          md: `The image is written into the OTA slot that isn't running, and only \`esp_ota_set_boot_partition\` changes what boots next. Your code reaches that call only when the check returns OK, so a rejected image, or a power cut part-way through, leaves the old slot selected. Outside the device you still have ordinary USB flashing, because an application-level check burns no eFuses. Prove that recovery path before you go on: flash the saved known-good image once and confirm F1 to F4 pass.`,
+        },
+        {
+          ask: 'S1 now passes. Which rows do you run?',
+          md: 'All seven, not only S1. The expected result is F 4/4 and S 1/3. If a functional row has turned to fail, the step is not finished: fix it, or flash the known-good image and redo the change, before you start on S2. Once all seven give the expected result, save this build as the new known-good image.',
+        },
+        {
+          ask: 'For S2, when do you raise the stored minimum version, and what stays out of the plan?',
+          md: 'Raise it only after the new firmware has booted and confirmed itself healthy. If you raise it earlier, a bad update can leave the device with nothing it is allowed to boot. Leave Secure Boot V2 and flash encryption out: they burn eFuses, and the board may become unusable for the reflash-and-retest loop that every step above depends on. Describe in your report what they would add.',
+        },
+      ],
+      takeaway:
+        'After S3 the table reads F 4/4 and S 3/3, reached one defence at a time. The method carries over to every capstone: record a baseline in which the security tests fail, add one control per step, re-run every row after each step, save a known-good image and test the recovery path before the next step, and leave irreversible settings until last, or out altogether.',
+    },
+
+    {
+      t: 'figure',
+      caption:
+        'An illustrative staging plan for the worked example: the seven rows after each step. The baseline should fail every security row, each step turns one security row to pass, and the first attempt at S3 is not finished because it turned F3 to fail.',
+      svg: `<svg viewBox="0 0 700 290" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <text x="371" y="22" text-anchor="middle" fill="var(--muted)">functional rows</text>
+  <text x="589" y="22" text-anchor="middle" fill="var(--muted)">security rows</text>
+  <text x="278" y="46" text-anchor="middle" font-weight="bold">F1</text>
+  <text x="340" y="46" text-anchor="middle" font-weight="bold">F2</text>
+  <text x="402" y="46" text-anchor="middle" font-weight="bold">F3</text>
+  <text x="464" y="46" text-anchor="middle" font-weight="bold">F4</text>
+  <text x="526" y="46" text-anchor="middle" font-weight="bold">S1</text>
+  <text x="588" y="46" text-anchor="middle" font-weight="bold">S2</text>
+  <text x="650" y="46" text-anchor="middle" font-weight="bold">S3</text>
+  <text x="10" y="81">baseline, no defences</text>
+  <g font-size="13" text-anchor="middle">
+    <rect x="250" y="58" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="278" y="81">pass</text>
+    <rect x="312" y="58" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="340" y="81">pass</text>
+    <rect x="374" y="58" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="402" y="81">pass</text>
+    <rect x="436" y="58" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="464" y="81">pass</text>
+    <rect x="498" y="58" width="56" height="36" rx="4" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="526" y="81">fail</text>
+    <rect x="560" y="58" width="56" height="36" rx="4" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="588" y="81">fail</text>
+    <rect x="622" y="58" width="56" height="36" rx="4" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="650" y="81">fail</text>
+  </g>
+  <text x="10" y="125">+ signed update</text>
+  <g font-size="13" text-anchor="middle">
+    <rect x="250" y="102" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="278" y="125">pass</text>
+    <rect x="312" y="102" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="340" y="125">pass</text>
+    <rect x="374" y="102" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="402" y="125">pass</text>
+    <rect x="436" y="102" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="464" y="125">pass</text>
+    <rect x="498" y="102" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="526" y="125">pass</text>
+    <rect x="560" y="102" width="56" height="36" rx="4" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="588" y="125">fail</text>
+    <rect x="622" y="102" width="56" height="36" rx="4" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="650" y="125">fail</text>
+  </g>
+  <text x="10" y="169">+ anti-rollback</text>
+  <g font-size="13" text-anchor="middle">
+    <rect x="250" y="146" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="278" y="169">pass</text>
+    <rect x="312" y="146" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="340" y="169">pass</text>
+    <rect x="374" y="146" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="402" y="169">pass</text>
+    <rect x="436" y="146" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="464" y="169">pass</text>
+    <rect x="498" y="146" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="526" y="169">pass</text>
+    <rect x="560" y="146" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="588" y="169">pass</text>
+    <rect x="622" y="146" width="56" height="36" rx="4" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="650" y="169">fail</text>
+  </g>
+  <text x="10" y="205">+ config tag, first try</text>
+  <text x="10" y="223" font-size="13" fill="var(--muted)">not finished: F3 broke</text>
+  <g font-size="13" text-anchor="middle">
+    <rect x="250" y="190" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="278" y="213">pass</text>
+    <rect x="312" y="190" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="340" y="213">pass</text>
+    <rect x="374" y="190" width="56" height="36" rx="4" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="2"/><text x="402" y="213">fail</text>
+    <rect x="436" y="190" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="464" y="213">pass</text>
+    <rect x="498" y="190" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="526" y="213">pass</text>
+    <rect x="560" y="190" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="588" y="213">pass</text>
+    <rect x="622" y="190" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="650" y="213">pass</text>
+  </g>
+  <text x="10" y="257">+ config tag, fixed</text>
+  <g font-size="13" text-anchor="middle">
+    <rect x="250" y="234" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="278" y="257">pass</text>
+    <rect x="312" y="234" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="340" y="257">pass</text>
+    <rect x="374" y="234" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="402" y="257">pass</text>
+    <rect x="436" y="234" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="464" y="257">pass</text>
+    <rect x="498" y="234" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="526" y="257">pass</text>
+    <rect x="560" y="234" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="588" y="257">pass</text>
+    <rect x="622" y="234" width="56" height="36" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="650" y="257">pass</text>
+  </g>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'You add the signature check from capstone 4 to your capstone 1 device. S1 (tampered image refused) now passes, but F2 (the display updates) has gone from pass to fail. What is the state of this step?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Not finished: fix F2, or go back to the known-good build, before the next defence.',
+              ok: true,
+              why: 'A step is done when it turns a security row to pass without turning a functional row to fail. Leaving F2 broken means the next defence is built on a device that no longer meets its spec, and later failures get harder to trace.',
+            },
+            {
+              t: 'Finished: a security row went to pass, and F2 can be repaired in the final verification step.',
+              why: 'Deferring the fault lets more changes pile up on top of it, which is the one-big-integration problem that milestones exist to avoid. By the final step you may not know which change broke the display.',
+            },
+            {
+              t: 'Finished, as long as you reword F2 so that it matches the new display timing of the device.',
+              why: 'That is writing the requirement to fit the build. F2 says what the device is for, and the defence has to fit around it, not the other way round.',
+            },
+            {
+              t: 'Not finished: remove the S1 test for now, and add it back once F2 is passing again.',
+              why: 'S1 is the evidence that the defence works. Removing a test that passes does nothing for F2, and it leaves the defence unverified while you work.',
+            },
+          ],
+        },
+        {
+          q: 'You are starting to add authenticated updates to the capstone 1 board you will keep using. Which of these is the safe thing to do first?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Compile the verification code for the host and test it with good and tampered images.',
+              ok: true,
+              why: 'Host testing exercises the check on every case you can think of while the board is untouched, so a bug here costs nothing on the hardware. Capstone 4 is set up so that this part needs no board at all.',
+            },
+            {
+              t: 'Enable Secure Boot V2 straight away, so that every image is checked by the ROM from the start.',
+              why: 'Secure Boot V2 burns eFuses and cannot be undone, and the course warns it may leave the board unusable for other work. Starting with the irreversible step removes your recovery path before you have tested anything.',
+            },
+            {
+              t: 'Raise the stored minimum version as soon as each new image has been fully received.',
+              why: 'Raising the minimum before the new image has booted and confirmed itself healthy can leave the device with nothing it is allowed to boot, if that image turns out to be bad.',
+            },
+            {
+              t: 'Select the new boot partition first, then check the signature once the new image is running.',
+              why: 'By then the unchecked image is already running, so the check comes too late to protect anything. Switching the boot partition must be the last call, reached only after the check passes.',
+            },
+          ],
+        },
+      ],
+    },
   ],
   quiz: [
     {

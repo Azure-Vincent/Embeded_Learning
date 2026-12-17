@@ -133,6 +133,34 @@ Here's the minimum a product company needs:
 
 A person who tells you about a weakness in your product for free is doing part of your testing. Acknowledge within days, give a realistic date, and keep them informed. If you need more time, ask for it *before* the deadline, and give a reason.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Report A reached its handler 21 days after the researcher sent it, and the researcher plans to publish 90 days from that original date. A qualified release takes this team about a quarter. What should your acknowledgement today say?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'A promise of a fix within 69 days, whatever testing allows',
+              why: 'That commits you to shipping an image that may not have finished qualification, and an unqualified update risks leaving devices unusable.',
+            },
+            {
+              t: 'A request that the researcher never publish the details',
+              why: 'Coordinated disclosure ends in publication by agreement. Asking for permanent silence gives the researcher no reason to coordinate with you.',
+            },
+            {
+              t: 'A realistic date, and a reasoned request for more time',
+              ok: true,
+              why: 'With 69 days left and a release cycle of about 90, the date cannot be met by the normal path. Asking now, before the deadline, and explaining why keeps the disclosure coordinated.',
+            },
+            {
+              t: 'Nothing until the fix is ready, to avoid revealing plans',
+              why: 'Silence leaves the researcher no way to coordinate, so they publish on their own schedule, and 21 days have already been lost.',
+            },
+          ],
+        },
+      ],
+    },
     `## Triage: four questions in order
 
 Once a report has reached the right person, the next job is **triage**: the first assessment of the report. Does it affect this product, how badly, and how urgently?
@@ -239,6 +267,34 @@ You can publish the outcome for a component advisory in machine-readable form, a
         },
       ],
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'An advisory names a function in your USB stack. The map file of the shipped release contains it. Its only caller handles the USB service port, and the production test confirms that port is disabled on every unit. What does the triage record say?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'Not affected, because the vulnerable code never runs in production',
+              why: 'In the funnel, "not affected" means the code is not in the image. Here it is present, and a port disabled today could be enabled by a later change.',
+            },
+            {
+              t: 'Present but not reachable; fix on schedule, citing the test',
+              ok: true,
+              why: 'The code is in the image, so the record says so. The only path to it is closed, the production test is the evidence for that, and the fix still goes into a planned release.',
+            },
+            {
+              t: 'Critical, because the function is linked and the version is in range',
+              why: 'Present is only the first question. With no path from outside a trust boundary, an emergency release buys no reduction in risk.',
+            },
+            {
+              t: 'Unknown until someone has built a working exploit for it',
+              why: 'Reachability is answered by tracing callers back to entry points and citing the test that shows the port is off. No exploit is needed for that.',
+            },
+          ],
+        },
+      ],
+    },
     `## Severity scoring with CVSS, and its limits
 
 Advisory B came with a number, 9.8, and that number turned out to say little about this product. So where does such a number come from, and what is it good for?
@@ -282,6 +338,12 @@ Triage tells you whether a flaw matters. Next you choose a response. There are f
 **Documented acceptance.** You decide to do nothing now, and you write down why: the triage evidence, the residual risk, who accepted it and when it will be reviewed. This is legitimate when the code isn't reachable, or the impact is negligible, or the cure is riskier than the disease. Acceptance without the record is negligence that hasn't been noticed yet.
 
 You can combine these. A typical sequence for a serious flaw goes like this: advise a configuration change today, deploy a mitigation this week, ship the patch with the next qualified release, and state in the advisory which versions are fixed.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: deploying a mitigation',
+      md: `A mitigation outside the device still changes a working system. A length filter or a network rule on a gateway can drop legitimate traffic and stop a customer's operation. Try it on a test network first, deploy it to one site, check that normal traffic still flows, and keep a quick way to remove it. Try a configuration change that turns a feature off on a unit you own before you advise it, so you know what stops working before customers find out.`,
     },
     `### The three reports, decided
 
@@ -348,6 +410,99 @@ Regulations in several markets now set expectations for support periods and vuln
 
 So track deployment as well as release. The back end (or the service records, for offline devices) should be able to say what fraction of the fleet runs which version. The vulnerability stays open until the remaining fraction is patched, mitigated or explicitly accepted.`,
     },
+    {
+      t: 'figure',
+      caption:
+        'An illustrative staged rollout of a security release. Each stage widens only when every unit in it has confirmed a good boot. A unit that fails to confirm reverts to the image in its other slot, and the rollout stops until the cause is known.',
+      svg: `<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs><marker id="dfd-l3-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <text x="350" y="22" text-anchor="middle" fill="var(--muted)">widen only when every unit in the stage has confirmed its boot</text>
+  <rect x="10" y="40" width="140" height="60" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="80" y="65" text-anchor="middle" font-weight="600">1. bench units</text>
+  <text x="80" y="87" text-anchor="middle" fill="var(--muted)">that you own</text>
+  <rect x="190" y="40" width="140" height="60" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="260" y="65" text-anchor="middle" font-weight="600">2. small group</text>
+  <text x="260" y="87" text-anchor="middle" fill="var(--muted)">of field units</text>
+  <rect x="370" y="40" width="140" height="60" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="440" y="65" text-anchor="middle" font-weight="600">3. wider group</text>
+  <text x="440" y="87" text-anchor="middle" fill="var(--muted)">a share of fleet</text>
+  <rect x="550" y="40" width="140" height="60" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+  <text x="620" y="65" text-anchor="middle" font-weight="600">4. whole fleet</text>
+  <text x="620" y="87" text-anchor="middle">fix running</text>
+  <line x1="150" y1="70" x2="188" y2="70" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l3-arrow)"/>
+  <line x1="330" y1="70" x2="368" y2="70" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l3-arrow)"/>
+  <line x1="510" y1="70" x2="548" y2="70" stroke="currentColor" stroke-width="1.5" marker-end="url(#dfd-l3-arrow)"/>
+  <line x1="80" y1="100" x2="80" y2="166" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#dfd-l3-arrow)"/>
+  <line x1="260" y1="100" x2="260" y2="166" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#dfd-l3-arrow)"/>
+  <line x1="440" y1="100" x2="440" y2="166" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#dfd-l3-arrow)"/>
+  <text x="90" y="138" fill="var(--muted)">a unit fails to confirm</text>
+  <rect x="10" y="168" width="680" height="70" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/>
+  <text x="350" y="196" text-anchor="middle">that unit reverts to the image in its other slot, and the rollout stops;</text>
+  <text x="350" y="220" text-anchor="middle">find the cause before any stage widens</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Stage 2 of a security release goes to 20 fielded units. After two days, 19 have confirmed a good boot and one has reverted to its previous image. What do you do next?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Widen to the next stage, since 95 % of the units succeeded',
+              why: 'The same rate across the whole fleet would revert one unit in twenty. A stage exists to find a cause while it touches few units.',
+            },
+            {
+              t: 'Push the release to every unit at once, as the fix is urgent',
+              why: 'Urgency raises the cost of a bad image. A failure nobody understands would then reach the whole fleet at once.',
+            },
+            {
+              t: 'Roll all stage-2 units back to the old release at once',
+              why: 'The other 19 booted the fix correctly. Taking it off them reopens the flaw and tells you nothing about the unit that reverted.',
+            },
+            {
+              t: 'Hold the rollout and find out why that unit reverted',
+              ok: true,
+              why: 'The revert did its job: that unit is running its previous image. Holding the stage keeps an unexplained failure from spreading while you find its cause.',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      t: 'worked',
+      title: 'Planning the release for report A',
+      problem: `Report A from the start of the lesson reaches its handler on **day 21**, counted from the day the researcher sent it. The researcher plans to publish on **day 90**. The fix for the update-package parser is expected on **day 35**, and regression flights take **14 days**. The rollout plan has three stages: a few units for **3 days**, then 10 % of the fleet for **7 days**, then everyone. Many customers install only at maintenance visits.`,
+      steps: [
+        {
+          ask: 'What goes out on day 21, before any fix exists?',
+          md: `An acknowledgement to the researcher with a realistic date. And, to customers, the interim mitigation from the decision table: restrict who can offer updates. It needs no firmware change, so customers who update only at visits can apply it at once.`,
+        },
+        {
+          ask: 'When does the release candidate finish qualification?',
+          md: `Fix on day 35, plus 14 days of regression flights: day **49**. The fix for report C goes into the same release, because the team can ship one release per quarter.`,
+        },
+        {
+          ask: 'When does each stage start, and how much margin is left?',
+          md: `Stage 1: day 49 to 49 + 3 = day **52**. Stage 2: day 52 to 52 + 7 = day **59**. Stage 3 starts on day 59, leaving 90 − 59 = **31 days** before publication.`,
+        },
+        {
+          ask: 'What keeps the plan reversible?',
+          md: `The stop rule is written before stage 1: any unit that fails to confirm halts the rollout. Each unit keeps its previous image in the other slot until the new one confirms (the confirm-or-revert scheme), so a bad image reverts without a visit. The emergency release passes the full release checklist like any other.`,
+        },
+        {
+          ask: 'Who may still be exposed on day 90?',
+          md: `Customers who install at maintenance visits may not have the fix by publication. The advisory published with the release names the fixed version and repeats the interim mitigation, so those customers can protect themselves until their visit.`,
+        },
+      ],
+      takeaway: `Work backwards from the disclosure date using the real constraints: qualification, stages and the customer's timing. The checklist and the staged rollout stay in the plan, and the gap they leave is covered by a mitigation that needs no firmware.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: shipping a security fix',
+      md: `A fix prepared in a hurry is the update most likely to fail. Keep it small: ship the fix, not the fix plus a feature, so that a regression points at one change. The fleet may run several older versions, so test the update from each version still in the field, not only from the latest one. Write the stop rule for the rollout before stage 1 begins, and check on a bench unit that a failed boot really reverts to the previous slot before any customer unit depends on it.`,
+    },
     `## Measuring the patch gap
 
 If the vulnerability stays open until devices run the fix, you need a way to measure how long that takes. The [[Patch gap]] is the time during which a fix exists but a device doesn't have it. It's worth splitting into parts, because different people control each one.`,
@@ -394,6 +549,30 @@ Now the deployment side, for two customers:
 - A customer who updates at quarterly maintenance installs it on day 95. The deployment gap is 95 − 28 = 67 days, and the patch gap is 95.
 
 To improve the first number, shorten the noticing and the testing. For the second customer, only a mitigation that doesn't need a firmware change helps before day 95.`,
+    {
+      t: 'worked',
+      title: 'Reading a deployment curve',
+      problem: `Your release with a fix is published on **day 28**, counted from the upstream fix on day 0. The fleet is **1,000** devices. Installations in each week after release: week 1: **400**, week 2: **250**, week 3: **150**, week 4: **80**. At the day-120 review, the remaining **120** devices have not updated.`,
+      steps: [
+        {
+          ask: 'What fraction of the fleet runs the fix at the end of each week?',
+          md: `Cumulative installs: 400 (**40 %**), 650 (**65 %**), 800 (**80 %**), 880 (**88 %**).`,
+        },
+        {
+          ask: 'Within which week did the median device install it?',
+          md: `The 500th device falls in week 2 (between 400 and 650). So the median deployment gap is at most 14 days, and the median patch gap at most 28 + 14 = **42 days**.`,
+        },
+        {
+          ask: 'When did coverage reach 90 %?',
+          md: `Never: it stopped at 88 %. **120** devices, **12 %** of the fleet, have no fix at day 120. A report of "median 42 days" on its own would hide them.`,
+        },
+        {
+          ask: 'What do you do about the 12 %?',
+          md: `Find out why each group hasn't updated before pushing anything at them: offline, waiting for a maintenance window, or failing to install. A device that tried and failed needs diagnosis, not another forced attempt. For the others, offer a mitigation outside the device, or record the operator's acceptance.`,
+        },
+      ],
+      takeaway: `Report the median, the time to 90 % coverage and the never-patched fraction together. Each points at a different part of the deployment channel, and only the last one tells you who is still exposed.`,
+    },
     { t: 'callout', kind: 'note', md: PAPER },
     {
       t: 'exercise',

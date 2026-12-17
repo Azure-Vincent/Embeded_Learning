@@ -43,6 +43,35 @@ There are two things this course can't give you, and you should know what they a
 The account \`github.com/ectf\` is **not** MITRE's. It is an unrelated account with a single 2016 repository${src('account page', S.notEctf, 'MITRE org repository list', S.mcaRepos)}. Cloning the wrong repository is a cheap mistake to make and an expensive one to discover late.`,
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You want to practise on the 2025 reference design and start by cloning it. Where should you look for it?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: `Under mitre-cyber-academy, with the other years to 2025`,
+              ok: true,
+              why: `MITRE's public reference designs for 2016 to 2025 sit under that organisation, so the 2025 repository is there with its neighbours.`,
+            },
+            {
+              t: `Under ectfmitre, where the newest reference design is kept`,
+              why: `That organisation holds the 2026 reference design. Moving one year's repository to a new account doesn't move the earlier years with it.`,
+            },
+            {
+              t: `Under the github.com/ectf account, whose name is the closest match`,
+              why: `A matching account name is no evidence of ownership. This account is unrelated to MITRE and holds a single 2016 repository.`,
+            },
+            {
+              t: `On rules.ectf.mitre.org, beside the archived 2025 rules pages`,
+              why: `The rules site carries the rules, scoring and requirements for 2024 to 2026. It links to the repositories but isn't where the code is hosted.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Year by year, from the reference repositories
 
 Here is the evidence. Every row below comes from a file in that year's reference repository (README, Makefile, project file or linker script). "Theme" is the wording the repository itself uses. Where a README doesn't give an official theme name, the cell says what the system *is*, because inventing a title would be worse than leaving it plain.
@@ -72,6 +101,37 @@ Here are the sources for each year: 2017${src('README', S.y2017readme, 'bootload
 - None of the rows is an ESP32. This course teaches on the ESP32 for reasons the next lesson gives. eCTF using it is not one of them.`,
     },
 
+    {
+      t: 'figure',
+      caption:
+        'The table reduced to two columns: the processor and how code reached it, year by year. The shaded pairs are the only two times a part was reused, and the route onto the chip changed both times.',
+      svg: `<svg viewBox="0 0 640 316" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <rect x="12" y="171" width="530" height="52" rx="4" fill="var(--copper-soft)"/>
+  <rect x="12" y="223" width="530" height="52" rx="4" fill="var(--copper-soft)"/>
+  <text x="20" y="22" font-weight="bold">Year</text>
+  <text x="100" y="22" font-weight="bold">Processor</text>
+  <text x="270" y="22" font-weight="bold">How code reached the chip</text>
+  <line x1="12" y1="32" x2="628" y2="32" stroke="var(--line)"/>
+  <line x1="78" y1="40" x2="78" y2="300" stroke="var(--muted)" stroke-width="2"/>
+  <g>
+    <circle cx="78" cy="54" r="4"/><text x="20" y="58">2017</text><text x="100" y="58">Atmel AVR</text><text x="270" y="58">ISP programmer</text>
+    <circle cx="78" cy="80" r="4"/><text x="20" y="84">2018</text><text x="100" y="84">Cypress PSoC 4</text><text x="270" y="84">Vendor IDE programmer</text>
+    <circle cx="78" cy="106" r="4"/><text x="20" y="110">2019</text><text x="100" y="110">Zynq, Arty Z7</text><text x="270" y="110">SD card image</text>
+    <circle cx="78" cy="132" r="4"/><text x="20" y="136">2020</text><text x="100" y="136">Zynq, Cora Z7-07S</text><text x="270" y="136">SD card image</text>
+    <circle cx="78" cy="158" r="4" fill="none" stroke="currentColor"/><text x="20" y="162">2021</text><text x="100" y="162">Stellaris (emulated)</text><text x="270" y="162">Nothing to flash: QEMU</text>
+    <circle cx="78" cy="184" r="4"/><text x="20" y="188">2022</text><text x="100" y="188">TI TM4C123</text><text x="270" y="188">Custom QEMU, or CCS</text>
+    <circle cx="78" cy="210" r="4"/><text x="20" y="214">2023</text><text x="100" y="214">TI TM4C123</text><text x="270" y="214">TI UniFlash</text>
+    <circle cx="78" cy="236" r="4"/><text x="20" y="240">2024</text><text x="100" y="240">MAX78000</text><text x="270" y="240">MITRE bootloader (serial)</text>
+    <circle cx="78" cy="262" r="4"/><text x="20" y="266">2025</text><text x="100" y="266">MAX78000</text><text x="270" y="266">MITRE bootloader (serial)</text>
+    <circle cx="78" cy="288" r="4"/><text x="20" y="292">2026</text><text x="100" y="292">MSPM0L2228</text><text x="270" y="292">UniFlash once, then bootloader</text>
+  </g>
+  <path d="M550 170 h8 v44 h-8" fill="none" stroke="var(--copper)" stroke-width="2"/>
+  <text x="566" y="190">same</text><text x="566" y="208">part</text>
+  <path d="M550 222 h8 v44 h-8" fill="none" stroke="var(--copper)" stroke-width="2"/>
+  <text x="566" y="242">same</text><text x="566" y="260">part</text>
+</svg>`,
+    },
+
     `## Reading the table as an engineer
 
 A table like this is more useful once you sort it by what changes between years. Four things do:
@@ -82,6 +142,35 @@ A table like this is more useful once you sort it by what changes between years.
 - **How the build is made reproducible.** Vagrant VMs, then Docker, then Nix, then Docker again.
 
 Now look at what does *not* change. Every year has a functional specification, security requirements, host tools that talk to the device over a defined interface, a build that injects per-device secrets, and a reference design that is insecure on purpose.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `Which pair of years shows that the way code reaches the chip can change even when the chip itself does not?`,
+          kind: 'concept',
+          choices: [
+            {
+              t: `2022 and 2023`,
+              ok: true,
+              why: `Both years used the TM4C123GH6PM. 2022 ran it under a custom QEMU image or through Code Composer Studio, and 2023 required TI UniFlash, so the same part came with a different route onto it.`,
+            },
+            {
+              t: `2019 and 2020, the two Zynq years`,
+              why: `Both years booted from an SD card image, so the route stayed the same. The boards also differ (Arty Z7, then Cora Z7-07S), so this pair isn't a case of one unchanged chip.`,
+            },
+            {
+              t: `2025 and 2026, the latest pair`,
+              why: `The method did change between these years, but so did the chip, from the MAX78000 to the MSPM0L2228. A change of chip can't show what happens when the chip stays the same.`,
+            },
+            {
+              t: `2017 and 2018, the earliest pair`,
+              why: `These years used different parts from different vendors, an AVR and a PSoC 4, so they say nothing about a single chip.`,
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'predict',
@@ -105,6 +194,19 @@ So "same chip" told you one true thing and hid four changes.`,
       md: `The common error is to treat the most recent reference design as a preview of next year. Count the cases in the table: the same part was reused in consecutive years exactly twice in ten years (TM4C123 in 2022 and 2023, MAX78000 in 2024 and 2025), and in both cases the tooling or the hardware mode changed anyway.
 
 Use old reference designs to practise *the process*: reading a spec, finding the trust boundary, building reproducibly. Treat every chip-specific fact as provisional until the current year's kit and rules are in your hands.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: last year’s flashing habits on this year’s board',
+      md: `The flashing column is the one that can cost you a board. A procedure that was harmless on one year's kit can erase or lock another year's, and this track shows two examples. On the MAX78000FTHR, a file named \`erase.act\` dropped on the debug adapter's drive mass-erases the target, MITRE bootloader included (lesson 3). On the MSPM0L2228, the rules name one exact UniFlash erase setting, because erasing or misprogramming the NONMAIN boot-policy memory is how those boards get locked or bricked, and on attack boards a factory reset removes a bootloader that can't be put back (lesson 4).
+
+So before any tool touches a new kit:
+
+- Read that year's getting-started and bootloader pages first, and follow them as written. A command remembered from a previous year is not a procedure for this one.
+- Do the first flash with the unmodified reference image, so that a failure points at the procedure and not at your code.
+- Keep every experiment that erases, resets or changes boot settings for a design-phase board, and only after the rules say how to recover it.`,
     },
 
     {
@@ -163,6 +265,60 @@ Every row is a statement about what an attacker must **not** achieve. None of th
 That's why the requirements transfer between platforms even though no line of driver code does. "Authenticity", "freshness" and "the secret must not leak" stay the same ideas each year, and you have to re-implement them on each year's hardware with whatever that hardware offers.
 
 One 2026 number is worth carrying into the security section of this course. Any operation with an invalid PIN may take up to **5 seconds**${src('2026 detailed specifications', S.r26detail)}. The specification leaves that room on purpose, for a delay that makes guessing a 6-hex-digit PIN slow.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `A teammate drafts an extra requirement for your own threat model in the style of the table above. Which draft keeps that style?`,
+          kind: 'security',
+          choices: [
+            {
+              t: `A device without the PIN must not learn any file's contents`,
+              ok: true,
+              why: `It names an attacker and an outcome they must not reach, and it leaves the mechanism open. That is the form every row in the table takes, which is why such a statement survives a change of chip.`,
+            },
+            {
+              t: `All messages between devices must be encrypted with AES-256-GCM`,
+              why: `This names a mechanism. A requirement written this way ties the design to one algorithm and still doesn't say which attacker outcome it is meant to prevent.`,
+            },
+            {
+              t: `The firmware must take every nonce from the chip's hardware TRNG`,
+              why: `This is an implementation choice. It may be a good one, but it describes how, and the requirements in the table describe what an attacker must not achieve.`,
+            },
+            {
+              t: `The PIN comparison must be written in assembly for constant timing`,
+              why: `This prescribes a technique on one platform. A requirement has to stay true when the core and compiler change, and this one would need rewriting each year.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'How slow does a 5-second ceiling make PIN guessing?',
+      problem: `The 2026 PIN is exactly 6 lowercase hex characters, and the specification allows any operation with an invalid PIN to take up to 5 seconds. Suppose your design uses the whole allowance: every wrong guess costs 5 s, and the attacker has one HSM to guess against. How long would trying every PIN take, and how long on average before the right one turns up? What does the answer depend on?`,
+      steps: [
+        {
+          ask: `How many different PINs are there?`,
+          md: `Each character has 16 possible values (0 to 9, a to f), and there are 6 characters. So there are 16⁶ = **16 777 216** PINs.`,
+        },
+        {
+          ask: `How long does trying all of them take at 5 s each?`,
+          md: `16 777 216 × 5 s = **83 886 080 s**. A day is 86 400 s, so that is 83 886 080 / 86 400 ≈ **971 days**, about two and a half years.`,
+        },
+        {
+          ask: `How long until the right PIN turns up on average?`,
+          md: `If the PIN is equally likely to be any value, the attacker finds it on average halfway through the list: about 971 / 2 ≈ **485 days**.`,
+        },
+        {
+          ask: `What has to be true for those numbers to hold?`,
+          md: `Every wrong guess must really cost the full delay. If the attacker can skip it, for example by cutting power or resetting the board during the wait and trying again at once, the delay protects nothing. So the delay has to be enforced in a way that a reset doesn't undo, and that is a design and test task, not a property of the number 5.`,
+        },
+      ],
+      takeaway: `A permitted delay turns a 16.8-million-value PIN into a search measured in years, on one device. The method carries over: count the key space, multiply by the cost per attempt, halve it for the average, and then ask what would let an attacker avoid paying that cost.`,
+    },
 
     `## Applying the pattern: what to ask about a year you haven't seen
 
@@ -423,6 +579,35 @@ Every chain of verification has to start from something that isn't itself verifi
         'Step from reset to app. At each stage, ask yourself: who verified this stage, and with what key, stored where?',
     },
 
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You are given an original ESP32 whose chip revision reads v1.0 and asked to turn on secure boot. Which scheme can this chip use?`,
+          kind: 'arch',
+          choices: [
+            {
+              t: `Secure Boot V1, the AES-based one`,
+              ok: true,
+              why: `V2 needs revision v3.0 or later on the original ESP32, so a v1.0 part has only V1: a 256-bit key in eFuse BLOCK2, enabled permanently by ABS_DONE_0. Knowing that it is permanent is the reason to rehearse it on a spare.`,
+            },
+            {
+              t: `Secure Boot V2 with its default RSA-3072 keys`,
+              why: `V2 is the default scheme in current ESP-IDF, but the silicon has to support it. On the original ESP32 that support starts at a later revision than this one.`,
+            },
+            {
+              t: `Secure Boot V2 with the ECDSA-256 key option`,
+              why: `The ECDSA-256 option is listed for the ESP32-C6, a different family member. A choice of key type doesn't help a chip whose ROM lacks V2 altogether.`,
+            },
+            {
+              t: `None, since revisions before v3.0 have no secure boot`,
+              why: `Older revisions do have a scheme, the earlier V1. Lacking V2 isn't the same as lacking secure boot.`,
+            },
+          ],
+        },
+      ],
+    },
+
     `## Flash encryption: two different schemes under one name
 
 Secure boot covered what runs. Flash encryption covers what can be read, and here the family splits again, into two schemes that share a name:
@@ -433,6 +618,35 @@ Secure boot covered what runs. Flash encryption covers what can be read, and her
 The source for both is the same document${src('flash-encryption.rst', S.idfFe)}.
 
 There are two consequences here that you should learn to draw for yourself. First, a tutorial written for one family member can be wrong for another, even though both say "flash encryption". Second, neither scheme authenticates. Encryption stops an attacker reading the flash, but it doesn't stop them *changing* the ciphertext. Stopping that is secure boot's job.`,
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `On an original ESP32 you read the 7-bit \`FLASH_CRYPT_CNT\` eFuse and find exactly 3 bits set. What state is flash encryption in?`,
+          kind: 'security',
+          choices: [
+            {
+              t: `On: 3 is an odd number of set bits`,
+              ok: true,
+              why: `On this chip an odd count of set bits means encryption is enabled. Each further bit you burn flips the state, and once all 7 are used there is nothing left to burn.`,
+            },
+            {
+              t: `Off: it is on only when all 7 bits are set`,
+              why: `The counter isn't read as a single flag that needs every bit. Its state comes from whether the number of set bits is odd or even.`,
+            },
+            {
+              t: `Off: 3 set bits is fewer than half of the 7`,
+              why: `The counter isn't compared with a threshold. Count the set bits and look at their parity.`,
+            },
+            {
+              t: `Unknown until you read SPI_BOOT_CRYPT_CNT too`,
+              why: `That counter belongs to the newer XTS-AES chips (S3, C3, C6). The original ESP32 uses its own counter, which you have already read.`,
+            },
+          ],
+        },
+      ],
+    },
 
     {
       t: 'callout',
@@ -575,6 +789,114 @@ The second is a "recommended 12 mA per pin" figure. Designing for a few milliamp
 **ADC.** The chip has two 12-bit SAR ADCs. The reference is 1100 mV by design and varies from chip to chip, which is why ESP-IDF has a calibration layer.
 
 The usable input range depends on the attenuation setting (datasheet Table 4-4). For attenuation 0 to 3 the ranges are 100 to 950 mV, 100 to 1250 mV, 150 to 1750 mV and 150 to 2450 mV${src('ESP32 datasheet v5.3', S.esp32ds, 'adc_calibration.rst', S.idfAdcCal)}. So the ADC doesn't read down to 0 V or up to 3.3 V.`,
+
+    {
+      t: 'figure',
+      caption:
+        'The datasheet input thresholds of an original ESP32 at VDD = 3.3 V on one voltage scale, with two signals from other boards placed on it. Positions are to scale from 0 V to 5 V.',
+      svg: `<svg viewBox="0 0 660 210" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <defs>
+    <marker id="ectfp2-volt-arrow" viewBox="0 0 10 10" refX="5" refY="9" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L5 9 L10 0" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    </marker>
+  </defs>
+  <text x="254" y="22" text-anchor="middle">1.8 V sensor high</text>
+  <line x1="254" y1="30" x2="254" y2="62" stroke="currentColor" stroke-width="1.5" marker-end="url(#ectfp2-volt-arrow)"/>
+  <text x="600" y="22" text-anchor="end">5 V sensor output</text>
+  <line x1="598" y1="30" x2="598" y2="62" stroke="currentColor" stroke-width="1.5" marker-end="url(#ectfp2-volt-arrow)"/>
+  <rect x="60" y="66" width="89" height="50" fill="var(--ok-soft)" stroke="var(--line)"/>
+  <rect x="149" y="66" width="178" height="50" fill="var(--warn-soft)" stroke="var(--line)"/>
+  <rect x="327" y="66" width="122" height="50" fill="var(--ok-soft)" stroke="var(--line)"/>
+  <rect x="449" y="66" width="151" height="50" fill="var(--bad-soft)" stroke="var(--line)"/>
+  <text x="104" y="96" text-anchor="middle">reads 0</text>
+  <text x="238" y="96" text-anchor="middle">not guaranteed</text>
+  <text x="388" y="96" text-anchor="middle">reads 1</text>
+  <text x="524" y="96" text-anchor="middle">over the limit</text>
+  <line x1="60" y1="116" x2="600" y2="116" stroke="currentColor"/>
+  <g stroke="currentColor">
+    <line x1="60" y1="116" x2="60" y2="124"/><line x1="149" y1="116" x2="149" y2="124"/>
+    <line x1="327" y1="116" x2="327" y2="124"/><line x1="416" y1="116" x2="416" y2="124"/>
+    <line x1="449" y1="116" x2="449" y2="124"/><line x1="600" y1="116" x2="600" y2="124"/>
+  </g>
+  <text x="60" y="142" text-anchor="middle">0 V</text>
+  <text x="149" y="142" text-anchor="middle">0.825</text>
+  <text x="327" y="142" text-anchor="middle">2.475</text>
+  <text x="408" y="142" text-anchor="middle">3.3</text>
+  <text x="456" y="142" text-anchor="middle">3.6</text>
+  <text x="600" y="142" text-anchor="middle">5 V</text>
+  <text x="149" y="176" text-anchor="middle" fill="var(--muted)">0.25 × VDD</text>
+  <text x="327" y="176" text-anchor="middle" fill="var(--muted)">0.75 × VDD</text>
+  <text x="470" y="176" text-anchor="middle" fill="var(--muted)">VDD + 0.3 V</text>
+  <text x="60" y="202" fill="var(--muted)">VDD = 3.3 V. Input thresholds and limit from the datasheet DC table.</text>
+</svg>`,
+    },
+
+    {
+      t: 'check',
+      questions: [
+        {
+          q: `You need the ESP32's ADC to measure a signal that swings between 0.2 V and 2.0 V. Which attenuation setting covers the whole swing?`,
+          kind: 'circuit',
+          choices: [
+            {
+              t: `Attenuation 3, 150 to 2450 mV`,
+              ok: true,
+              why: `Its range starts below 0.2 V and ends above 2.0 V, so both ends of the signal fall inside it. It is the only setting in the table that reaches 2.0 V.`,
+            },
+            {
+              t: `Attenuation 2, the 150 to 1750 mV range`,
+              why: `This range ends at 1.75 V, so the top of a 2.0 V swing would clip. Compare the top of each range with the largest voltage you need to read.`,
+            },
+            {
+              t: `Attenuation 0, the 100 to 950 mV range`,
+              why: `The lowest attenuation gives the narrowest range. Less than half of this signal's swing would fit in it.`,
+            },
+            {
+              t: `Any setting, since the ADC reads 0 to 3.3 V`,
+              why: `No setting covers the full supply range. Each attenuation has its own window, and none of them starts at 0 V.`,
+            },
+          ],
+        },
+      ],
+    },
+
+    {
+      t: 'worked',
+      title: 'Bringing a 5 V output safely into an ESP32 input',
+      problem: `A sensor board drives a logic output between 0 V and 5 V. You want to read it on an original ESP32 GPIO with VDD = 3.3 V, using a two-resistor divider: R1 from the sensor output to the GPIO, R2 from the GPIO to ground. The available values are 10 kΩ and 20 kΩ. Use the datasheet figures from this lesson: V_IH at least 0.75 × VDD, inputs at most VDD + 0.3 V.`,
+      steps: [
+        {
+          ask: `Between which two voltages must the divided "high" land?`,
+          md: `It must be high enough to read as 1: at least 0.75 × 3.3 V = **2.475 V**. And it must not exceed the input limit: 3.3 V + 0.3 V = **3.6 V**. So the target window is 2.475 V to 3.6 V.`,
+        },
+        {
+          ask: `Which way round do the two resistors go, and what voltage results?`,
+          md: `The GPIO sees 5 V × R2 / (R1 + R2). With R1 = 10 kΩ and R2 = 20 kΩ that is 5 × 20 / 30 = **3.33 V**, inside the window with 0.27 V to spare below the limit. The other way round, 5 × 10 / 30 = 1.67 V, which falls in the band where the reading isn't guaranteed.`,
+        },
+        {
+          ask: `What does the divider ask of the sensor's output?`,
+          md: `While the output is high, current flows through both resistors: 5 V / 30 kΩ ≈ **0.17 mA**. Confirm in the sensor's datasheet that its output can source that. It is the other device's number to check, not yours to assume.`,
+        },
+        {
+          ask: `When is the pin at greatest risk, even with the divider in place?`,
+          md: `The input limit is tied to VDD. If the sensor board powers up first and drives 3.33 V into an ESP32 that has no supply yet, the pin is far above VDD + 0.3 V. Power both boards from the same switched supply, or make sure the ESP32 is powered before the sensor's output goes high.`,
+        },
+      ],
+      takeaway: `10 kΩ on top and 20 kΩ to ground puts 3.33 V on the pin: a valid 1 and under the 3.6 V limit. The method carries over: take the window from the datasheet as fractions of the supply, place the divided voltage in it, check the current the source must supply, and check the case where one board is unpowered. A divider only works in this direction; a signal going the other way, or a bidirectional line, needs a level shifter.`,
+    },
+
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: before you connect another board to a GPIO',
+      md: `The datasheet gives you no 5 V tolerance and an input limit of VDD + 0.3 V, and the supply pins are rated to 3.6 V absolute maximum. An over-voltage on a pin may not fail at once, which makes it easy to miss on the bench.
+
+- Measure the other board's output high with a meter before you wire it in. Don't trust a forum's or a label's idea of its logic level.
+- If it is above 3.6 V, put a divider or a level shifter in the path first, as in the worked example.
+- Keep the five strapping pins (GPIO0, 2, 5, 12, 15) free of anything that could pull them at reset, and use GPIO34 to 39 only as inputs with external pull resistors.
+- Power the ESP32 before, or together with, anything that drives its pins.
+- Design for a few milliamps per output pin. The 40 mA and 28 mA figures are typical values at maximum drive strength, not guaranteed ones.`,
+    },
 
     {
       t: 'code',

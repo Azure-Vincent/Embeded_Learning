@@ -215,6 +215,81 @@ Here is the tree for one Skylark objective. Read it from the goal downwards.`,
       reveal:
         'The tree turns "rollback is a risk" into a choice between three places to intervene, and it shows that the three aren\'t equally good. Withdrawing old packages is still a sensible *additional* measure, because it costs almost nothing and removes the easiest source. The reliable cut is the one enforced on the device.',
     },
+    {
+      t: 'figure',
+      caption:
+        'The two cutting rules on branches 2 and 3 of the Skylark tree. Blocking one leaf under AND removes the branch; blocking one leaf under OR leaves the other leaf as a path.',
+      svg: `<svg viewBox="0 0 700 280" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="14" fill="currentColor">
+  <text x="168" y="20" text-anchor="middle" font-weight="600">AND: block any one child</text>
+  <text x="530" y="20" text-anchor="middle" font-weight="600">OR: block every child</text>
+  <rect x="38" y="34" width="260" height="40" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="168" y="59" text-anchor="middle">2. install an old release</text>
+  <line x1="168" y1="74" x2="60" y2="140" stroke="currentColor" stroke-width="1.5"/>
+  <line x1="168" y1="74" x2="168" y2="140" stroke="currentColor" stroke-width="1.5"/>
+  <line x1="168" y1="74" x2="276" y2="140" stroke="currentColor" stroke-width="1.5"/>
+  <rect x="146" y="92" width="44" height="22" rx="4" fill="var(--surface)" stroke="var(--line)"/>
+  <text x="168" y="108" text-anchor="middle" font-size="13">AND</text>
+  <rect x="8" y="140" width="104" height="52" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="60" y="161" text-anchor="middle" font-weight="600" font-size="13">2.1</text>
+  <text x="60" y="181" text-anchor="middle" font-size="13">old package</text>
+  <rect x="116" y="140" width="104" height="52" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="2"/>
+  <text x="168" y="161" text-anchor="middle" font-weight="600" font-size="13">2.2</text>
+  <text x="168" y="181" text-anchor="middle" font-size="13">lower version</text>
+  <rect x="224" y="140" width="104" height="52" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="276" y="161" text-anchor="middle" font-weight="600" font-size="13">2.3</text>
+  <text x="276" y="181" text-anchor="middle" font-size="13">old flaw</text>
+  <text x="60" y="212" text-anchor="middle" font-size="13" fill="var(--muted)">open</text>
+  <text x="168" y="212" text-anchor="middle" font-size="13" fill="var(--muted)">blocked</text>
+  <text x="276" y="212" text-anchor="middle" font-size="13" fill="var(--muted)">open</text>
+  <rect x="38" y="226" width="260" height="40" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+  <text x="168" y="251" text-anchor="middle">branch cut: 2.2 is required</text>
+  <line x1="350" y1="30" x2="350" y2="270" stroke="var(--line)" stroke-width="1"/>
+  <rect x="400" y="34" width="260" height="40" rx="6" fill="var(--surface)" stroke="currentColor"/>
+  <text x="530" y="59" text-anchor="middle">3. write the flash directly</text>
+  <line x1="530" y1="74" x2="460" y2="140" stroke="currentColor" stroke-width="1.5"/>
+  <line x1="530" y1="74" x2="600" y2="140" stroke="currentColor" stroke-width="1.5"/>
+  <rect x="510" y="92" width="40" height="22" rx="4" fill="var(--surface)" stroke="var(--line)"/>
+  <text x="530" y="108" text-anchor="middle" font-size="13">OR</text>
+  <rect x="400" y="140" width="120" height="52" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="2"/>
+  <text x="460" y="161" text-anchor="middle" font-weight="600" font-size="13">3.1</text>
+  <text x="460" y="181" text-anchor="middle" font-size="13">SWD header</text>
+  <rect x="540" y="140" width="120" height="52" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="600" y="161" text-anchor="middle" font-weight="600" font-size="13">3.2</text>
+  <text x="600" y="181" text-anchor="middle" font-size="13">flash off board</text>
+  <text x="460" y="212" text-anchor="middle" font-size="13" fill="var(--muted)">blocked</text>
+  <text x="600" y="212" text-anchor="middle" font-size="13" fill="var(--muted)">open</text>
+  <rect x="400" y="226" width="260" height="40" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/>
+  <text x="530" y="251" text-anchor="middle">still open through 3.2</text>
+</svg>`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'For the objective in the tree, assume the cheapest open path is 3.1 (basic tools on the SWD header). The team proposes two weeks of work on redundant, fail-closed signature verification against glitching (leaf 1.3). How does that change the cost of the objective?',
+          kind: 'security',
+          choices: [
+            {
+              t: 'It rises to laboratory level',
+              why: 'Only the cost of path 1.3 rises, and that path already needed a laboratory. The attacker takes the cheapest path, and that path is unchanged.',
+            },
+            {
+              t: 'It doubles, because there are two checks',
+              why: 'Costs in a tree do not add up across paths. The objective costs what its cheapest path costs.',
+            },
+            {
+              t: 'Not at all while 3.1 stays open',
+              ok: true,
+              why: 'The objective costs as much as its cheapest path, and 3.1 needs only basic tools. Making the already expensive path 1.3 dearer changes nothing until the cheap path is closed.',
+            },
+            {
+              t: 'It rises for physical attackers only',
+              why: 'Path 3.1 is physical too, and it needs only basic tools. Hardening leaf 1.3 does nothing to it.',
+            },
+          ],
+        },
+      ],
+    },
     `## From steps to controls
 
 The tree gives you a list of steps. Now you attach defences to them. A [[Security control]] is anything that changes the outcome of an attack step. It helps to sort controls by *when* they act:
@@ -283,6 +358,34 @@ The result is long and looks thorough, and it's useless for decisions. It contai
 
 Catalogues are generic by design. Start from your assets, attackers and trees, and then use the catalogue to ask "what did we miss?". The direction matters: your model first, the checklist second.`,
     },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'In your control map, one leaf has a preventive control, and its detective and responsive cells are empty with no note. The preventive control has a test, and the test passes. What is missing?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Nothing, because the preventive control is verified',
+              why: 'The test shows the control works as designed today. Preventive controls still fail through bugs, bypasses or a stronger attacker, and nothing here would notice.',
+            },
+            {
+              t: 'A second control type, or a recorded acceptance',
+              ok: true,
+              why: 'With a preventive control alone, a single failure goes unnoticed and unanswered. Either add a control that notices or limits it, or record that the gap is accepted and why.',
+            },
+            {
+              t: 'A second preventive control of the same kind',
+              why: 'Two barriers that fail the same way give no second chance. Depth comes from more than one type of control.',
+            },
+            {
+              t: 'A catalogue entry that confirms the leaf is real',
+              why: 'Catalogues help you find missing leaves. They say nothing about how this leaf is defended.',
+            },
+          ],
+        },
+      ],
+    },
     `## Estimating risk under real constraints
 
 You now have paths and controls, with gaps. To decide which gap to close first, you need some way to compare them. That's what a risk estimate is for.
@@ -338,6 +441,34 @@ Each risk goes into a **risk register**. It has one row per risk, with its path,
         },
       ],
     },
+    {
+      t: 'worked',
+      title: 'Scoring a second objective: copying the firmware',
+      problem: `Take a different Skylark objective from the one in the tree: *an attacker wants a copy of the firmware* (intellectual property). Three paths are open today: download an update package from the public release archive (packages aren't encrypted yet), read the flash through the open SWD header (basic tools, as in leaf 3.1), or read the flash chip out of circuit (laboratory). Score the objective with this lesson's scales. It is scored here on its own, separately from the rows in the exercise below.`,
+      steps: [
+        {
+          ask: 'Which path is cheapest, and what likelihood does it give?',
+          md: `The download: a remote attacker, no credentials, and no technique beyond fetching a public file. Likelihood **5**.`,
+        },
+        {
+          ask: 'What is the impact, and the score?',
+          md: `Loss of intellectual property: impact **2**. Score 5 × 2 = **10**.`,
+        },
+        {
+          ask: 'Lock the debug port (M3) alone. What is the score now?',
+          md: `Still **10**. The cheapest path, the public download, is untouched, so the likelihood stays at 5.`,
+        },
+        {
+          ask: 'Encrypt packages (M4) alone, and then both together?',
+          md: `With M4 alone, and assuming the package key can't be got more cheaply, the cheapest path left is the SWD header with basic tools: 4 × 2 = **8**. With M3 and M4 together, only the laboratory path remains: 2 × 2 = **4**.`,
+        },
+        {
+          ask: 'How do you put the first control in without harming units?',
+          md: `M3 goes first, because it also cuts paths for the other objectives. Locking the debug port is a production-configuration change, and some lock settings are permanent. So lock a development unit first, confirm that it still boots and updates through the normal path and that the factory test reads the lock state back, then apply it in production. M4 waits until this objective is weighed against the others.`,
+        },
+      ],
+      takeaway: `A control changes the score only when it closes the cheapest path, and controls can depend on each other: here neither one alone gets below 8, and together they take the objective from 10 to 4. Re-score the objective after each step instead of scoring each control on its own.`,
+    },
     `### The constraints
 
 The register row above had a line called "Constraint". That line is where embedded work differs from server work. A server team can usually add a control and pay for it in money. An embedded team pays in resources the product doesn't have to spare. And if a control breaks the product's purpose, the next engineer will remove it.
@@ -349,6 +480,36 @@ For each candidate control, write the cost in these five terms:
 - **Memory.** A/B update slots need about twice the application flash. A verification library needs code space and stack. Measure with the map file and the stack-usage methods from Firmware Engineering.
 - **Boot time.** Hashing the whole image at every start delays the moment the device does its job. For a flight controller that must recover from a brown-out reset in the air, that delay is a safety parameter. Measure it on your target. Do not estimate it.
 - **Safety.** Security instinct says *fail closed*: on any doubt, stop. But a vehicle in flight has no safe "stop". A control whose response is to halt, reset or refuse commands can itself create the hazard.`,
+    {
+      t: 'worked',
+      title: 'Budgeting a one-time-programmable version floor',
+      problem: `Register row R-07 says the anti-rollback floor uses one flash word per security-version step in a one-time-programmable area. Suppose (an illustrative figure) **64** words are reserved for it, and the product is expected to stay in service for **15 years**. The team ships **4** releases a year and expects up to **2** extra emergency releases a year.`,
+      steps: [
+        {
+          ask: 'If every release raises the floor, how long do the 64 words last?',
+          md: `Planned releases only: 64 ÷ 4 = **16 years**. With 2 emergency releases a year: 64 ÷ 6 ≈ **10.7 years**, short of the 15-year service life.`,
+        },
+        {
+          ask: 'Which releases need to raise the floor?',
+          md: `Only a release that fixes a flaw an attacker could use by reinstalling the previous version. A release that adds a feature or fixes an ordinary bug can keep the same security version: the device still refuses anything below the current floor, and no word is spent.`,
+        },
+        {
+          ask: 'When, during a rollout, should a unit write its new floor?',
+          md: `After the new image has booted and confirmed, if your bootloader lets you choose. Writing the floor is one-way. Once it is raised, the image in the other slot is below the floor and can no longer serve as the fallback, so writing it before the confirm removes the rollback path exactly when it is most likely to be needed.`,
+        },
+        {
+          ask: 'How do you check the design without spending words on fielded units?',
+          md: `Run the whole sequence on development units you own: raise the floor, offer the previous package (test UPD-14 expects a refusal), and check that a failed boot of a new image still reverts while the floor is unchanged. Those units use up their own words, so keep spares.`,
+        },
+      ],
+      takeaway: `A one-way control has a budget and an order. Spend the budget only on releases that need it, write each step only after the new image has proved itself, and rehearse on units you can afford to use up.`,
+    },
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: one-way settings',
+      md: `A raised version floor, a permanent debug-lock setting or a key digest in one-time-programmable memory can't be taken back. Script each such write instead of typing it, read back what you can before the irreversible step, put the one-way steps last, and run the script on development units before any production unit. Record which value each unit holds, so that a unit that behaves differently can be explained later.`,
+    },
     {
       t: 'callout',
       kind: 'decision',
@@ -362,6 +523,34 @@ For each candidate control, write the cost in these five terms:
 **Option C, chosen: degrade, record, and defer.** In flight, the controller refuses the update outright (updates are only accepted on the ground, with the motors disarmed) and keeps flying on the running image. It counts the event and reports it to the ground station, and it limits how often it will even examine such packages. After landing, it refuses to arm again until the event has been reviewed.
 
 The general rule is this. First decide the *safe state* for each operating mode, with the people responsible for safety. Then design each security response to move towards that state. "Fail closed" means "fail to the safe state", and the safe state depends on whether the vehicle is on the bench or in the air.`,
+    },
+    {
+      t: 'check',
+      questions: [
+        {
+          q: 'Skylark is on the ground with its motors disarmed when the integrity check at power-on fails. Following the rule in the callout above, which response fits?',
+          kind: 'arch',
+          choices: [
+            {
+              t: 'Arm normally and report the failure after the flight',
+              why: 'That flies an image that failed its integrity check. On the ground there is no reason to accept that risk.',
+            },
+            {
+              t: 'Erase all keys so the image can never run again',
+              why: 'Erasing keys removes the authenticated update path the vehicle needs to recover, and a failed check is not proof of tampering.',
+            },
+            {
+              t: 'Refuse to arm, stay grounded, and report it',
+              ok: true,
+              why: 'On the ground, staying put is the safe state, so failing closed is right. The vehicle stays grounded and the evidence is kept for review.',
+            },
+            {
+              t: 'Reboot repeatedly until the check passes, then arm',
+              why: 'A check that fails and then passes has explained nothing. Arming on a retry throws away the evidence the failure gave you.',
+            },
+          ],
+        },
+      ],
     },
     `## Choosing what to fix first, and recording what remains
 
@@ -465,6 +654,12 @@ Build the analysis for the objective *"a malicious or faulty payload causes the 
 5. Write the residual-risk statement you'd ask the product owner to sign.
 
 Do this on paper. If you have two CAN nodes of your own, the detective control is something you can prototype on them.`,
+    {
+      t: 'callout',
+      kind: 'safe',
+      title: 'Without breaking anything: exercising the controls',
+      md: `Run the bad-package and lockout tests on a bench unit with the motors disarmed or removed, never on a vehicle that is about to fly. Before you trigger the lockout, confirm that the wired reset that clears it works on that unit, so the test can't leave you with a unit you can't recover. Try the debug-lock test on a development unit first, because on some parts the lock can't be undone.`,
+    },
     {
       t: 'refs',
       items: [
